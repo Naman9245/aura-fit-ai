@@ -13,6 +13,7 @@ import 'package:aurafit/widgets/bright_card.dart';
 import 'package:aurafit/widgets/josh.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:aurafit/widgets/portion_wheel_picker.dart';
+import 'package:aurafit/widgets/speak_button.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -275,9 +276,8 @@ class _TypeItCard extends StatelessWidget {
                     Text('WHAT DID YOU EAT?', style: AuraType.display(28)),
                     const SizedBox(height: 6),
                     Text(
-                      'Type it in English or Hinglish, or use your '
-                      'keyboard\'s mic. AI reads it, and the food list '
-                      'counts it.',
+                      'Type it in English or Hinglish, or tap the mic and '
+                      'say it. AI reads it, and the food list counts it.',
                       style: text.bodyMedium?.copyWith(color: AuraColors.ink),
                     ),
                   ],
@@ -318,7 +318,24 @@ class _TypeItCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          InkPillButton(label: 'Read it', height: 48, onPressed: onRead),
+          Row(
+            children: [
+              Expanded(
+                child: InkPillButton(
+                  label: 'Read it',
+                  height: 48,
+                  onPressed: onRead,
+                ),
+              ),
+              const SizedBox(width: 10),
+              SpeakButton(
+                controller: controller,
+                onHeard: onRead,
+                background: AuraColors.ink,
+                foreground: _cream,
+              ),
+            ],
+          ),
         ],
       ),
     );

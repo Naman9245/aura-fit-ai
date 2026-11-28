@@ -19,6 +19,16 @@ class UndoAction {
   final Future<void> Function() undo;
 }
 
+/// How a food was last logged.
+@immutable
+class LastPortion {
+  const LastPortion({required this.unit, required this.count, this.oil});
+
+  final String unit;
+  final double count;
+  final OilLevel? oil;
+}
+
 /// Input to log a single dish onto a diary day.
 @immutable
 class NewMealEntry {
@@ -315,6 +325,72 @@ class LogRepository {
             }
             return distinct;
           });
+
+  /// How each food was last logged: its unit, how many and the oil, newest
+  /// first, so logging it again starts there ("6 eggs", "3 phulkas, low
+  /// oil"). From the meals already logged; nothing else is stored.
+  Stream<Map<String, LastPortion>> watchLastPortions() =>
+      (_db.select(_db.mealEntries)
+            ..where(
+              (e) =>
+                  e.deletedAt.isNull() &
+                  e.foodId.isNotNull() &
+                  e.portionUnit.isNotNull() &
+                  e.portionCount.isNotNull(),
+            )
+            ..orderBy([(e) => OrderingTerm.desc(e.eatenAt)])
+            ..limit(1000))
+          .watch()
+          .map((rows) {
+            final last = <String, LastPortion>{};
+            for (final row in rows) {
+              last.putIfAbsent(
+                row.foodId!,
+                () => LastPortion(
+                  unit: row.portionUnit!,
+                  count: row.portionCount!,
+                  oil: row.oilLevel,
+                ),
+              );
+            }
+            return last;
+          });
+
+  /// The foods logged most often at [meal] in the last 60 days, most often
+  /// first, then most recent.
+  Stream<List<String>> watchUsualFoods(Meal meal, {int limit = 6}) {
+    final today = diaryDay(clock.now());
+    final since = const DateConverter().toSql(
+      DateTime(today.year, today.month, today.day - 60),
+    );
+    return (_db.select(_db.mealEntries)
+          ..where(
+            (e) =>
+                e.deletedAt.isNull() &
+                e.foodId.isNotNull() &
+                e.meal.equalsValue(meal) &
+                e.day.isBiggerOrEqualValue(since),
+          )
+          ..orderBy([(e) => OrderingTerm.desc(e.eatenAt)]))
+        .watch()
+        .map((rows) {
+          final times = <String, int>{};
+          final order = <String>[];
+          for (final row in rows) {
+            final id = row.foodId!;
+            if (times.containsKey(id)) {
+              times[id] = times[id]! + 1;
+            } else {
+              times[id] = 1;
+              order.add(id);
+            }
+          }
+          // Most often first; a tie keeps the most recent first.
+          final ranked = [...order]
+            ..sort((a, b) => times[b]!.compareTo(times[a]!));
+          return ranked.take(limit).toList();
+        });
+  }
 
   /// Live list of saved meals / favourites with their items (PRD N3).
   Stream<List<SavedMealBundle>> watchSavedMeals() => _db

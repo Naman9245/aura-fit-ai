@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.speech.RecognizerIntent
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -17,6 +18,7 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
+    private var speechResult: MethodChannel.Result? = null
 
     private fun canCountSteps(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
@@ -37,8 +39,59 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    @Deprecated("Activity results still arrive here for FlutterActivity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == SPEECH_REQUEST) {
+            val heard = if (resultCode == RESULT_OK) {
+                data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            } else {
+                null
+            }
+            speechResult?.success(
+                mapOf("status" to if (heard == null) "cancelled" else "heard", "text" to (heard ?: "")),
+            )
+            speechResult = null
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Speaking a meal: the phone's own speech recognizer, which asks for
+        // the microphone itself, so the app needs no microphone permission.
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.naman9245.aurafit/speech",
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "listen") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                )
+                // English as spoken in India, which also takes Hinglish.
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, call.argument<String>("prompt"))
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            if (intent.resolveActivity(packageManager) == null) {
+                result.success(mapOf("status" to "unavailable"))
+                return@setMethodCallHandler
+            }
+            // One at a time: a second tap while listening ends the first.
+            speechResult?.success(mapOf("status" to "cancelled"))
+            speechResult = result
+            try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(intent, SPEECH_REQUEST)
+            } catch (e: Exception) {
+                speechResult = null
+                result.success(mapOf("status" to "unavailable"))
+            }
+        }
         // The phone's step sensor: whether it's there and allowed, asking to
         // use it, readings every 15 minutes, and a day's steps.
         MethodChannel(
@@ -136,5 +189,6 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val STEPS_PERMISSION = 42
+        const val SPEECH_REQUEST = 43
     }
 }

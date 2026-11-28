@@ -10,6 +10,7 @@ import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/shell/app_shell.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
+import 'package:aurafit/services/speech.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
@@ -37,9 +38,23 @@ class _StubParseRemote implements MealParseRemote {
   }
 }
 
+/// Speech that "hears" [said], or can't listen at all.
+class _StubSpeech implements SpeechInput {
+  _StubSpeech(this.said);
+
+  String? said;
+
+  @override
+  Future<SpeechResult> listen({required String prompt}) async => switch (said) {
+    final said? => SpeechResult(SpeechStatus.heard, said),
+    null => const SpeechResult(SpeechStatus.unavailable),
+  };
+}
+
 Future<AppDatabase> _pumpToday(
   WidgetTester tester, {
   _StubParseRemote? parseRemote,
+  _StubSpeech? speech,
   Future<void> Function(AppDatabase db)? extraSeed,
 }) async {
   tester.view
@@ -83,6 +98,7 @@ Future<AppDatabase> _pumpToday(
         foodRepositoryProvider.overrideWithValue(foodRepo),
         if (parseRemote != null)
           mealParseRemoteProvider.overrideWithValue(parseRemote),
+        if (speech != null) speechInputProvider.overrideWithValue(speech),
       ],
       child: const AuraApp(startAt: Routes.today),
     ),
@@ -163,6 +179,9 @@ void main() {
         await _tap(tester, '2');
         await _tap(tester, 'Home style');
         await _tap(tester, 'Add to breakfast');
+        // The logger stays open for the rest of the meal.
+        expect(find.text('1 added to breakfast'), findsOneWidget);
+        await _tap(tester, 'Done');
 
         // On the Food tab: the entry shows its portion and oil choice.
         await _openTab(tester, 'Food');
@@ -367,4 +386,155 @@ void main() {
       });
     },
   );
+
+  testWidgets(
+    'a thali in one go: + adds as last time, the tray shows it, Done undoes it all',
+    (tester) async {
+      await withClock(Clock.fixed(testNow), () async {
+        final yesterday = DateTime(
+          testNow.year,
+          testNow.month,
+          testNow.day - 1,
+        );
+        final db = await _pumpToday(
+          tester,
+          // Yesterday's lunch: 3 small rotis, low oil.
+          extraSeed: (db) => LogRepository(db).logEntry(
+            NewMealEntry(
+              foodId: '019a9000-0000-7000-8000-000000000079',
+              name: 'Phulka / Plain Roti',
+              meal: Meal.lunch,
+              day: yesterday,
+              portionUnit: 'small roti',
+              portionCount: 3,
+              oilLevel: OilLevel.low,
+              grams: 90,
+              kcal: 280,
+              proteinG: 9,
+              carbsG: 56,
+              fatG: 2,
+              source: EntrySource.search,
+            ),
+          ),
+        );
+
+        await _openTab(tester, 'Food');
+        await _tap(tester, 'Lunch');
+        await _tap(tester, 'Search Indian foods');
+        // Before typing: what's usual at lunch, then the thali rows.
+        expect(find.text('OFTEN AT LUNCH'), findsOneWidget);
+        expect(find.text('BUILD A THALI'), findsOneWidget);
+        // Phulka starts where it was last time.
+        expect(find.textContaining('3 small rotis'), findsWidgets);
+
+        // + adds it as last time, and the logger stays open.
+        await tester.tap(find.byTooltip('Add Phulka / Plain Roti').first);
+        await tester.pumpAndSettle();
+        expect(find.text('1 added to lunch'), findsOneWidget);
+        expect(find.text('Added'), findsWidgets);
+
+        // A dal from the thali row.
+        await _tap(tester, 'Dal');
+        await tester.tap(find.byTooltip('Add Toor Dal Tadka (Home Style)'));
+        await tester.pumpAndSettle();
+        // A vegetarian sees no chicken in the protein row.
+        await _tap(tester, 'Protein');
+        expect(find.text('Paneer Bhurji'), findsOneWidget);
+        expect(find.text('Home-Style Chicken Curry'), findsNothing);
+
+        // Searching still works, with + on every result.
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Search Indian foods & staples'),
+          'plain curd',
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byTooltip('Add Plain Curd / Dahi (Home Set)').first,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('3 added to lunch'), findsOneWidget);
+
+        // The tray: take the curd back off.
+        await tester.tap(find.text('3 added to lunch'));
+        await tester.pumpAndSettle();
+        expect(find.text('ADDED TO LUNCH'), findsOneWidget);
+        await tester.tap(find.byTooltip('Remove Plain Curd / Dahi (Home Set)'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byTooltip('Remove Plain Curd / Dahi (Home Set)'),
+          findsNothing,
+        );
+        expect(find.text('2 added to lunch'), findsOneWidget);
+        await tester.tap(find.text('Done').last);
+        await tester.pumpAndSettle();
+
+        // Back on Food: both saved, with one Undo for the lot.
+        final live = await tester.runAsync(
+          () => (db.select(
+            db.mealEntries,
+          )..where((e) => e.deletedAt.isNull())).get(),
+        );
+        final today = live!.where((e) => e.day == diaryDay(testNow)).toList();
+        expect(today.map((e) => e.name), [
+          'Phulka / Plain Roti',
+          'Toor Dal Tadka (Home Style)',
+        ]);
+        expect(today.first.portionUnit, 'small roti');
+        expect(today.first.portionCount, 3);
+        expect(today.first.oilLevel, OilLevel.low);
+        expect(find.text('Logged 2 items to lunch'), findsOneWidget);
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        final after = await tester.runAsync(
+          () => (db.select(
+            db.mealEntries,
+          )..where((e) => e.deletedAt.isNull())).get(),
+        );
+        expect(after!.where((e) => e.day == diaryDay(testNow)), isEmpty);
+      });
+    },
+  );
+
+  testWidgets('speaking a meal fills the box and reads it', (tester) async {
+    await withClock(Clock.fixed(testNow), () async {
+      final speech = _StubSpeech('2 roti and 1 katori hostel special curry');
+      final remote = _StubParseRemote(
+        items: const [
+          RawAiMealItem(
+            name: 'Plain Roti',
+            searchQuery: 'phulka',
+            quantity: 2,
+            unit: 'roti',
+            oilLevel: OilLevel.low,
+            estimatedGrams: 80,
+            kcal: 194,
+            proteinG: 6.9,
+            carbsG: 40.5,
+            fatG: 1.0,
+            confidence: ParseConfidence.high,
+          ),
+        ],
+      );
+      await _pumpToday(tester, parseRemote: remote, speech: speech);
+      await _openTab(tester, 'Food');
+      await tester.tap(find.byTooltip('Speak your meal'));
+      await tester.pumpAndSettle();
+      // Heard, then read straight away.
+      expect(find.text('Check and adjust before saving'), findsOneWidget);
+      expect(
+        find.text('2 roti and 1 katori hostel special curry'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('2 medium rotis'), findsWidgets);
+
+      // A phone that can't listen says to use the keyboard's mic.
+      speech.said = null;
+      await tester.tap(find.byTooltip('Speak your meal'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Use the mic on your keyboard'),
+        findsOneWidget,
+      );
+    });
+  });
 }

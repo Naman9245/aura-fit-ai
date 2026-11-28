@@ -80,6 +80,7 @@ void main() {
         await _tapTab(tester, 'Food');
         await _shot(tester, '22_food$suffix');
         await _tap(tester, 'Search Indian foods');
+        await _shot(tester, '22_log_start$suffix');
         await tester.enterText(_field('Search Indian foods & staples'), 'egg');
         await _shot(tester, '22a_log_search$suffix');
         await _tap(tester, 'Egg Curry (AndaTari)');
@@ -94,6 +95,9 @@ void main() {
         await _shot(tester, '22d_paratha_sheet$suffix');
         Navigator.of(tester.element(find.text('OIL & GHEE'))).pop();
         await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Add Aloo Paratha').first);
+        await tester.pumpAndSettle();
+        await _shot(tester, '22e_tray$suffix');
         await _tap(tester, 'Quick add');
         await _shot(tester, '22c_quick_add$suffix');
         await tester.pageBack();

@@ -5,6 +5,7 @@ import 'package:aurafit/data/food_repository.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/data/workout_repository.dart';
+import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/workouts.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
 import 'package:clock/clock.dart';
@@ -140,6 +141,22 @@ final weekWorkoutsProvider =
 /// Every day with a workout, for the calendar and the goals.
 final workoutDaysProvider = StreamProvider<Set<DateTime>>(
   (ref) => ref.watch(workoutRepositoryProvider).watchWorkoutDays(),
+);
+
+/// Every food in the catalogue, by id.
+final foodsByIdProvider = FutureProvider<Map<String, FoodItem>>((ref) async {
+  final foods = await ref.watch(foodRepositoryProvider).allFoods();
+  return {for (final food in foods) food.id: food};
+});
+
+/// How each food was last logged, by food id.
+final lastPortionsProvider = StreamProvider<Map<String, LastPortion>>(
+  (ref) => ref.watch(logRepositoryProvider).watchLastPortions(),
+);
+
+/// The foods most often logged at a meal lately, by food id.
+final usualFoodsProvider = StreamProvider.family<List<String>, Meal>(
+  (ref, meal) => ref.watch(logRepositoryProvider).watchUsualFoods(meal),
 );
 
 /// Recent distinct dishes for thumb-reach re-logging.
