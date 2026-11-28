@@ -2,6 +2,7 @@ import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/rounding.dart';
 import 'package:aurafit/services/targets.dart';
+import 'package:aurafit/services/workouts.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
@@ -168,12 +169,20 @@ class ProfileRepository {
   });
 
   /// Where and how often to train, and for how long it's been. Targets
-  /// don't change with training, so the goal stays as it is.
+  /// don't change with training, so the goal stays as it is. A different
+  /// setup is a new plan from Josh, so the person's own changes to the old
+  /// one go.
   Future<void> saveTraining({
     required TrainingPlace place,
     required int days,
     required Experience? experience,
   }) async {
+    final before = await (_db.select(_db.profiles)).getSingleOrNull();
+    final same =
+        before != null &&
+        before.trainingPlace == place &&
+        before.trainingDays == days.clamp(3, 6) &&
+        before.experience == experience;
     await _db
         .update(_db.profiles)
         .write(
@@ -181,6 +190,21 @@ class ProfileRepository {
             trainingPlace: Value(place),
             trainingDays: Value(days.clamp(3, 6)),
             experience: Value(experience),
+            routine: same ? const Value.absent() : const Value(null),
+            updatedAt: Value(clock.now()),
+            dirty: const Value(true),
+          ),
+        );
+  }
+
+  /// The person's own changes to the plan's workouts, as JSON text, or
+  /// null for Josh's plan as it is.
+  Future<void> saveRoutine(Routine? routine) async {
+    await _db
+        .update(_db.profiles)
+        .write(
+          ProfilesCompanion(
+            routine: Value(routine?.toJson()),
             updatedAt: Value(clock.now()),
             dirty: const Value(true),
           ),

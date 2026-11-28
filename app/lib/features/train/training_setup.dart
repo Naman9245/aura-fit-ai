@@ -151,7 +151,9 @@ Future<void> showTrainingSetupSheet(BuildContext context, WidgetRef ref) {
             ),
             const SizedBox(height: 4),
             Text(
-              'Josh rebuilds your week from these. Workouts you\'ve done stay.',
+              'Josh rebuilds your week from these. Workouts you\'ve done stay.'
+              '${profile?.routine == null ? '' : ' Changing them replaces '
+                        'the workouts you edited with Josh\'s new plan.'}',
               style: Theme.of(sheetContext).textTheme.bodyMedium
                   ?.copyWith(color: AuraColors.muted),
             ),

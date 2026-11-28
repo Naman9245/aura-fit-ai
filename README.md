@@ -62,11 +62,13 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
   - Spelling-tolerant: "parantha", "gobhi", "daal", "panner", "chaval" and "makke di roti" all work.
   - Typo-tolerant: "chiken curry" and "panir tika" work.
 - **Portions the way people eat:**
-  - katori, bowl, plate, piece or grams;
+  - katori, bowl, plate or grams;
+  - rotis, parathas, puris, naans and other breads by the bread, in a small, medium or large size;
+  - samosas, kachoris, gulab jamuns and other snacks and sweets by their own name;
   - egg curry by the egg (+ gravy);
   - chicken, mutton and fish curries by a small, medium or large piece with gravy;
   - tandoori chicken by the leg piece, drumstick or wing.
-  - Amounts read naturally: "2 eggs + gravy", "2 pieces".
+  - Amounts read naturally: "2 medium parathas", "2 eggs + gravy".
 - **Oil and ghee in one tap.** Low, home style or extra, on cooked dishes.
 - **Saved meals** (your usual thali in one tap), **quick add** (just the calories, from a label), and **recent dishes again in one tap**.
 - **The day's meals.** Edit or delete any entry with one-tap **Undo**, repeat yesterday's meal, or save a meal as a favourite.
@@ -85,17 +87,18 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
   - Plans come from rules on the phone, never AI.
   - Each move (squat, hinge, push, pull…) picks the exercise for the place, and an easier variation for people new to training.
   - Big lifts get more sets and 90 s rest.
-- **51 standard exercises**, each with two or three how-to cues:
-  - Home: chair and bodyweight squats, push-ups, pike push-ups, doorframe rows, towel curls, dips, planks.
-  - Dumbbells: goblet squats, RDLs, rows, presses, curls.
-  - Gym: leg press, squat, bench, pulldown, cable row and machines.
+- **Your own routine.** "Edit workout" changes any workout of the plan: add exercises, swap one for another of the same muscle, remove, drag to reorder, and change the sets. The change applies on every day with that workout (both leg days in a 6-day week), syncs to your other phones, and "Josh's plan" puts it back. A new setup starts from Josh's plan again.
+- **115 standard exercises**, each with two or three how-to cues, found by search, muscle (chest, back, shoulders, arms, legs and glutes, core, cardio) and what you have:
+  - Home: squats, lunges, push-ups (knee, wide, decline, diamond), pike push-ups, doorframe rows, dips, planks, crunches, leg raises, burpees, skipping, a brisk walk.
+  - Dumbbells: goblet and sumo squats, deadlifts, RDLs, hip thrusts, step-ups, bench press, flyes, rows, shrugs, Arnold press, raises, curls, kickbacks, farmer's carry.
+  - Gym: squat, deadlift, hack squat, leg press, hip thrust, bench and incline bench, pec deck, cable crossover, overhead press, rows, pulldowns, pull-ups and chin-ups, dips, curls, cable work and machines, treadmill and bike.
 - **Week strip.** Each day's workout, rest or active rest, with done days ticked.
 - **Workout screen:**
   - Every set with reps (or seconds) and kilos, filled in from last time.
   - When every set reached the top of the range, the weight goes up a step (double progression).
   - A rest timer after each set, and Josh counting the sets.
   - Finishing saves it. Leaving part-way asks whether to save.
-- **Step counter.** "Count my steps" uses the phone's own step sensor, checked every 15 minutes even with the app closed. It only ever raises a day's steps, so a number you typed stays.
+- **Step counter.** "Count my steps" uses Google Play services' step recording, which keeps counting with the app closed, and the phone's own step sensor as a backup; whichever counted more wins. Steps refresh when the app opens and every 5 minutes while it's open. It only ever raises a day's steps, so a number you typed stays.
 
 ### Progress
 
@@ -150,7 +153,7 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 │   food search, export                 │      │                                   │
 │                                       │ HTTPS│ Edge Functions (Deno)             │
 │ Android (Kotlin): share sheet,        │─────▶│   parse-meal  ──▶ Gemini 3.5      │
-│   step sensor + WorkManager           │ +JWT │   delete-account   Flash-Lite     │
+│   Play services steps + sensor        │ +JWT │   delete-account   Flash-Lite     │
 └───────────────────────────────────────┘      └───────────────────────────────────┘
 ```
 
@@ -293,7 +296,7 @@ The database checks run in CI. On a Supabase project, paste `supabase/tests/secu
 - [ ] **Cook it yourself.** Your own dish from its ingredients ("makes 3 katori"), saved for logging again. It needs `my_dishes` and `my_dish_ingredients` tables.
 - [ ] **Food for training.** What to eat before and after a workout, on Today, matched to your diet.
 - [ ] **Sunday check-in.** The week in review: weight trend, workouts done, goals hit, with Josh.
-- [ ] **Exercises:** pictures or a body map; swapping an exercise; a custom workout; workout history and personal bests.
+- [ ] **Exercises:** pictures or a body map; workout history and personal bests; moving a workout to another day.
 - [ ] **Safety:**
   - A pain or injury question that leaves out exercises and suggests a physiotherapist.
   - One review of the plans by a certified strength coach.

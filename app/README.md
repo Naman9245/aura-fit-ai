@@ -18,8 +18,8 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/services/targets.dart` | The calorie maths, formulas v1 and v2, with the safe floor |
 | `lib/services/goals.dart` | Today's goals and Josh's line about them |
 | `lib/services/coach_rules.dart` | The calm feedback and the protein ideas |
-| `lib/services/workouts.dart` | The 51 exercises and the weekly plans, by place, experience and days |
-| `lib/services/step_counter.dart` | The bridge to the phone's step sensor |
+| `lib/services/workouts.dart` | The 115 exercises, the weekly plans by place, experience and days, and the person's own changes (`Routine`) |
+| `lib/services/step_counter.dart` | The bridge to the phone's step count (Play services' recording and the step sensor) |
 | `lib/services/meal_text_parser.dart` | Typed meals: `parse-meal`, then matching against the food list |
 | `lib/services/data_export.dart` | The JSON and CSV export |
 | `lib/services/rounding.dart` | Rounding that matches Python's `round()` |
@@ -29,13 +29,13 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/features/today/` | Today: Josh's card, today's goals, calories, protein, water, steps, weight; and their sheets |
 | `lib/features/food/` | Food: type a meal for AI, search, saved meals, quick add, and the day's meals to edit |
 | `lib/features/nutrition/` | The meal logger: search results, the portion wheel, oil, macros |
-| `lib/features/train/` | Train: the training setup, the week strip, the day's exercises, the workout screen, steps |
+| `lib/features/train/` | Train: the training setup, the week strip, the day's exercises, the workout screen, editing a workout and the exercise picker, steps |
 | `lib/features/progress/` | Progress: Josh's streak, the calendar and its day bubble, the weight trend |
 | `lib/widgets/josh.dart` | Josh, the mascot: a bear drawn in code, with four streak stages and six moods |
 | `lib/widgets/motion.dart` | The shared motion: cards that rise in, numbers that count, bars that fill, presses; all still when the phone asks for less motion |
 | `lib/widgets/portion_wheel_picker.dart` | The unit cards and number wheel for portions, and how amounts read ("2 eggs + gravy") |
 | `android/app/src/main/kotlin/.../MainActivity.kt` | The share and steps channels |
-| `android/app/src/main/kotlin/.../StepCounter.kt` | Step sensor readings, every 15 minutes through WorkManager |
+| `android/app/src/main/kotlin/.../StepCounter.kt` | Play services' step recording, and the step sensor's readings every 15 minutes through WorkManager |
 | `android/app/proguard-rules.pro` | What R8 must keep in release builds (WorkManager's database) |
 | `tool/build_food_catalogue.py` | The food list: the seed, later fixes (`LATER_FIXES`) and added foods (`ADDED_FOODS`), written to `assets/foods.json` |
 | `tool/screenshots_test.dart` | Draws every screen, at normal and large text |

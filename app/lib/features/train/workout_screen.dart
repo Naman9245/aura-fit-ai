@@ -509,7 +509,7 @@ class _ExerciseCard extends StatelessWidget {
   static String _summary(List<LoggedSet> sets) {
     final first = sets.first;
     final amount = first.seconds != null
-        ? '${first.seconds} s'
+        ? formatSeconds(first.seconds!)
         : '${first.reps ?? 0}';
     final weight = first.kg != null && first.kg! > 0
         ? ' at ${formatDecimal(first.kg!, places: 1)} kg'
@@ -557,17 +557,16 @@ class _SetRow extends StatelessWidget {
           Expanded(
             child: timed
                 ? _Stepper(
-                    label: 'seconds, set $number',
-                    value: '${set.seconds ?? 0} s',
+                    label: 'time, set $number',
+                    value: formatSeconds(set.seconds ?? 0),
+                    // Holds go by 5 seconds; walks and rides by the minute.
                     onMinus: () => onChange(
                       set.copyWith(
-                        seconds: ((set.seconds ?? 0) - 5).clamp(5, 600),
+                        seconds: _secondsStep(set.seconds ?? 0, down: true),
                       ),
                     ),
                     onPlus: () => onChange(
-                      set.copyWith(
-                        seconds: ((set.seconds ?? 0) + 5).clamp(5, 600),
-                      ),
+                      set.copyWith(seconds: _secondsStep(set.seconds ?? 0)),
                     ),
                   )
                 : _Stepper(
@@ -688,4 +687,13 @@ class _Stepper extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The next time for a timed set: 5 seconds at a time up to two minutes,
+/// then a minute at a time, up to an hour.
+int _secondsStep(int seconds, {bool down = false}) {
+  if (down) {
+    return (seconds > 120 ? seconds - 60 : seconds - 5).clamp(5, 3600);
+  }
+  return (seconds >= 120 ? seconds + 60 : seconds + 5).clamp(5, 3600);
 }

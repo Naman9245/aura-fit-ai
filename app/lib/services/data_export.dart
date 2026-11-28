@@ -112,6 +112,7 @@ class DataExporter {
               'training_place': profile.trainingPlace?.storage,
               'experience': profile.experience?.storage,
               'training_days': profile.trainingDays,
+              'routine': profile.routine,
               'created_at': profile.createdAt.toUtc().toIso8601String(),
               'updated_at': profile.updatedAt.toUtc().toIso8601String(),
             },

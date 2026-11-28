@@ -106,4 +106,115 @@ void main() {
     expect(targets['db_split_squat'], '3 × 8-12 each side');
     expect(targets['plank'], '3 × 30 s');
   });
+
+  test('a long walk reads in minutes', () {
+    final walk = PlannedExercise(
+      exercise: exerciseLibrary['brisk_walk']!,
+      sets: 1,
+      restSeconds: 60,
+    );
+    expect(walk.target, '1 × 20 min');
+  });
+
+  test('the library: many exercises, each with cues, a muscle and kit', () {
+    expect(exerciseLibrary.length, greaterThanOrEqualTo(110));
+    for (final e in exerciseLibrary.values) {
+      expect(e.cues.length, inInclusiveRange(2, 3), reason: e.id);
+    }
+    // Every muscle has something for every place.
+    for (final place in TrainingPlace.values) {
+      for (final group in Muscle.values) {
+        expect(
+          exerciseLibrary.values.where(
+            (e) => e.group == group && e.kit.fits(place),
+          ),
+          isNotEmpty,
+          reason: '$place $group',
+        );
+      }
+    }
+    expect(Kit.gym.fits(TrainingPlace.home), isFalse);
+    expect(Kit.dumbbells.fits(TrainingPlace.gym), isTrue);
+    expect(Kit.body.fits(TrainingPlace.dumbbells), isTrue);
+  });
+
+  test('your own routine replaces a workout on its days, for its plan', () {
+    const plan = TrainingPlan(
+      place: TrainingPlace.gym,
+      days: 6,
+      experience: Experience.intermediate,
+    );
+    final edited = plan.routineWith('legs', const [
+      RoutineExercise(id: 'hip_thrust', sets: 4),
+      RoutineExercise(id: 'back_squat', sets: 3),
+    ]);
+    final mine = TrainingPlan(
+      place: TrainingPlace.gym,
+      days: 6,
+      experience: Experience.intermediate,
+      routine: edited,
+    );
+    final legs = (mine.dayOf(DateTime.saturday) as TrainingDay).workout;
+    expect(legs.title, 'LEG DAY');
+    expect(legs.exercises.map((e) => e.exercise.id), [
+      'hip_thrust',
+      'back_squat',
+    ]);
+    expect(legs.exercises.first.sets, 4);
+    // Wednesday is leg day too.
+    expect(
+      (mine.dayOf(
+        DateTime.wednesday,
+      ) as TrainingDay).workout.exercises.first.exercise.id,
+      'hip_thrust',
+    );
+    expect(mine.isEdited('legs'), isTrue);
+    expect(mine.isEdited('push'), isFalse);
+    expect(mine.weekdaysOf('legs'), [3, 6]);
+    // Back squat keeps the plan's rest; hip thrust, a big lift, gets 90 s.
+    expect(legs.exercises.map((e) => e.restSeconds), [90, 90]);
+
+    // Saved as text on the profile and read back.
+    final again = TrainingPlan(
+      place: TrainingPlace.gym,
+      days: 6,
+      experience: Experience.intermediate,
+      routine: Routine.fromJson(edited!.toJson()),
+    );
+    expect(again.workout('legs').exercises, hasLength(2));
+
+    // Another plan leaves it out.
+    final home = TrainingPlan(
+      place: TrainingPlace.home,
+      days: 6,
+      experience: Experience.intermediate,
+      routine: edited,
+    );
+    expect(home.isEdited('legs'), isFalse);
+    expect(home.workout('legs').exercises.first.exercise.id, 'bw_squat');
+
+    // Broken text, or exercises this version doesn't know, are skipped.
+    expect(Routine.fromJson('not json'), isNull);
+    final unknown = Routine.fromJson(
+      '{"basis":"${plan.basis}","workouts":{"legs":'
+      '[{"id":"moon_squat","sets":3},{"id":"rdl","sets":2}]}}',
+    );
+    final withUnknown = TrainingPlan(
+      place: TrainingPlace.gym,
+      days: 6,
+      experience: Experience.intermediate,
+      routine: unknown,
+    );
+    expect(withUnknown.workout('legs').exercises.single.exercise.id, 'rdl');
+
+    // Josh's own list again is no change at all.
+    expect(
+      plan.routineWith('legs', [
+        for (final e in plan.workout('legs').exercises)
+          RoutineExercise(id: e.exercise.id, sets: e.sets),
+      ]),
+      isNull,
+    );
+    expect(mine.routineWith('legs', null), isNull);
+  });
 }
