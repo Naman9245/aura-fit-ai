@@ -12,9 +12,86 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailabilityLight
+import com.google.android.gms.fitness.FitnessLocal
+import com.google.android.gms.fitness.LocalRecordingClient
+import com.google.android.gms.fitness.data.LocalDataType
+import com.google.android.gms.fitness.request.LocalDataReadRequest
+import com.google.android.gms.tasks.Tasks
 import org.json.JSONArray
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+
+/**
+ * A day's steps, from whichever of the two counts saw more: Google Play
+ * services' recording ([PlaySteps]) or this app's own sensor readings
+ * ([StepCounter]). Blocks, so never call it on the main thread.
+ */
+fun stepsBetween(context: Context, start: Long, end: Long): Long {
+    StepCounter.readNow(context)
+    val sensor = StepCounter.stepsBetween(context, start, end)
+    val play = try {
+        PlaySteps.stepsBetween(context, start, end)
+    } catch (e: Exception) {
+        null
+    }
+    return maxOf(sensor, play ?: 0L)
+}
+
+/**
+ * Google Play services' own step recording (the Recording API on mobile).
+ * Once subscribed, Play services counts steps in the background, with the
+ * app closed and through restarts, and keeps the last 10 days, so the app
+ * only has to ask. The sensor readings below miss steps on phones that stop
+ * background work or only report the count after a new step.
+ */
+object PlaySteps {
+    private fun available(context: Context): Boolean =
+        GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(
+            context,
+            LocalRecordingClient.LOCAL_RECORDING_CLIENT_MIN_VERSION_CODE,
+        ) == ConnectionResult.SUCCESS
+
+    /** Starts the recording, without waiting. Asking again is harmless. */
+    fun subscribe(context: Context) {
+        if (!available(context)) return
+        FitnessLocal.getLocalRecordingClient(context)
+            .subscribe(LocalDataType.TYPE_STEP_COUNT_DELTA)
+    }
+
+    /**
+     * Steps between two times, or null when Play services can't say.
+     * Blocks for up to 20 seconds.
+     */
+    fun stepsBetween(context: Context, start: Long, end: Long): Long? {
+        if (end <= start || !available(context)) return null
+        val client = FitnessLocal.getLocalRecordingClient(context)
+        // Reading needs a live subscription; this makes sure of one.
+        Tasks.await(
+            client.subscribe(LocalDataType.TYPE_STEP_COUNT_DELTA),
+            10,
+            TimeUnit.SECONDS,
+        )
+        val request = LocalDataReadRequest.Builder()
+            .aggregate(LocalDataType.TYPE_STEP_COUNT_DELTA)
+            .bucketByTime(1, TimeUnit.DAYS)
+            .setTimeRange(start, end, TimeUnit.MILLISECONDS)
+            .build()
+        val response = Tasks.await(client.readData(request), 10, TimeUnit.SECONDS)
+        var steps = 0L
+        for (bucket in response.buckets) {
+            for (set in bucket.dataSets) {
+                for (point in set.dataPoints) {
+                    for (field in point.dataType.fields) {
+                        if (field.name == "steps") steps += point.getValue(field).asInt()
+                    }
+                }
+            }
+        }
+        return steps
+    }
+}
 
 /**
  * The phone's own step sensor. It counts steps since the phone last started,

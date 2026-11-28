@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:aurafit/core/error_reporter.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/providers.dart';
@@ -105,12 +107,30 @@ Future<void> syncPhoneSteps(Ref ref) async {
   }
 }
 
-/// Keeps the phone's steps coming in: when the app opens and whenever it
-/// comes back to the front.
+/// Keeps the phone's steps coming in: when the app opens, whenever it comes
+/// back to the front, and every few minutes while it's open, so a walk
+/// shows up without leaving the app.
 final phoneStepsProvider = Provider<void>((ref) {
+  Timer? timer;
+  void keepChecking() {
+    timer?.cancel();
+    timer = Timer.periodic(
+      const Duration(minutes: 5),
+      (_) => syncPhoneSteps(ref).ignore(),
+    );
+  }
+
   syncPhoneSteps(ref).ignore();
+  keepChecking();
   final listener = AppLifecycleListener(
-    onResume: () => syncPhoneSteps(ref).ignore(),
+    onResume: () {
+      syncPhoneSteps(ref).ignore();
+      keepChecking();
+    },
+    onPause: () => timer?.cancel(),
   );
-  ref.onDispose(listener.dispose);
+  ref.onDispose(() {
+    timer?.cancel();
+    listener.dispose();
+  });
 });
