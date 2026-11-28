@@ -38,7 +38,7 @@ IconData iconForPortionUnit(String unit) {
   }
   // Parathas are folded square (or triangle); rotis and the other
   // flatbreads are round; a samosa is a triangle.
-  if (u.contains('paratha')) return Icons.crop_square_rounded;
+  if (u.contains('paratha')) return Icons.square_rounded;
   if (u.contains('samosa')) return Icons.change_history_rounded;
   if (u.contains('roti') ||
       u.contains('phulka') ||
@@ -52,7 +52,7 @@ IconData iconForPortionUnit(String unit) {
       u.contains('thalipeeth') ||
       u.contains('uttapam') ||
       u.contains('khakhra')) {
-    return Icons.circle_outlined;
+    return Icons.circle;
   }
   if (u.contains('slice') ||
       u.contains('pav') ||
