@@ -53,7 +53,7 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 - **Pick the meal.** Breakfast, lunch, snack or dinner; it defaults by the time of day.
 - **"What did you eat?"**
-  - Type it in English or Hinglish, or use the keyboard's mic.
+  - Type it in English or Hinglish, or tap the mic and say it (the phone's own speech recognizer, so no microphone permission).
   - AI reads it, and the food list supplies the numbers wherever a dish matches.
   - You check and adjust everything before it's saved.
   - Offline, or past the daily limit, it falls back calmly to search and quick add.
@@ -69,6 +69,9 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
   - chicken, mutton and fish curries by a small, medium or large piece with gravy;
   - tandoori chicken by the leg piece, drumstick or wing.
   - Amounts read naturally: "2 medium parathas", "2 eggs + gravy".
+- **A whole thali in one go.** The logger stays open while you add: a bar at the bottom shows "3 added to lunch · 520 kcal" with **Done**, and one Undo takes back the lot.
+  - **+** on every food adds it in one tap, as you last had it ("3 small rotis, low oil"); tapping the food opens its portions, starting there too.
+  - Before you type: the foods you have most often at that meal, and **Build a thali**, row by row (roti and rice, dal, sabzi, curd and salad, protein), matched to your diet.
 - **Oil and ghee in one tap.** Low, home style or extra, on cooked dishes.
 - **Saved meals** (your usual thali in one tap), **quick add** (just the calories, from a label), and **recent dishes again in one tap**.
 - **The day's meals.** Edit or delete any entry with one-tap **Undo**, repeat yesterday's meal, or save a meal as a favourite.

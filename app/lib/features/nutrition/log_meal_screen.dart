@@ -12,8 +12,10 @@ import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
 import 'package:aurafit/services/oil.dart';
+import 'package:aurafit/services/thali.dart';
 import 'package:aurafit/widgets/aura_background.dart';
 import 'package:aurafit/widgets/portion_wheel_picker.dart';
+import 'package:aurafit/widgets/speak_button.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -41,6 +43,46 @@ class LogMealArgs {
   /// In [LogMealMode.text], read [initialQuery] straight away: it was typed
   /// on the Food tab already.
   final bool readNow;
+}
+
+/// Where a food's portion starts: how it was last logged, while that unit
+/// still exists, or else its first portion.
+({String unit, double count, OilLevel oil}) startPortion(
+  FoodItem food,
+  LastPortion? last,
+) {
+  if (last != null &&
+      last.count > 0 &&
+      food.portions.any((p) => p.unit == last.unit)) {
+    return (
+      unit: last.unit,
+      count: last.count,
+      oil: last.oil ?? food.defaultOil,
+    );
+  }
+  final first = food.portions.first.unit;
+  return (unit: first, count: first == 'g' ? 100 : 1, oil: food.defaultOil);
+}
+
+/// A food that has cooking oil to choose: dishes worked out by recipe.
+bool hasCookingOil(FoodItem food) => food.source == 'recipe';
+
+/// Something added while the logger is open: saved already, with its undo.
+@immutable
+class _Added {
+  const _Added({
+    required this.foodId,
+    required this.name,
+    required this.kcal,
+    required this.proteinG,
+    required this.undo,
+  });
+
+  final String? foodId;
+  final String name;
+  final double kcal;
+  final double proteinG;
+  final UndoAction undo;
 }
 
 Meal defaultMealForHour(int hour) {
@@ -84,6 +126,16 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
   List<ParsedMealDraft>? _drafts;
   String? _manualError;
   bool _saveManualAsFavourite = false;
+
+  /// What's been added since the logger opened, in order. Each is saved
+  /// already; Done closes the logger with one Undo for all of it.
+  final List<_Added> _tray = [];
+
+  /// The thali row on show before anything is typed.
+  ThaliPart _part = ThaliPart.staples;
+
+  /// Closing: leaving no longer stops to hand back the tray.
+  bool _leaving = false;
 
   @override
   void initState() {
@@ -138,19 +190,120 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
   }
 
   Future<void> _openFoodSheet(FoodItem food) async {
-    final nav = Navigator.of(context);
-    final action = await showModalBottomSheet<UndoAction>(
+    final added = await showModalBottomSheet<_Added>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: AuraColors.surface,
-      builder: (context) =>
-          _FoodPortionSheet(food: food, meal: _meal, day: _day),
+      builder: (context) => _FoodPortionSheet(
+        food: food,
+        meal: _meal,
+        day: _day,
+        start: startPortion(
+          food,
+          ref.read(lastPortionsProvider).value?[food.id],
+        ),
+      ),
     );
-    if (action != null && mounted) {
-      nav.pop(action);
-    }
+    if (added != null && mounted) setState(() => _tray.add(added));
   }
+
+  /// Adds [food] in one tap, as it was last logged or its usual portion.
+  Future<void> _quickAdd(FoodItem food) async {
+    final start = startPortion(
+      food,
+      ref.read(lastPortionsProvider).value?[food.id],
+    );
+    final oil = hasCookingOil(food) ? start.oil : null;
+    final calc = food.calculate(
+      unit: start.unit,
+      count: start.count,
+      oilLevel: oil,
+    );
+    final undo = await ref
+        .read(logRepositoryProvider)
+        .logEntry(
+          NewMealEntry(
+            foodId: food.id,
+            name: food.name,
+            meal: _meal,
+            day: _day,
+            portionUnit: start.unit,
+            portionCount: start.count,
+            oilLevel: oil,
+            grams: calc.grams,
+            kcal: calc.kcal,
+            proteinG: calc.proteinG,
+            carbsG: calc.carbsG,
+            fatG: calc.fatG,
+            source: EntrySource.search,
+          ),
+        );
+    if (!mounted) return;
+    HapticFeedback.selectionClick().ignore();
+    setState(
+      () => _tray.add(
+        _Added(
+          foodId: food.id,
+          name: food.name,
+          kcal: calc.kcal,
+          proteinG: calc.proteinG,
+          undo: undo,
+        ),
+      ),
+    );
+  }
+
+  /// Takes [added] back off the day.
+  Future<void> _remove(_Added added) async {
+    await added.undo.undo();
+    if (mounted) setState(() => _tray.remove(added));
+  }
+
+  /// Closes the logger, handing back one Undo for everything added, and
+  /// [last] when a whole meal was just logged.
+  void _finish([UndoAction? last]) {
+    if (_leaving) return;
+    final actions = [for (final added in _tray) added.undo, ?last];
+    final meal = _meal.label.toLowerCase();
+    final message = switch ((_tray.length, last)) {
+      (0, final last?) => last.message,
+      (1, null) => _tray.single.undo.message,
+      (final n, null) => 'Logged $n items to $meal',
+      (final n, final last?) => '${last.message}, and $n more',
+    };
+    setState(() => _leaving = true);
+    final nav = Navigator.of(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      nav.pop(
+        actions.isEmpty
+            ? null
+            : UndoAction(
+                message: message,
+                undo: () async {
+                  for (final action in actions.reversed) {
+                    await action.undo();
+                  }
+                },
+              ),
+      );
+    });
+  }
+
+  Future<void> _openTray() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    backgroundColor: AuraColors.surface,
+    builder: (context) => _TraySheet(
+      meal: _meal,
+      tray: _tray,
+      onRemove: _remove,
+      onDone: () {
+        Navigator.of(context).pop();
+        _finish();
+      },
+    ),
+  );
 
   Future<void> _parseTextMeal() async {
     final raw = _textCtrl.text.trim();
@@ -186,7 +339,6 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
   Future<void> _saveDrafts() async {
     final drafts = _drafts;
     if (drafts == null || drafts.isEmpty) return;
-    final nav = Navigator.of(context);
     final logs = ref.read(logRepositoryProvider);
     final entries = [
       for (final d in drafts)
@@ -211,7 +363,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
       summaryLabel:
           'Logged ${entries.length} ${entries.length == 1 ? 'item' : 'items'}',
     );
-    if (mounted) nav.pop(undo);
+    if (mounted) _finish(undo);
   }
 
   Future<void> _saveManual() async {
@@ -236,7 +388,6 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
       return;
     }
 
-    final nav = Navigator.of(context);
     final logs = ref.read(logRepositoryProvider);
     if (_saveManualAsFavourite) {
       await logs.saveMealTemplate(
@@ -270,7 +421,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
         source: EntrySource.manual,
       ),
     );
-    if (mounted) nav.pop(undo);
+    if (mounted) _finish(undo);
   }
 
   void _jumpToFallbackSearch() {
@@ -292,65 +443,79 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Scaffold(
-      appBar: AppBar(title: Text('LOG ${_meal.label.toUpperCase()}')),
-      body: AuraBackground(
-        child: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final m in Meal.inDayOrder)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(m.label),
-                            selected: _meal == m,
-                            onSelected: (_) => setState(() => _meal = m),
+    return PopScope(
+      canPop: _tray.isEmpty || _leaving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _finish();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: Text('LOG ${_meal.label.toUpperCase()}')),
+        bottomNavigationBar: _tray.isEmpty
+            ? null
+            : _TrayBar(
+                meal: _meal,
+                tray: _tray,
+                onOpen: _openTray,
+                onDone: _finish,
+              ),
+        body: AuraBackground(
+          child: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final m in Meal.inDayOrder)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              label: Text(m.label),
+                              selected: _meal == m,
+                              onSelected: (_) => setState(() => _meal = m),
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: SegmentedButton<LogMealMode>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(
-                      value: LogMealMode.search,
-                      label: Text('Search'),
-                    ),
-                    ButtonSegment(value: LogMealMode.text, label: Text('AI')),
-                    ButtonSegment(
-                      value: LogMealMode.saved,
-                      label: Text('Saved'),
-                    ),
-                    ButtonSegment(
-                      value: LogMealMode.manual,
-                      label: Text('Quick add'),
-                    ),
-                  ],
-                  selected: {_mode},
-                  onSelectionChanged: (s) => setState(() => _mode = s.first),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: SegmentedButton<LogMealMode>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: LogMealMode.search,
+                        label: Text('Search'),
+                      ),
+                      ButtonSegment(value: LogMealMode.text, label: Text('AI')),
+                      ButtonSegment(
+                        value: LogMealMode.saved,
+                        label: Text('Saved'),
+                      ),
+                      ButtonSegment(
+                        value: LogMealMode.manual,
+                        label: Text('Quick add'),
+                      ),
+                    ],
+                    selected: {_mode},
+                    onSelectionChanged: (s) => setState(() => _mode = s.first),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: switch (_mode) {
-                  LogMealMode.search => _buildSearchTab(text),
-                  LogMealMode.text => _buildTextTab(text),
-                  LogMealMode.saved => _buildSavedTab(text),
-                  LogMealMode.manual => _buildManualTab(text),
-                },
-              ),
-            ],
+                const SizedBox(height: 12),
+                Expanded(
+                  child: switch (_mode) {
+                    LogMealMode.search => _buildSearchTab(text),
+                    LogMealMode.text => _buildTextTab(text),
+                    LogMealMode.saved => _buildSavedTab(text),
+                    LogMealMode.manual => _buildManualTab(text),
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -386,7 +551,9 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
         ),
         const SizedBox(height: 8),
         Expanded(
-          child: _loadingFoods
+          child: _searchCtrl.text.trim().isEmpty
+              ? _buildStart(text)
+              : _loadingFoods
               ? const Center(child: CircularProgressIndicator())
               : _results.isEmpty
               ? _EmptySearch(
@@ -406,85 +573,89 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     final food = _results[index];
-                    final defaultPortion = food.portions.first;
-                    final preview = food.calculate(
-                      unit: defaultPortion.unit,
-                      count: 1,
-                      oilLevel: food.defaultOil,
-                    );
                     // Keyed by food, so new results rise in as you type.
                     return Entrance(
                       key: ValueKey(food.id),
                       index: index,
                       step: const Duration(milliseconds: 30),
                       rise: 12,
-                      child: Pressable(
-                        child: Card(
-                          child: InkWell(
-                            onTap: () => _openFoodSheet(food),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 14,
-                              ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 44,
-                                    height: 44,
-                                    decoration: BoxDecoration(
-                                      color:
-                                          tileColours[index %
-                                              tileColours.length],
-                                      borderRadius: const BorderRadius.all(
-                                        Radius.circular(14),
-                                      ),
-                                    ),
-                                    child: Icon(
-                                      iconForPortionUnit(defaultPortion.unit),
-                                      size: 22,
-                                      color: AuraColors.ink,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          food.name,
-                                          style: text.titleMedium,
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          '1 ${defaultPortion.unit} '
-                                          '(${formatDecimal(preview.grams, places: 0)} g) · '
-                                          '${formatDecimal(preview.proteinG, places: 1)} g protein',
-                                          style: text.bodySmall?.copyWith(
-                                            color: AuraColors.muted,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Text(
-                                    '${formatWhole(preview.kcal.round())} KCAL',
-                                    style: AuraType.display(
-                                      20,
-                                      color: AuraColors.accentSoft,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      child: _foodRow(food, index),
                     );
                   },
                 ),
+        ),
+      ],
+    );
+  }
+
+  /// A food to tap for its portions, with + to add it as it was last logged.
+  Widget _foodRow(FoodItem food, int index) => _FoodRow(
+    food: food,
+    colour: tileColours[index % tileColours.length],
+    start: startPortion(food, ref.watch(lastPortionsProvider).value?[food.id]),
+    added: _tray.where((a) => a.foodId == food.id).length,
+    onOpen: () => _openFoodSheet(food),
+    onAdd: () => _quickAdd(food),
+  );
+
+  /// Before anything is typed: what you usually have at this meal, and a
+  /// thali, row by row.
+  Widget _buildStart(TextTheme text) {
+    final foods = ref.watch(foodsByIdProvider).value;
+    if (foods == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final usual = [
+      for (final id in ref.watch(usualFoodsProvider(_meal)).value ?? const [])
+        ?foods[id],
+    ];
+    final diet = ref.watch(profileProvider).value?.dietType;
+    final thali = [for (final id in thaliFoodIds(_part, diet)) ?foods[id]];
+    Widget kicker(String words) => Padding(
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+      child: Text(words, style: AuraType.kicker(color: AuraColors.mint)),
+    );
+    var index = 0;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      children: [
+        if (usual.isNotEmpty) ...[
+          kicker('OFTEN AT ${_meal.label.toUpperCase()}'),
+          for (final food in usual)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _foodRow(food, index++),
+            ),
+          const SizedBox(height: 8),
+        ],
+        kicker('BUILD A THALI'),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final part in ThaliPart.values)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(part.label),
+                    selected: _part == part,
+                    onSelected: (_) => setState(() => _part = part),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        for (final food in thali)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _foodRow(food, index++),
+          ),
+        const SizedBox(height: 4),
+        Text(
+          'Tap + to add a dish as you last had it, or tap the dish to change '
+          'how much.',
+          style: text.bodySmall?.copyWith(color: AuraColors.muted),
         ),
       ],
     );
@@ -496,7 +667,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
         Text(
-          'Type or dictate your meal in English or Hinglish, and AI reads it. '
+          'Type or say your meal in English or Hinglish, and AI reads it. '
           'Our food database supplies the numbers whenever a dish matches, '
           'and you check everything before it\'s saved.',
           style: text.bodyMedium?.copyWith(color: AuraColors.muted),
@@ -513,9 +684,17 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        FilledButton(
-          onPressed: _parsingText ? null : _parseTextMeal,
-          child: Text(_parsingText ? 'Reading meal…' : 'Read meal'),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton(
+                onPressed: _parsingText ? null : _parseTextMeal,
+                child: Text(_parsingText ? 'Reading meal…' : 'Read meal'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            SpeakButton(controller: _textCtrl, onHeard: _parseTextMeal),
+          ],
         ),
         if (_fallbackReason case final reason?) ...[
           const SizedBox(height: 16),
@@ -645,11 +824,10 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: () async {
-                        final nav = Navigator.of(context);
                         final undo = await ref
                             .read(logRepositoryProvider)
                             .repeatYesterdayMeal(day: _day, meal: _meal);
-                        if (undo != null && mounted) nav.pop(undo);
+                        if (undo != null && mounted) _finish(undo);
                       },
                       child: const Text('Repeat in one tap'),
                     ),
@@ -721,7 +899,6 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
                               minimumSize: const Size(84, 44),
                             ),
                             onPressed: () async {
-                              final nav = Navigator.of(context);
                               final undo = await ref
                                   .read(logRepositoryProvider)
                                   .logSavedMeal(
@@ -729,7 +906,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
                                     day: _day,
                                     meal: _meal,
                                   );
-                              if (mounted) nav.pop(undo);
+                              if (mounted) _finish(undo);
                             },
                             child: const Text('Log'),
                           ),
@@ -1047,11 +1224,15 @@ class _FoodPortionSheet extends ConsumerStatefulWidget {
     required this.food,
     required this.meal,
     required this.day,
+    required this.start,
   });
 
   final FoodItem food;
   final Meal meal;
   final DateTime day;
+
+  /// Where the portion starts: how it was last logged, or the usual one.
+  final ({String unit, double count, OilLevel oil}) start;
 
   @override
   ConsumerState<_FoodPortionSheet> createState() => _FoodPortionSheetState();
@@ -1062,14 +1243,14 @@ class _FoodPortionSheetState extends ConsumerState<_FoodPortionSheet> {
   late OilLevel _oil;
   double _count = 1;
 
-  bool get _hasCookingOil => widget.food.source == 'recipe';
+  bool get _hasCookingOil => hasCookingOil(widget.food);
 
   @override
   void initState() {
     super.initState();
-    _unit = widget.food.portions.first.unit;
-    _oil = widget.food.defaultOil;
-    _count = _unit == 'g' ? 100 : 1;
+    _unit = widget.start.unit;
+    _oil = widget.start.oil;
+    _count = widget.start.count;
   }
 
   @override
@@ -1163,7 +1344,17 @@ class _FoodPortionSheetState extends ConsumerState<_FoodPortionSheet> {
                                 source: EntrySource.search,
                               ),
                             );
-                        if (mounted) nav.pop(undo);
+                        if (mounted) {
+                          nav.pop(
+                            _Added(
+                              foodId: widget.food.id,
+                              name: widget.food.name,
+                              kcal: calc.kcal,
+                              proteinG: calc.proteinG,
+                              undo: undo,
+                            ),
+                          );
+                        }
                       },
                       child: Text('Add to ${widget.meal.label.toLowerCase()}'),
                     ),
@@ -1525,6 +1716,282 @@ class _EditMealEntrySheetState extends ConsumerState<_EditMealEntrySheet> {
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A food in the logger: tap it for its portions, or + to add it as it
+/// starts ([start]: how it was last logged, or its usual portion).
+class _FoodRow extends StatelessWidget {
+  const _FoodRow({
+    required this.food,
+    required this.colour,
+    required this.start,
+    required this.added,
+    required this.onOpen,
+    required this.onAdd,
+  });
+
+  final FoodItem food;
+  final Color colour;
+  final ({String unit, double count, OilLevel oil}) start;
+
+  /// How many times it's been added since the logger opened.
+  final int added;
+  final VoidCallback onOpen;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final preview = food.calculate(
+      unit: start.unit,
+      count: start.count,
+      oilLevel: hasCookingOil(food) ? start.oil : null,
+    );
+    return Pressable(
+      child: Card(
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: colour,
+                    borderRadius: const BorderRadius.all(Radius.circular(14)),
+                  ),
+                  child: Icon(
+                    iconForPortionUnit(start.unit),
+                    size: 22,
+                    color: AuraColors.ink,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(food.name, style: text.titleMedium),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${portionLabel(start.count, start.unit)} · '
+                        '${formatWhole(preview.kcal.round())} kcal · '
+                        '${formatDecimal(preview.proteinG, places: 1)} g '
+                        'protein',
+                        style: text.bodySmall?.copyWith(
+                          color: AuraColors.muted,
+                        ),
+                      ),
+                      if (added > 0) ...[
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.check_rounded,
+                              size: 16,
+                              color: AuraColors.mint,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              added == 1 ? 'Added' : 'Added $added times',
+                              style: text.labelMedium?.copyWith(
+                                color: AuraColors.mint,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                IconButton.filled(
+                  tooltip: 'Add ${food.name}',
+                  style: IconButton.styleFrom(
+                    backgroundColor: AuraColors.accent,
+                    foregroundColor: AuraColors.ink,
+                    minimumSize: const Size(44, 44),
+                  ),
+                  onPressed: onAdd,
+                  icon: const Icon(Icons.add_rounded),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What's been added so far, at the bottom of the logger: tap to see it,
+/// Done to finish.
+class _TrayBar extends StatelessWidget {
+  const _TrayBar({
+    required this.meal,
+    required this.tray,
+    required this.onOpen,
+    required this.onDone,
+  });
+
+  final Meal meal;
+  final List<_Added> tray;
+  final VoidCallback onOpen;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final kcal = tray.fold<double>(0, (sum, a) => sum + a.kcal);
+    final protein = tray.fold<double>(0, (sum, a) => sum + a.proteinG);
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        child: Material(
+          color: AuraColors.surfaceStrong,
+          borderRadius: const BorderRadius.all(Radius.circular(24)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    borderRadius: const BorderRadius.all(Radius.circular(20)),
+                    onTap: onOpen,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            color: AuraColors.mint,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${tray.length} added to '
+                                  '${meal.label.toLowerCase()}',
+                                  style: text.titleSmall,
+                                ),
+                                Text(
+                                  '${formatWhole(kcal.round())} kcal · '
+                                  '${formatDecimal(protein, places: 1)} g '
+                                  'protein',
+                                  style: text.bodySmall?.copyWith(
+                                    color: AuraColors.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.expand_less_rounded,
+                            color: AuraColors.muted,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  // The theme's buttons stretch across; this one sits in a row.
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(96, 48),
+                  ),
+                  onPressed: onDone,
+                  child: const Text('Done'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Everything added while the logger is open, each with a way to take it
+/// back off.
+class _TraySheet extends StatefulWidget {
+  const _TraySheet({
+    required this.meal,
+    required this.tray,
+    required this.onRemove,
+    required this.onDone,
+  });
+
+  final Meal meal;
+  final List<_Added> tray;
+  final Future<void> Function(_Added added) onRemove;
+  final VoidCallback onDone;
+
+  @override
+  State<_TraySheet> createState() => _TraySheetState();
+}
+
+class _TraySheetState extends State<_TraySheet> {
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'ADDED TO ${widget.meal.label.toUpperCase()}',
+              style: AuraType.display(26),
+            ),
+            const SizedBox(height: 8),
+            if (widget.tray.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text('Nothing added yet.', style: text.bodyLarge),
+              ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final added in widget.tray)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(added.name),
+                      subtitle: Text(
+                        '${formatWhole(added.kcal.round())} kcal · '
+                        '${formatDecimal(added.proteinG, places: 1)} g protein',
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Remove ${added.name}',
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () async {
+                          await widget.onRemove(added);
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            FilledButton(onPressed: widget.onDone, child: const Text('Done')),
           ],
         ),
       ),
