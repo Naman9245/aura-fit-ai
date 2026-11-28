@@ -166,14 +166,23 @@ void main() {
 
         // On the Food tab: the entry shows its portion and oil choice.
         await _openTab(tester, 'Food');
-        await _scrollTo(tester, find.textContaining('2 pieces · Home style'));
-        expect(find.textContaining('2 pieces · Home style'), findsOneWidget);
+        await _scrollTo(
+          tester,
+          find.textContaining('2 medium rotis · Home style'),
+        );
+        expect(
+          find.textContaining('2 medium rotis · Home style'),
+          findsOneWidget,
+        );
 
         // Tap logged entry to remove it, then verify soft-delete (PRD N11).
-        await tester.tap(find.textContaining('2 pieces · Home style'));
+        await tester.tap(find.textContaining('2 medium rotis · Home style'));
         await tester.pumpAndSettle();
         await _tap(tester, 'Remove entry');
-        expect(find.textContaining('2 pieces · Home style'), findsNothing);
+        expect(
+          find.textContaining('2 medium rotis · Home style'),
+          findsNothing,
+        );
 
         // Log 6 boiled eggs via the scrollable wheel without opening keyboard.
         await _tap(tester, 'Search Indian foods');
