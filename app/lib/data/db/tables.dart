@@ -96,6 +96,11 @@ class Profiles extends Table with Synced {
   /// Training days a week, 3 to 6; Sunday is always rest.
   IntColumn get trainingDays =>
       integer().nullable().check(trainingDays.isBetweenValues(3, 6))();
+
+  /// The person's own changes to the plan's workouts, as JSON text
+  /// (Routine in services/workouts.dart). Null while they use Josh's.
+  TextColumn get routine =>
+      text().nullable().check(routine.length.isSmallerOrEqualValue(20000))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
   DateTimeColumn get deletedAt => dateTime().nullable()();

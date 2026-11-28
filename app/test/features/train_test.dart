@@ -97,4 +97,87 @@ void main() {
       expect(find.bySemanticsLabel('sunday, done, today'), findsOneWidget);
     });
   });
+
+  testWidgets('your own routine: remove, swap, add, then Josh\'s plan again', (
+    tester,
+  ) async {
+    // testNow is a Sunday.
+    await withClock(Clock.fixed(testNow), () async {
+      final db = await pumpAura(
+        tester,
+        startAt: Routes.train,
+        seed: (repo) async {
+          await repo.saveProfile(
+            ProfileAnswers(
+              goal: GoalType.gainMuscle,
+              birthDate: DateTime(1999, 1, 1),
+              sex: Sex.male,
+              heightCm: 175,
+              weightKg: 70,
+              activity: ActivityLevel.lightlyActive,
+            ),
+          );
+          await repo.saveTraining(
+            place: TrainingPlace.gym,
+            days: 6,
+            experience: Experience.intermediate,
+          );
+        },
+      );
+
+      await _tap(tester, find.bySemanticsLabel(RegExp('^saturday')));
+      expect(find.text('LEG DAY'), findsOneWidget);
+      await _tap(tester, find.text('Edit workout'));
+      expect(find.text('EDIT LEG DAY'), findsOneWidget);
+      expect(
+        find.textContaining('For Wednesdays and Saturdays'),
+        findsOneWidget,
+      );
+
+      await _tap(tester, find.byTooltip('Remove Leg Extension'));
+      await _tap(tester, find.bySemanticsLabel('Swap Walking Lunge'));
+      expect(find.text('SWAP WALKING LUNGE'), findsOneWidget);
+      await _tap(tester, find.text('Bulgarian Split Squat'));
+      await _tap(tester, find.text('Add exercise'));
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Search exercises'),
+        'hip thrust',
+      );
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Barbell Hip Thrust'));
+      await _tap(tester, find.byTooltip('More sets of Barbell Hip Thrust'));
+      await _tap(tester, find.text('Save changes'));
+
+      expect(find.text('LEG DAY'), findsOneWidget);
+      expect(find.text('Leg Extension'), findsNothing);
+      expect(find.text('Walking Lunge'), findsNothing);
+      expect(find.text('Bulgarian Split Squat'), findsOneWidget);
+      expect(find.text('Barbell Hip Thrust'), findsOneWidget);
+      expect(find.textContaining('Edited by you'), findsOneWidget);
+      final profile = await tester.runAsync(
+        () => db.select(db.profiles).getSingle(),
+      );
+      expect(profile!.routine, contains('"hip_thrust"'));
+      expect(profile.dirty, isTrue);
+
+      // Wednesday's leg day changed too. The week is up at the top.
+      await tester.scrollUntilVisible(
+        find.bySemanticsLabel(RegExp('^wednesday')),
+        -300,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .last,
+      );
+      await _tap(tester, find.bySemanticsLabel(RegExp('^wednesday')));
+      expect(find.text('Barbell Hip Thrust'), findsOneWidget);
+
+      await _tap(tester, find.text('Edit workout'));
+      await _tap(tester, find.text('Josh\'s plan'));
+      await _tap(tester, find.text('Use Josh\'s'));
+      expect(find.text('Leg Extension'), findsOneWidget);
+      expect(find.text('Barbell Hip Thrust'), findsNothing);
+    });
+  });
 }

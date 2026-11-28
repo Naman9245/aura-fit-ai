@@ -124,6 +124,7 @@ final trainingPlanProvider = Provider<TrainingPlan?>((ref) {
     place: place,
     days: profile?.trainingDays ?? suggestedDays(profile?.experience),
     experience: profile?.experience,
+    routine: Routine.fromJson(profile?.routine),
   );
 });
 

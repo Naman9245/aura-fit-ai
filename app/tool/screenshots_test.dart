@@ -86,6 +86,14 @@ void main() {
         await _shot(tester, '22b_food_sheet$suffix');
         Navigator.of(tester.element(find.text('OIL & GHEE'))).pop();
         await tester.pumpAndSettle();
+        await tester.enterText(
+          _field('Search Indian foods & staples'),
+          'aloo paratha',
+        );
+        await _tap(tester, 'Aloo Paratha');
+        await _shot(tester, '22d_paratha_sheet$suffix');
+        Navigator.of(tester.element(find.text('OIL & GHEE'))).pop();
+        await tester.pumpAndSettle();
         await _tap(tester, 'Quick add');
         await _shot(tester, '22c_quick_add$suffix');
         await tester.pageBack();
@@ -105,6 +113,14 @@ void main() {
         await _shot(tester, '26_train$suffix');
         await _scroll(tester, -700);
         await _shot(tester, '26a_train_exercises$suffix');
+        await _tap(tester, 'Edit workout');
+        await _shot(tester, '26b_edit_workout$suffix');
+        await _tap(tester, 'Add exercise');
+        await _shot(tester, '26c_exercise_picker$suffix');
+        Navigator.of(tester.element(find.text('ADD AN EXERCISE'))).pop();
+        await tester.pumpAndSettle();
+        await tester.pageBack();
+        await tester.pumpAndSettle();
         await _scroll(tester, 700);
         await _tap(tester, 'Start workout');
         await tester.tap(find.bySemanticsLabel('Mark set 1 done').first);

@@ -423,6 +423,7 @@ const _kinds = [
       'training_place',
       'experience',
       'training_days',
+      'routine',
       'created_at',
       'updated_at',
       'deleted_at',

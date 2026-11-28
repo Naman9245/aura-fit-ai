@@ -36,7 +36,7 @@ class AppDatabase extends _$AppDatabase {
   // To change the schema: bump this, add a step to [migration], then run
   // `dart run drift_dev make-migrations` so the new step gets a test.
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -108,6 +108,10 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(schema.workoutSessions);
         await m.createIndex(schema.workoutSessionsDay);
         await m.createTrigger(schema.workoutSessionsStampForward);
+      },
+      // v6: the person's own changes to the plan's workouts.
+      from5To6: (m, schema) async {
+        await m.addColumn(schema.profiles, schema.profiles.routine);
       },
     ),
   );

@@ -111,6 +111,18 @@ class $ProfilesTable extends Profiles
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _routineMeta = const VerificationMeta(
+    'routine',
+  );
+  @override
+  late final GeneratedColumn<String> routine = GeneratedColumn<String>(
+    'routine',
+    aliasedName,
+    true,
+    check: () => ComparableExpr(routine.length).isSmallerOrEqualValue(20000),
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -156,6 +168,7 @@ class $ProfilesTable extends Profiles
     trainingPlace,
     experience,
     trainingDays,
+    routine,
     createdAt,
     updatedAt,
     deletedAt,
@@ -196,6 +209,12 @@ class $ProfilesTable extends Profiles
           data['training_days']!,
           _trainingDaysMeta,
         ),
+      );
+    }
+    if (data.containsKey('routine')) {
+      context.handle(
+        _routineMeta,
+        routine.isAcceptableOrUnknown(data['routine']!, _routineMeta),
       );
     }
     if (data.containsKey('created_at')) {
@@ -281,6 +300,10 @@ class $ProfilesTable extends Profiles
         DriftSqlType.int,
         data['${effectivePrefix}training_days'],
       ),
+      routine: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}routine'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -347,6 +370,10 @@ class ProfileRow extends DataClass implements Insertable<ProfileRow> {
 
   /// Training days a week, 3 to 6; Sunday is always rest.
   final int? trainingDays;
+
+  /// The person's own changes to the plan's workouts, as JSON text
+  /// (Routine in services/workouts.dart). Null while they use Josh's.
+  final String? routine;
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? deletedAt;
@@ -361,6 +388,7 @@ class ProfileRow extends DataClass implements Insertable<ProfileRow> {
     this.trainingPlace,
     this.experience,
     this.trainingDays,
+    this.routine,
     required this.createdAt,
     required this.updatedAt,
     this.deletedAt,
@@ -402,6 +430,9 @@ class ProfileRow extends DataClass implements Insertable<ProfileRow> {
     if (!nullToAbsent || trainingDays != null) {
       map['training_days'] = Variable<int>(trainingDays);
     }
+    if (!nullToAbsent || routine != null) {
+      map['routine'] = Variable<String>(routine);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     if (!nullToAbsent || deletedAt != null) {
@@ -430,6 +461,9 @@ class ProfileRow extends DataClass implements Insertable<ProfileRow> {
       trainingDays: trainingDays == null && nullToAbsent
           ? const Value.absent()
           : Value(trainingDays),
+      routine: routine == null && nullToAbsent
+          ? const Value.absent()
+          : Value(routine),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
       deletedAt: deletedAt == null && nullToAbsent
@@ -454,6 +488,7 @@ class ProfileRow extends DataClass implements Insertable<ProfileRow> {
       trainingPlace: serializer.fromJson<TrainingPlace?>(json['trainingPlace']),
       experience: serializer.fromJson<Experience?>(json['experience']),
       trainingDays: serializer.fromJson<int?>(json['trainingDays']),
+      routine: serializer.fromJson<String?>(json['routine']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
@@ -473,6 +508,7 @@ class ProfileRow extends DataClass implements Insertable<ProfileRow> {
       'trainingPlace': serializer.toJson<TrainingPlace?>(trainingPlace),
       'experience': serializer.toJson<Experience?>(experience),
       'trainingDays': serializer.toJson<int?>(trainingDays),
+      'routine': serializer.toJson<String?>(routine),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
@@ -490,6 +526,7 @@ class ProfileRow extends DataClass implements Insertable<ProfileRow> {
     Value<TrainingPlace?> trainingPlace = const Value.absent(),
     Value<Experience?> experience = const Value.absent(),
     Value<int?> trainingDays = const Value.absent(),
+    Value<String?> routine = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
     Value<DateTime?> deletedAt = const Value.absent(),
@@ -506,6 +543,7 @@ class ProfileRow extends DataClass implements Insertable<ProfileRow> {
         : this.trainingPlace,
     experience: experience.present ? experience.value : this.experience,
     trainingDays: trainingDays.present ? trainingDays.value : this.trainingDays,
+    routine: routine.present ? routine.value : this.routine,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
@@ -530,6 +568,7 @@ class ProfileRow extends DataClass implements Insertable<ProfileRow> {
       trainingDays: data.trainingDays.present
           ? data.trainingDays.value
           : this.trainingDays,
+      routine: data.routine.present ? data.routine.value : this.routine,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
@@ -549,6 +588,7 @@ class ProfileRow extends DataClass implements Insertable<ProfileRow> {
           ..write('trainingPlace: $trainingPlace, ')
           ..write('experience: $experience, ')
           ..write('trainingDays: $trainingDays, ')
+          ..write('routine: $routine, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt')
@@ -568,6 +608,7 @@ class ProfileRow extends DataClass implements Insertable<ProfileRow> {
     trainingPlace,
     experience,
     trainingDays,
+    routine,
     createdAt,
     updatedAt,
     deletedAt,
@@ -586,6 +627,7 @@ class ProfileRow extends DataClass implements Insertable<ProfileRow> {
           other.trainingPlace == this.trainingPlace &&
           other.experience == this.experience &&
           other.trainingDays == this.trainingDays &&
+          other.routine == this.routine &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
           other.deletedAt == this.deletedAt);
@@ -602,6 +644,7 @@ class ProfilesCompanion extends UpdateCompanion<ProfileRow> {
   final Value<TrainingPlace?> trainingPlace;
   final Value<Experience?> experience;
   final Value<int?> trainingDays;
+  final Value<String?> routine;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<DateTime?> deletedAt;
@@ -616,6 +659,7 @@ class ProfilesCompanion extends UpdateCompanion<ProfileRow> {
     this.trainingPlace = const Value.absent(),
     this.experience = const Value.absent(),
     this.trainingDays = const Value.absent(),
+    this.routine = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
@@ -631,6 +675,7 @@ class ProfilesCompanion extends UpdateCompanion<ProfileRow> {
     this.trainingPlace = const Value.absent(),
     this.experience = const Value.absent(),
     this.trainingDays = const Value.absent(),
+    this.routine = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.deletedAt = const Value.absent(),
@@ -650,6 +695,7 @@ class ProfilesCompanion extends UpdateCompanion<ProfileRow> {
     Expression<String>? trainingPlace,
     Expression<String>? experience,
     Expression<int>? trainingDays,
+    Expression<String>? routine,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? deletedAt,
@@ -665,6 +711,7 @@ class ProfilesCompanion extends UpdateCompanion<ProfileRow> {
       if (trainingPlace != null) 'training_place': trainingPlace,
       if (experience != null) 'experience': experience,
       if (trainingDays != null) 'training_days': trainingDays,
+      if (routine != null) 'routine': routine,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
@@ -682,6 +729,7 @@ class ProfilesCompanion extends UpdateCompanion<ProfileRow> {
     Value<TrainingPlace?>? trainingPlace,
     Value<Experience?>? experience,
     Value<int?>? trainingDays,
+    Value<String?>? routine,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<DateTime?>? deletedAt,
@@ -697,6 +745,7 @@ class ProfilesCompanion extends UpdateCompanion<ProfileRow> {
       trainingPlace: trainingPlace ?? this.trainingPlace,
       experience: experience ?? this.experience,
       trainingDays: trainingDays ?? this.trainingDays,
+      routine: routine ?? this.routine,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
@@ -748,6 +797,9 @@ class ProfilesCompanion extends UpdateCompanion<ProfileRow> {
     if (trainingDays.present) {
       map['training_days'] = Variable<int>(trainingDays.value);
     }
+    if (routine.present) {
+      map['routine'] = Variable<String>(routine.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -773,6 +825,7 @@ class ProfilesCompanion extends UpdateCompanion<ProfileRow> {
           ..write('trainingPlace: $trainingPlace, ')
           ..write('experience: $experience, ')
           ..write('trainingDays: $trainingDays, ')
+          ..write('routine: $routine, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt')
@@ -7563,6 +7616,7 @@ typedef $$ProfilesTableCreateCompanionBuilder = ProfilesCompanion Function({
   Value<TrainingPlace?> trainingPlace,
   Value<Experience?> experience,
   Value<int?> trainingDays,
+  Value<String?> routine,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<DateTime?> deletedAt,
@@ -7578,6 +7632,7 @@ typedef $$ProfilesTableUpdateCompanionBuilder = ProfilesCompanion Function({
   Value<TrainingPlace?> trainingPlace,
   Value<Experience?> experience,
   Value<int?> trainingDays,
+  Value<String?> routine,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<DateTime?> deletedAt,
@@ -7645,6 +7700,11 @@ class $$ProfilesTableFilterComposer
 
   ColumnFilters<int> get trainingDays => $composableBuilder(
     column: $table.trainingDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get routine => $composableBuilder(
+    column: $table.routine,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7723,6 +7783,11 @@ class $$ProfilesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get routine => $composableBuilder(
+    column: $table.routine,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -7789,6 +7854,9 @@ class $$ProfilesTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get routine =>
+      $composableBuilder(column: $table.routine, builder: (column) => column);
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -7840,6 +7908,7 @@ class $$ProfilesTableTableManager
                 Value<TrainingPlace?> trainingPlace = const Value.absent(),
                 Value<Experience?> experience = const Value.absent(),
                 Value<int?> trainingDays = const Value.absent(),
+                Value<String?> routine = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
@@ -7854,6 +7923,7 @@ class $$ProfilesTableTableManager
                 trainingPlace: trainingPlace,
                 experience: experience,
                 trainingDays: trainingDays,
+                routine: routine,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
@@ -7870,6 +7940,7 @@ class $$ProfilesTableTableManager
                 Value<TrainingPlace?> trainingPlace = const Value.absent(),
                 Value<Experience?> experience = const Value.absent(),
                 Value<int?> trainingDays = const Value.absent(),
+                Value<String?> routine = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<DateTime?> deletedAt = const Value.absent(),
@@ -7884,6 +7955,7 @@ class $$ProfilesTableTableManager
                 trainingPlace: trainingPlace,
                 experience: experience,
                 trainingDays: trainingDays,
+                routine: routine,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,

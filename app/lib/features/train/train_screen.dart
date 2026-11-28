@@ -8,6 +8,7 @@ import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/features/shell/diary.dart';
 import 'package:aurafit/features/today/health_sheets.dart';
+import 'package:aurafit/features/train/routine_editor.dart';
 import 'package:aurafit/features/train/training_setup.dart';
 import 'package:aurafit/features/train/workout_screen.dart';
 import 'package:aurafit/models/options.dart';
@@ -102,7 +103,13 @@ class _TrainScreenState extends ConsumerState<TrainScreen> {
               stage: stage,
             ),
             if (plan.dayOf(weekday) case TrainingDay(:final workout))
-              _ExerciseList(workout: workout),
+              _ExerciseList(
+                workout: workout,
+                onEdit: () => context.push(
+                  Routes.editWorkout,
+                  extra: RoutineEditorArgs(workoutKey: workout.key),
+                ),
+              ),
           ],
           _StepsCard(today: today),
           Text(
@@ -380,7 +387,8 @@ class _DayCard extends StatelessWidget {
           title: workout.title,
           line:
               '${workout.exercises.length} exercises · about '
-              '${workout.minutes} min',
+              '${workout.minutes} min'
+              '${workout.edited ? '\nEdited by you' : ''}',
           action: InkPillButton(
             label: isToday ? 'Start workout' : 'Do it today',
             icon: Icons.play_arrow_rounded,
@@ -425,9 +433,10 @@ class _DayCard extends StatelessWidget {
 
 /// The day's exercises, each with how to do it.
 class _ExerciseList extends StatelessWidget {
-  const _ExerciseList({required this.workout});
+  const _ExerciseList({required this.workout, required this.onEdit});
 
   final PlannedWorkout workout;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -438,8 +447,21 @@ class _ExerciseList extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('THE EXERCISES', style: AuraType.kicker(color: AuraColors.mint)),
-          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'THE EXERCISES',
+                  style: AuraType.kicker(color: AuraColors.mint),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: onEdit,
+                icon: const Icon(Icons.edit_rounded, size: 18),
+                label: const Text('Edit workout'),
+              ),
+            ],
+          ),
           for (final (index, planned) in workout.exercises.indexed)
             InkWell(
               borderRadius: const BorderRadius.all(Radius.circular(12)),
