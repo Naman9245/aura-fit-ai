@@ -610,7 +610,7 @@ LATER_FIXES += [
     {"food": 522, "portions": [p("malpua", 50)], "seq": 591},
 ]
 
-BREAD_SIZES_MIGRATION = "20261128113000_bread_sizes.sql"
+BREAD_SIZES_MIGRATION = "20261128192107_bread_sizes.sql"
 
 
 def _mix(parts: list[tuple[str, float]]) -> tuple[float, float, float, float]:
