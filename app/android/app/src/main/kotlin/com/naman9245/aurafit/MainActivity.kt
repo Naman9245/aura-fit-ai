@@ -66,6 +66,11 @@ class MainActivity : FlutterActivity() {
                 }
                 "start" -> {
                     StepCounter.schedule(this)
+                    try {
+                        PlaySteps.subscribe(this)
+                    } catch (e: Exception) {
+                        // No Play services: the sensor readings still count.
+                    }
                     result.success(true)
                 }
                 "stepsBetween" -> {
@@ -76,8 +81,7 @@ class MainActivity : FlutterActivity() {
                     // thread, with the answer sent back on it.
                     Thread {
                         val steps = try {
-                            StepCounter.readNow(this)
-                            StepCounter.stepsBetween(this, start, end)
+                            stepsBetween(this, start, end)
                         } catch (e: Exception) {
                             null
                         }
