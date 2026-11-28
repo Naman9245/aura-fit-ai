@@ -541,6 +541,78 @@ LATER_FIXES: list[dict[str, object]] = [
 MORE_FOODS_MIGRATION = "20261127222516_more_foods.sql"
 
 
+def sizes(noun: str, medium: float, small: float, large: float) -> list[dict[str, object]]:
+    """A bread in the sizes people make it. Medium comes first, as the one
+    the logger starts on."""
+    return [p(f"medium {noun}", medium), p(f"small {noun}", small), p(f"large {noun}", large)]
+
+
+# BREAD_SIZES_MIGRATION: breads are counted by the bread ("2 parathas", not
+# "2 pieces"), in a small, medium or large size, and snacks and sweets by
+# their own name ("2 samosas"). The medium size is the old piece. These are
+# keyed by "food", the number at the end of the food's id, which is the
+# seed's seq for seeded foods and ADDED_FIRST_ID up for added ones.
+LATER_FIXES += [
+    {"food": 121, "portions": sizes("roti", 40, 30, 50), "seq": 544},
+    {"food": 122, "portions": sizes("chapati", 44, 34, 55), "seq": 545},
+    {"food": 123, "portions": sizes("roti", 65, 50, 80), "seq": 546},
+    {"food": 124, "portions": sizes("roti", 70, 55, 85), "seq": 547},
+    {"food": 125, "portions": sizes("roti", 65, 45, 90), "seq": 548},
+    {"food": 126, "portions": sizes("roti", 60, 45, 80), "seq": 549},
+    {"food": 127, "portions": sizes("roti", 65, 50, 85), "seq": 550},
+    {"food": 128, "portions": sizes("roti", 60, 45, 80), "seq": 551},
+    {"food": 129, "portions": sizes("roti", 65, 50, 85), "seq": 552},
+    {"food": 130, "portions": sizes("roti", 55, 45, 75), "seq": 553},
+    {"food": 131, "portions": sizes("roti", 42, 32, 55), "seq": 554},
+    {
+        "food": 132,
+        # Made square or triangle; the name doesn't pick one.
+        "name": "Plain Paratha (Tawa)",
+        "aliases": ["plain paratha", "sada paratha", "sada parantha", "plain parantha", "tawa paratha", "square paratha", "triangle paratha", "tikona paratha", "parotta home"],
+        "portions": sizes("paratha", 60, 45, 80),
+        "seq": 555,
+    },
+    {"food": 133, "portions": sizes("paratha", 100, 75, 140), "seq": 556},
+    {"food": 134, "portions": sizes("paratha", 110, 80, 150), "seq": 557},
+    {"food": 135, "portions": sizes("paratha", 100, 75, 140), "seq": 558},
+    {"food": 136, "portions": sizes("paratha", 70, 50, 95) + [p("thepla", 45)], "seq": 559},
+    {"food": 137, "portions": sizes("paratha", 100, 75, 140), "seq": 560},
+    {"food": 138, "portions": sizes("paratha", 95, 70, 130), "seq": 561},
+    {"food": 139, "portions": sizes("paratha", 95, 70, 130), "seq": 562},
+    {"food": 140, "portions": sizes("paratha", 115, 90, 150), "seq": 563},
+    {"food": 141, "portions": sizes("paratha", 80, 60, 110), "seq": 564},
+    {"food": 142, "portions": sizes("puri", 30, 20, 45), "seq": 565},
+    {"food": 143, "portions": sizes("bhatura", 80, 60, 110), "seq": 566},
+    {"food": 144, "portions": sizes("naan", 90, 70, 120), "seq": 567},
+    {"food": 145, "portions": sizes("naan", 100, 80, 130), "seq": 568},
+    {"food": 146, "portions": sizes("kulcha", 110, 85, 140), "seq": 569},
+    {"food": 273, "portions": sizes("uttapam", 110, 80, 150), "seq": 570},
+    {"food": 296, "portions": [p("puri", 20), p("plate", 120)], "seq": 571},
+    {"food": 297, "portions": sizes("samosa", 80, 50, 110), "seq": 572},
+    {"food": 299, "portions": [p("bread pakora", 95)], "seq": 573},
+    {"food": 301, "portions": [p("vada pav", 115)], "seq": 574},
+    {"food": 304, "portions": [p("tikki", 60)], "seq": 575},
+    {"food": 325, "portions": [p("gulab jamun", 45)], "seq": 576},
+    {"food": 407, "portions": sizes("paratha", 70, 50, 95), "seq": 577},
+    {"food": 408, "portions": sizes("poli", 75, 55, 100), "seq": 578},
+    {"food": 409, "portions": sizes("thalipeeth", 80, 60, 110), "seq": 579},
+    {"food": 410, "portions": sizes("roti", 70, 50, 95), "seq": 580},
+    {"food": 452, "portions": [p("kachori", 50)], "seq": 581},
+    {"food": 453, "portions": [p("mathri", 15), p("handful", 30)], "seq": 582},
+    {"food": 454, "portions": [p("khakhra", 20)], "seq": 583},
+    {"food": 458, "portions": [p("dabeli", 120)], "seq": 584},
+    {"food": 459, "portions": [p("vada", 60)], "seq": 585},
+    {"food": 461, "portions": [p("bajji", 45)], "seq": 586},
+    {"food": 462, "portions": [p("jalebi", 25), p("plate (100 g)", 100)], "seq": 587},
+    {"food": 463, "portions": [p("rasgulla", 40)], "seq": 588},
+    {"food": 473, "portions": [p("peda", 25)], "seq": 589},
+    {"food": 497, "portions": sizes("kulcha", 90, 70, 115), "seq": 590},
+    {"food": 522, "portions": [p("malpua", 50)], "seq": 591},
+]
+
+BREAD_SIZES_MIGRATION = "20261128113000_bread_sizes.sql"
+
+
 def _mix(parts: list[tuple[str, float]]) -> tuple[float, float, float, float]:
     """Per 100 g of a plate made of cooked dishes, by weight: kcal, protein,
     carbs and fat."""
@@ -739,11 +811,6 @@ def main() -> None:
             }
         )
 
-    for fix in LATER_FIXES:
-        row = catalogue[int(fix["seed_seq"]) - 1]
-        assert row["seq"] == fix["seed_seq"]
-        row.update({k: v for k, v in fix.items() if k != "seed_seq"})
-
     for offset, row in enumerate(ADDED_FOODS):
         name, aliases, kcal, pro, carb, fat, portions, assumption, source = row
         assert name not in seen_names, f"Duplicate food name: {name}"
@@ -769,6 +836,16 @@ def main() -> None:
                 "seq": ADDED_FIRST_SEQ + offset,
             }
         )
+
+    # The fixes come last: some are to added foods. Each food is found by
+    # the number at the end of its id, which is also its place in the list.
+    seqs = [int(fix["seq"]) for fix in LATER_FIXES]
+    assert seqs == sorted(seqs) and len(set(seqs)) == len(seqs), "seqs out of order"
+    for fix in LATER_FIXES:
+        number = int(fix.get("food", fix.get("seed_seq", 0)))
+        row = catalogue[number - 1]
+        assert str(row["id"]).endswith(f"{number:012x}"), f"No food {number}"
+        row.update({k: v for k, v in fix.items() if k not in ("seed_seq", "food")})
 
     JSON_OUT.parent.mkdir(parents=True, exist_ok=True)
     JSON_OUT.write_text(

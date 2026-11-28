@@ -402,19 +402,29 @@ class MealTextParser {
       return ('g', grams.clamp(1.0, 5000.0));
     }
 
-    for (final p in food.portions) {
-      final pu = p.unit.toLowerCase();
-      if (pu == u || pu.contains(u) || u.contains(pu)) {
-        if (pu != 'g') return (p.unit, qty);
-      }
+    // A unit said plainly, like "paratha", is the medium one when the food
+    // comes in sizes.
+    final matches = [
+      for (final p in food.portions)
+        if (p.unit != 'g' &&
+            (p.unit.toLowerCase() == u ||
+                p.unit.toLowerCase().contains(u) ||
+                u.contains(p.unit.toLowerCase())))
+          p,
+    ];
+    if (matches.isNotEmpty) {
+      final medium = matches.where((p) => p.unit.startsWith('medium '));
+      return ((medium.isEmpty ? matches.first : medium.first).unit, qty);
     }
 
-    // Synonym mapping for household Indian units.
+    // Synonym mapping for household Indian units. "medium" finds the usual
+    // size of a bread or snack counted by its own name.
     const synonyms = <String, List<String>>{
       'bowl': ['katori', 'bowl'],
       'katori': ['katori', 'bowl'],
       'piece': [
         'piece',
+        'medium',
         'egg',
         'idli',
         'vada',
@@ -424,7 +434,10 @@ class MealTextParser {
         'breast',
         'slice',
       ],
-      'roti': ['piece'],
+      'roti': ['roti', 'chapati', 'medium', 'piece'],
+      'chapati': ['chapati', 'roti', 'medium', 'piece'],
+      'phulka': ['roti', 'chapati', 'medium', 'piece'],
+      'paratha': ['paratha', 'medium', 'piece'],
       'egg': ['egg', 'piece'],
       'white': ['egg white'],
       'cup': ['cup', 'glass', 'katori'],
@@ -434,6 +447,17 @@ class MealTextParser {
     for (final candidate in candidates) {
       for (final p in food.portions) {
         if (p.unit.toLowerCase().contains(candidate) && p.unit != 'g') {
+          return (p.unit, qty);
+        }
+      }
+    }
+    // "1 piece" of something counted by its own name, like a gulab jamun:
+    // the first unit that isn't a measure.
+    if (u == 'piece' || u == 'pieces' || u == 'pc') {
+      const measures = ['katori', 'bowl', 'plate', 'cup', 'glass', 'tbsp'];
+      for (final p in food.portions) {
+        final pu = p.unit.toLowerCase();
+        if (pu != 'g' && !pu.contains('tsp') && !measures.any(pu.contains)) {
           return (p.unit, qty);
         }
       }

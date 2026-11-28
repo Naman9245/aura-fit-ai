@@ -182,6 +182,9 @@ void main() {
       // First item uses verified food database macros, NOT 999 kcal!
       expect(drafts[0].isVerifiedMatch, isTrue);
       expect(drafts[0].kcal, lessThan(250));
+      // "2 pieces" of roti are 2 medium rotis.
+      expect(drafts[0].portionUnit, 'medium roti');
+      expect(drafts[0].portionCount, 2);
       expect(drafts[0].oilLevel, OilLevel.low);
 
       // Second item falls back to AI estimate and never enters `foods`.

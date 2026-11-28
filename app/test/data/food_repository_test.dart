@@ -209,8 +209,8 @@ void main() {
 
     Future<String> first(String query) async =>
         (await repo.search(query)).first.name;
-    expect(await first('plain paratha'), 'Plain Paratha (Tawa / Triangle)');
-    expect(await first('plain parantha'), 'Plain Paratha (Tawa / Triangle)');
+    expect(await first('plain paratha'), 'Plain Paratha (Tawa)');
+    expect(await first('plain parantha'), 'Plain Paratha (Tawa)');
     expect(
       (await repo.search('panner tikka')).map((f) => f.name),
       contains('Paneer Tikka (Grilled / Tandoori)'),
@@ -272,5 +272,42 @@ void main() {
     for (final name in ['chole bhature', 'malai kofta', 'momos', 'jalebi']) {
       expect(await repo.search(name), isNotEmpty, reason: name);
     }
+  });
+
+  test('breads are counted by the bread, in sizes, starting medium', () async {
+    await repo.ensureSeeded();
+    Future<FoodItem> food(String query) async =>
+        (await repo.search(query)).first;
+
+    for (final (query, noun) in [
+      ('plain paratha', 'paratha'),
+      ('aloo paratha', 'paratha'),
+      ('phulka', 'roti'),
+      ('makki ki roti', 'roti'),
+      ('butter naan', 'naan'),
+      ('bhatura', 'bhatura'),
+    ]) {
+      final units = (await food(query)).portions.map((p) => p.unit).toList();
+      expect(units.take(3), [
+        'medium $noun',
+        'small $noun',
+        'large $noun',
+      ], reason: query);
+      expect(units, isNot(contains('piece')), reason: query);
+    }
+    // The medium is the old piece: an aloo paratha is still 100 g.
+    final aloo = await food('aloo paratha');
+    expect(
+      aloo
+          .calculate(
+            unit: 'medium paratha',
+            count: 1,
+            oilLevel: aloo.defaultOil,
+          )
+          .grams,
+      100,
+    );
+    expect((await food('samosa')).portions.first.unit, 'medium samosa');
+    expect((await food('gulab jamun')).portions.first.unit, 'gulab jamun');
   });
 }

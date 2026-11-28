@@ -76,6 +76,15 @@ void main() {
     expect(portionLabel(2, 'omelette (2 eggs)'), '2 omelettes (2 eggs)');
     expect(portionLabel(2, 'glass'), '2 glasses');
     expect(portionLabel(1.5, 'medium'), '1.5 medium');
+    expect(portionLabel(1, 'medium paratha'), '1 medium paratha');
+    expect(portionLabel(2, 'medium paratha'), '2 medium parathas');
+    expect(portionLabel(3, 'small roti'), '3 small rotis');
+    expect(portionLabel(2, 'small katori'), '2 small katori');
+    expect(portionLabel(2, 'medium piece + gravy'), '2 medium pieces + gravy');
+    expect(portionLabel(2, 'cutting glass'), '2 cutting glasses');
+    expect(portionLabel(2, 'bowl dry'), '2 bowl dry');
+    expect(portionLabel(2, 'vada pav'), '2 vada pav');
+    expect(portionLabel(2, 'bunch'), '2 bunches');
     expect(portionLabel(150, 'g'), '150 g');
   });
 }

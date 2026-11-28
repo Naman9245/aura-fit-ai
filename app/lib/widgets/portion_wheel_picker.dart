@@ -36,11 +36,27 @@ IconData iconForPortionUnit(String unit) {
   if (u.contains('tbsp') || u.contains('tsp') || u.contains('sachet')) {
     return Icons.restaurant_outlined;
   }
+  // Parathas are folded square (or triangle); rotis and the other
+  // flatbreads are round; a samosa is a triangle.
+  if (u.contains('paratha')) return Icons.crop_square_rounded;
+  if (u.contains('samosa')) return Icons.change_history_rounded;
+  if (u.contains('roti') ||
+      u.contains('phulka') ||
+      u.contains('chapati') ||
+      u.contains('puri') ||
+      u.contains('naan') ||
+      u.contains('kulcha') ||
+      u.contains('bhatura') ||
+      u.contains('poli') ||
+      u.contains('thepla') ||
+      u.contains('thalipeeth') ||
+      u.contains('uttapam') ||
+      u.contains('khakhra')) {
+    return Icons.circle_outlined;
+  }
   if (u.contains('slice') ||
       u.contains('pav') ||
       u.contains('sandwich') ||
-      u.contains('roti') ||
-      u.contains('phulka') ||
       u.contains('dosa') ||
       u.contains('idli') ||
       u.contains('chilla') ||
@@ -498,7 +514,7 @@ class _PortionWheelPickerState extends State<PortionWheelPicker> {
   }
 }
 
-/// An amount and its unit, read naturally: "1 katori", "2 pieces",
+/// An amount and its unit, read naturally: "1 katori", "2 medium parathas",
 /// "2 eggs + gravy", "2 omelettes (2 eggs)", "150 g".
 String portionLabel(double count, String unit) {
   final number = count >= 1000 && count == count.roundToDouble()
@@ -507,8 +523,9 @@ String portionLabel(double count, String unit) {
   return '$number ${pluralUnit(unit, count)}';
 }
 
-/// [unit] for [count] of it. Only the first word changes, so "egg + gravy"
-/// becomes "eggs + gravy".
+/// [unit] for [count] of it. Only the thing counted changes, so
+/// "egg + gravy" becomes "eggs + gravy", and "medium paratha" becomes
+/// "medium parathas".
 String pluralUnit(String unit, double count) {
   if (count == 1 || unit == 'g' || unit == 'ml') return unit;
   final split = RegExp(r'^(.*?)(\s*[(+].*)?$').firstMatch(unit)!;
@@ -518,24 +535,40 @@ String pluralUnit(String unit, double count) {
 }
 
 String _plural(String unit) {
-  if (unit.endsWith('glass')) return '${unit}es';
-  if (unit.endsWith('sandwich')) return '${unit}es';
-  if (unit.endsWith('potato')) return '${unit}es';
-  const same = ['medium', 'small', 'large', 'handful'];
-  if (unit.endsWith('s') ||
-      same.any(unit.startsWith) ||
-      unit.contains('katori') ||
-      unit.contains('roti') ||
-      unit.contains('pav') ||
-      unit.contains('dosa') ||
-      unit.contains('tbsp') ||
-      unit.contains('tsp') ||
-      unit.contains('cubes') ||
-      unit.contains('chopped')) {
-    return unit;
+  // A size on its own, like a medium fruit: "2 medium".
+  const sizes = {'medium', 'small', 'large', 'handful'};
+  if (sizes.contains(unit)) return unit;
+  // Otherwise the last word is the thing counted: "2 medium parathas",
+  // "2 small katori", "2 leg pieces".
+  final space = unit.lastIndexOf(' ');
+  return '${unit.substring(0, space + 1)}'
+      '${_pluralWord(unit.substring(space + 1))}';
+}
+
+String _pluralWord(String word) {
+  // Said the same for one or many, in the kitchen and on menus.
+  const same = {
+    'katori',
+    'pav',
+    'dosa',
+    'tbsp',
+    'tsp',
+    'chopped',
+    'diced',
+    'grated',
+    'dry',
+    'juice',
+  };
+  if (word == 'half') return 'halves';
+  if (word.endsWith('ss') ||
+      word.endsWith('potato') ||
+      word.endsWith('ch') ||
+      word.endsWith('sh') ||
+      word.endsWith('x')) {
+    return '${word}es';
   }
-  if (unit == 'half bird') return 'half birds';
-  return '${unit}s';
+  if (same.contains(word) || word.endsWith('s')) return word;
+  return '${word}s';
 }
 
 class _UnitIconCard extends StatelessWidget {
