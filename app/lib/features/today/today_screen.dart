@@ -4,7 +4,6 @@ import 'package:aurafit/core/format.dart';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
-import 'package:aurafit/data/account.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/providers.dart';
@@ -272,10 +271,6 @@ class _Header extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final account = ref.watch(accountProvider).value;
-    final owner = ref.watch(phoneOwnerProvider).value;
-    final email = account?.email ?? owner?.email;
-    final inAccount = account != null || owner != null;
     return Row(
       children: [
         Expanded(
@@ -302,27 +297,7 @@ class _Header extends ConsumerWidget {
           icon: const Icon(Icons.tune_rounded, size: 18),
           label: const Text('Targets'),
         ),
-        if (inAccount)
-          IconButton(
-            onPressed: () => showAccountSheet(context),
-            tooltip: 'Account',
-            style: IconButton.styleFrom(
-              backgroundColor: AuraColors.yellow,
-              foregroundColor: AuraColors.ink,
-              fixedSize: const Size(44, 44),
-            ),
-            icon: email == null || email.isEmpty
-                ? const Icon(Icons.person_rounded)
-                : Text(
-                    email.characters.first.toUpperCase(),
-                    style: AuraType.display(22, color: AuraColors.ink),
-                  ),
-          )
-        else
-          TextButton(
-            onPressed: () => context.push(Routes.signIn),
-            child: const Text('Save plan'),
-          ),
+        const AccountButton(),
       ],
     );
   }

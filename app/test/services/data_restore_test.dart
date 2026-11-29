@@ -1,0 +1,222 @@
+import 'dart:convert';
+
+import 'package:aurafit/data/db/app_database.dart';
+import 'package:aurafit/data/log_repository.dart';
+import 'package:aurafit/data/profile_repository.dart';
+import 'package:aurafit/data/workout_repository.dart';
+import 'package:aurafit/models/options.dart';
+import 'package:aurafit/services/data_export.dart';
+import 'package:aurafit/services/data_restore.dart';
+import 'package:clock/clock.dart';
+import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+final _now = DateTime(2026, 11, 29, 20);
+DateTime _daysAgo(int n) => DateTime(_now.year, _now.month, _now.day - n);
+
+ProfileAnswers _profile({double weightKg = 80}) => ProfileAnswers(
+  goal: GoalType.loseFat,
+  birthDate: DateTime(1998, 1, 1),
+  sex: Sex.male,
+  heightCm: 175,
+  weightKg: weightKg,
+  activity: ActivityLevel.lightlyActive,
+  diet: DietType.nonVeg,
+);
+
+/// The old phone: a profile, a training plan, meals, weigh-ins, water,
+/// steps, a saved meal and a workout, over a few days.
+Future<String> _oldPhoneBackup() async {
+  final db = AppDatabase(NativeDatabase.memory());
+  try {
+    final profiles = ProfileRepository(db);
+    final logs = LogRepository(db);
+    await withClock(Clock.fixed(_daysAgo(10)), () async {
+      await profiles.saveProfile(_profile());
+      await profiles.saveTraining(
+        place: TrainingPlace.gym,
+        days: 4,
+        experience: Experience.intermediate,
+      );
+    });
+    for (var d = 5; d >= 1; d--) {
+      await withClock(
+        Clock.fixed(_daysAgo(d).add(const Duration(hours: 9))),
+        () async {
+          await logs.logEntry(
+            NewMealEntry(
+              name: 'Poha',
+              meal: Meal.breakfast,
+              day: _daysAgo(d),
+              portionUnit: 'katori',
+              portionCount: 1,
+              grams: 150,
+              kcal: 240,
+              proteinG: 5,
+              carbsG: 42,
+              fatG: 6,
+              source: EntrySource.search,
+            ),
+          );
+          await logs.saveWeightForDay(day: _daysAgo(d), weightKg: 80 - d / 10);
+          await logs.addWater(day: _daysAgo(d));
+          await logs.setStepsForDay(day: _daysAgo(d), steps: 8000 + d);
+        },
+      );
+    }
+    await logs.saveMealTemplate(
+      name: 'My thali',
+      items: const [
+        SavedMealDraftItem(
+          name: 'Phulka',
+          portionUnit: 'medium roti',
+          portionCount: 2,
+          grams: 80,
+          kcal: 194,
+          proteinG: 7,
+          carbsG: 40,
+          fatG: 1,
+        ),
+      ],
+    );
+    await withClock(
+      Clock.fixed(_daysAgo(2).add(const Duration(hours: 19))),
+      () async {
+        await WorkoutRepository(db).saveSession(
+          day: _daysAgo(2),
+          workoutKey: 'upper_a',
+          title: 'UPPER BODY A',
+          sets: const [
+            LoggedSet(exercise: 'bench_press', reps: 8, kg: 40, done: true),
+          ],
+          startedAt: _daysAgo(2).add(const Duration(hours: 18)),
+        );
+      },
+    );
+    final files = await DataExporter(db).buildExport();
+    return files.firstWhere((f) => f.name.endsWith('.json')).content;
+  } finally {
+    await db.close();
+  }
+}
+
+void main() {
+  late String backup;
+
+  setUpAll(() async {
+    backup = await withClock(Clock.fixed(_now), _oldPhoneBackup);
+  });
+
+  test('a new phone with its own start gets the old one back, once', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final profiles = ProfileRepository(db);
+    final logs = LogRepository(db);
+    // The new phone: set up again today, with a weigh-in and steps for a
+    // day the backup also has.
+    await withClock(Clock.fixed(_now), () async {
+      await profiles.saveProfile(_profile(weightKg: 79));
+      await logs.saveWeightForDay(day: _daysAgo(1), weightKg: 79.5);
+      await logs.setStepsForDay(day: _daysAgo(1), steps: 3000);
+    });
+
+    final report = await withClock(
+      Clock.fixed(_now),
+      () => DataRestorer(db).restore(backup),
+    );
+    expect(report.meals, 5);
+    // Six weigh-ins in the backup (one from setting up), but yesterday's
+    // stays the new phone's.
+    expect(report.weighIns, 5);
+    expect(report.workouts, 1);
+    expect(report.savedMeals, 1);
+    expect(report.profile, isFalse);
+    expect(report.summary, startsWith('Added 5 meals, 5 weigh-ins, 1 workout'));
+
+    final weighIns = await (db.select(
+      db.weightLogs,
+    )..where((w) => w.deletedAt.isNull())).get();
+    // Today's from setting up, yesterday's, and five from the backup.
+    expect(weighIns, hasLength(7));
+    expect(weighIns.firstWhere((w) => w.day == _daysAgo(1)).weightKg, 79.5);
+    // Steps for yesterday aren't doubled; the other days come back.
+    final steps =
+        await (db.select(db.healthSamples)..where(
+              (s) =>
+                  s.metric.equalsValue(HealthMetric.steps) &
+                  s.deletedAt.isNull(),
+            ))
+            .get();
+    expect(steps.where((s) => s.day == _daysAgo(1)).single.value, 3000);
+    expect(steps, hasLength(5));
+    // One active goal: the backup's came back as history.
+    final goals = await db.select(db.goals).get();
+    expect(goals.where((g) => g.endedAt == null), hasLength(1));
+    expect(goals, hasLength(2));
+    // The profile is the new one, with the old plan's training filled in.
+    final profile = await db.select(db.profiles).getSingle();
+    expect(profile.trainingPlace, TrainingPlace.gym);
+    expect(profile.trainingDays, 4);
+    // Everything restored waits to go to the account.
+    final meals = await db.select(db.mealEntries).get();
+    expect(meals.every((m) => m.dirty), isTrue);
+    final items = await db.select(db.savedMealItems).get();
+    expect(items.single.name, 'Phulka');
+
+    // The same file again adds nothing.
+    final again = await withClock(
+      Clock.fixed(_now),
+      () => DataRestorer(db).restore(backup),
+    );
+    expect(again.added, 0);
+    expect(again.summary, startsWith('Nothing new to add'));
+    expect(await db.select(db.mealEntries).get(), hasLength(5));
+  });
+
+  test('an empty phone gets the profile and plan too', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final report = await withClock(
+      Clock.fixed(_now),
+      () => DataRestorer(db).restore(backup),
+    );
+    expect(report.profile, isTrue);
+    expect(report.weighIns, 6);
+    final profile = await db.select(db.profiles).getSingle();
+    expect(profile.heightCm, 175);
+    final active = await (db.select(
+      db.goals,
+    )..where((g) => g.endedAt.isNull())).get();
+    expect(active, hasLength(1));
+  });
+
+  test('anything else is refused, and nothing changes', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final restorer = DataRestorer(db);
+    for (final text in [
+      'kcal,protein\n1,2',
+      '{"app": "Some other app"}',
+      '[1, 2, 3]',
+      '',
+    ]) {
+      await expectLater(
+        restorer.restore(text),
+        throwsA(isA<NotABackupException>()),
+        reason: text,
+      );
+    }
+    // A row the phone can't take is skipped, not the whole file.
+    final json = jsonDecode(backup) as Map<String, Object?>;
+    final meals = (json['meal_entries']! as List<Object?>).toList();
+    meals.add({...meals.first! as Map<String, Object?>, 'id': 'x', 'kcal': -5});
+    json['meal_entries'] = meals;
+    final report = await withClock(
+      Clock.fixed(_now),
+      () => restorer.restore(jsonEncode(json)),
+    );
+    expect(report.meals, 5);
+    expect(report.alreadyHere, greaterThanOrEqualTo(1));
+  });
+}

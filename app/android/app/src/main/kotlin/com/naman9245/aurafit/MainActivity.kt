@@ -19,6 +19,7 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
     private var speechResult: MethodChannel.Result? = null
+    private var fileResult: MethodChannel.Result? = null
 
     private fun canCountSteps(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
@@ -53,10 +54,68 @@ class MainActivity : FlutterActivity() {
             )
             speechResult = null
         }
+        if (requestCode == FILE_REQUEST) {
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            val pending = fileResult
+            fileResult = null
+            if (pending == null) return
+            if (uri == null) {
+                pending.success(null)
+                return
+            }
+            val main = Handler(Looper.getMainLooper())
+            // Read off the main thread; a backup can be a few megabytes.
+            Thread {
+                try {
+                    val text = contentResolver.openInputStream(uri)?.use { input ->
+                        val bytes = input.readBytes()
+                        if (bytes.size > MAX_BACKUP_BYTES) null else String(bytes, Charsets.UTF_8)
+                    }
+                    main.post {
+                        if (text == null) {
+                            pending.error("too_big", "The file is too big", null)
+                        } else {
+                            pending.success(text)
+                        }
+                    }
+                } catch (e: Exception) {
+                    main.post { pending.error("unreadable", e.javaClass.simpleName, null) }
+                }
+            }.start()
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Restoring a backup: the phone's own file picker, which needs no
+        // storage permission, and the picked file read as text.
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.naman9245.aurafit/files",
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "pickText") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                // Exports arrive as JSON, or as plain files from chat apps.
+                type = "*/*"
+                putExtra(
+                    Intent.EXTRA_MIME_TYPES,
+                    arrayOf("application/json", "text/plain", "application/octet-stream"),
+                )
+            }
+            fileResult?.success(null)
+            fileResult = result
+            try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(intent, FILE_REQUEST)
+            } catch (e: Exception) {
+                fileResult = null
+                result.error("no_picker", e.javaClass.simpleName, null)
+            }
+        }
         // Speaking a meal: the phone's own speech recognizer, which asks for
         // the microphone itself, so the app needs no microphone permission.
         MethodChannel(
@@ -190,5 +249,7 @@ class MainActivity : FlutterActivity() {
     private companion object {
         const val STEPS_PERMISSION = 42
         const val SPEECH_REQUEST = 43
+        const val FILE_REQUEST = 44
+        const val MAX_BACKUP_BYTES = 50 * 1024 * 1024
     }
 }

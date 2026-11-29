@@ -326,35 +326,33 @@ class LogRepository {
             return distinct;
           });
 
-  /// How each food was last logged: its unit, how many and the oil, newest
-  /// first, so logging it again starts there ("6 eggs", "3 phulkas, low
-  /// oil"). From the meals already logged; nothing else is stored.
-  Stream<Map<String, LastPortion>> watchLastPortions() =>
-      (_db.select(_db.mealEntries)
-            ..where(
-              (e) =>
-                  e.deletedAt.isNull() &
-                  e.foodId.isNotNull() &
-                  e.portionUnit.isNotNull() &
-                  e.portionCount.isNotNull(),
-            )
-            ..orderBy([(e) => OrderingTerm.desc(e.eatenAt)])
-            ..limit(1000))
-          .watch()
-          .map((rows) {
-            final last = <String, LastPortion>{};
-            for (final row in rows) {
-              last.putIfAbsent(
-                row.foodId!,
-                () => LastPortion(
-                  unit: row.portionUnit!,
-                  count: row.portionCount!,
-                  oil: row.oilLevel,
-                ),
-              );
-            }
-            return last;
-          });
+  /// How each food was last logged: its unit, how many and the oil, so
+  /// logging it again starts there ("6 eggs", "3 phulkas, low oil"). From
+  /// the meals already logged; nothing else is stored. One grouped query:
+  /// SQLite takes a group's other columns from its MAX(eaten_at) row.
+  Stream<Map<String, LastPortion>> watchLastPortions() => _db
+      .customSelect(
+        'SELECT food_id, portion_unit, portion_count, oil_level, '
+        'MAX(eaten_at) AS last_eaten FROM meal_entries '
+        'WHERE deleted_at IS NULL AND food_id IS NOT NULL '
+        'AND portion_unit IS NOT NULL AND portion_count IS NOT NULL '
+        'GROUP BY food_id',
+        readsFrom: {_db.mealEntries},
+      )
+      .watch()
+      .map(
+        (rows) => {
+          for (final row in rows)
+            row.read<String>('food_id'): LastPortion(
+              unit: row.read<String>('portion_unit'),
+              count: row.read<double>('portion_count'),
+              oil: switch (row.readNullable<String>('oil_level')) {
+                final oil? => parseOption(OilLevel.values, oil),
+                null => null,
+              },
+            ),
+        },
+      );
 
   /// The foods logged most often at [meal] in the last 60 days, most often
   /// first, then most recent.
@@ -363,33 +361,22 @@ class LogRepository {
     final since = const DateConverter().toSql(
       DateTime(today.year, today.month, today.day - 60),
     );
-    return (_db.select(_db.mealEntries)
-          ..where(
-            (e) =>
-                e.deletedAt.isNull() &
-                e.foodId.isNotNull() &
-                e.meal.equalsValue(meal) &
-                e.day.isBiggerOrEqualValue(since),
-          )
-          ..orderBy([(e) => OrderingTerm.desc(e.eatenAt)]))
+    return _db
+        .customSelect(
+          'SELECT food_id, COUNT(*) AS times, MAX(eaten_at) AS last_eaten '
+          'FROM meal_entries '
+          'WHERE deleted_at IS NULL AND food_id IS NOT NULL '
+          'AND meal = ? AND day >= ? '
+          'GROUP BY food_id ORDER BY times DESC, last_eaten DESC LIMIT ?',
+          variables: [
+            Variable.withString(meal.storage),
+            Variable.withString(since),
+            Variable.withInt(limit),
+          ],
+          readsFrom: {_db.mealEntries},
+        )
         .watch()
-        .map((rows) {
-          final times = <String, int>{};
-          final order = <String>[];
-          for (final row in rows) {
-            final id = row.foodId!;
-            if (times.containsKey(id)) {
-              times[id] = times[id]! + 1;
-            } else {
-              times[id] = 1;
-              order.add(id);
-            }
-          }
-          // Most often first; a tie keeps the most recent first.
-          final ranked = [...order]
-            ..sort((a, b) => times[b]!.compareTo(times[a]!));
-          return ranked.take(limit).toList();
-        });
+        .map((rows) => [for (final row in rows) row.read<String>('food_id')]);
   }
 
   /// Live list of saved meals / favourites with their items (PRD N3).
