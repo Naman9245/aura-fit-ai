@@ -625,7 +625,7 @@ LATER_FIXES += [
     },
 ]
 
-BREAD_OMELETTE_MIGRATION = "20261129203000_bread_omelette.sql"
+BREAD_OMELETTE_MIGRATION = "20261129173725_bread_omelette.sql"
 
 
 def _mix(parts: list[tuple[str, float]]) -> tuple[float, float, float, float]:
