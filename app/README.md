@@ -17,7 +17,9 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/data/providers.dart` | The Riverpod providers the screens watch |
 | `lib/services/targets.dart` | The calorie maths, formulas v1 and v2, with the safe floor |
 | `lib/services/goals.dart` | Today's goals and Josh's line about them |
-| `lib/services/coach_rules.dart` | The calm feedback and the protein ideas |
+| `lib/services/coach_rules.dart` | The calm feedback |
+| `lib/services/next_meal.dart` | The next meal: three everyday meals that fit what's left, by diet |
+| `lib/services/home_widget.dart` | The bridge to the home-screen widget: today's numbers out, its taps in |
 | `lib/services/workouts.dart` | The 115 exercises, the weekly plans by place, experience and days, and the person's own changes (`Routine`) |
 | `lib/services/step_counter.dart` | The bridge to the phone's step count (Play services' recording and the step sensor) |
 | `lib/services/meal_text_parser.dart` | Typed meals: `parse-meal`, then matching against the food list |
@@ -26,7 +28,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/features/intro/` | Josh's five-screen intro before onboarding |
 | `lib/features/onboarding/`, `targets/`, `profile/`, `account/` | Onboarding, the targets and how they were worked out, My details, sign-in and the account sheet |
 | `lib/features/shell/` | The four tabs (Today, Train, Food, Progress), the draggable tab pill and the Yesterday/Today switch they share |
-| `lib/features/today/` | Today: Josh's card, today's goals, calories, protein, water, steps, weight; and their sheets |
+| `lib/features/today/` | Today: Josh's card, today's goals, calories, protein, water, steps, weight, the next meal; and their sheets |
 | `lib/features/food/` | Food: type a meal for AI, search, saved meals, quick add, and the day's meals to edit |
 | `lib/features/nutrition/` | The meal logger: search results, the portion wheel, oil, macros |
 | `lib/features/train/` | Train: the training setup, the week strip, the day's exercises, the workout screen, editing a workout and the exercise picker, steps |
@@ -34,7 +36,8 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/widgets/josh.dart` | Josh, the mascot: a bear drawn in code, with four streak stages and six moods |
 | `lib/widgets/motion.dart` | The shared motion: cards that rise in, numbers that count, bars that fill, presses; all still when the phone asks for less motion |
 | `lib/widgets/portion_wheel_picker.dart` | The unit cards and number wheel for portions, and how amounts read ("2 eggs + gravy") |
-| `android/app/src/main/kotlin/.../MainActivity.kt` | The share and steps channels |
+| `android/app/src/main/kotlin/.../MainActivity.kt` | The share, steps, speech, files and widget channels |
+| `android/app/src/main/kotlin/.../TodayWidget.kt` | The home-screen widget, drawn from the numbers the app last sent |
 | `android/app/src/main/kotlin/.../StepCounter.kt` | Play services' step recording, and the step sensor's readings every 15 minutes through WorkManager |
 | `android/app/proguard-rules.pro` | What R8 must keep in release builds (WorkManager's database) |
 | `tool/build_food_catalogue.py` | The food list: the seed, later fixes (`LATER_FIXES`) and added foods (`ADDED_FOODS`), written to `assets/foods.json` |

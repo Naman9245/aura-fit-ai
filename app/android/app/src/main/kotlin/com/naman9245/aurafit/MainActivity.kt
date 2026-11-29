@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognizerIntent
@@ -20,6 +21,37 @@ class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
     private var speechResult: MethodChannel.Result? = null
     private var fileResult: MethodChannel.Result? = null
+
+    /** What a tap on the home-screen widget asked for, until the app takes it. */
+    private var widgetAction: String? = null
+    private var widgetChannel: MethodChannel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Only a fresh tap: not the same intent again after the app was
+        // recreated, or reopened from the recent apps.
+        if (savedInstanceState == null) takeWidgetIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (takeWidgetIntent(intent)) widgetChannel?.invokeMethod("actionWaiting", null)
+    }
+
+    private fun takeWidgetIntent(intent: Intent?): Boolean {
+        if (intent == null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            return false
+        }
+        val action = when (intent.action) {
+            TodayWidget.ACTION_WATER -> "water"
+            TodayWidget.ACTION_LOG -> "log"
+            else -> return false
+        }
+        widgetAction = action
+        // Taken: the activity's intent no longer asks for it.
+        setIntent(Intent(intent).setAction(Intent.ACTION_MAIN))
+        return true
+    }
 
     private fun canCountSteps(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
@@ -87,6 +119,29 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // The home-screen widget: the day's numbers in, and taps out.
+        widgetChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.naman9245.aurafit/widget",
+        ).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "show" -> {
+                        try {
+                            TodayWidget.save(this@MainActivity, call.arguments as? Map<*, *>)
+                            result.success(null)
+                        } catch (e: Exception) {
+                            result.error("widget_failed", e.javaClass.simpleName, null)
+                        }
+                    }
+                    "takeAction" -> {
+                        result.success(widgetAction)
+                        widgetAction = null
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
         // Restoring a backup: the phone's own file picker, which needs no
         // storage permission, and the picked file read as text.
         MethodChannel(

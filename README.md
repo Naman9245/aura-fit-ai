@@ -44,9 +44,13 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
   - A ring with what's left, plus carbs and fat.
   - A 7-day average.
   - **Log food**.
-- **Protein and water cards**, with **+250 ml** water in one tap and a sheet of container sizes.
+- **Protein and water cards**, with **+250 ml** water in one tap and a sheet of container sizes. The protein card glows once the target's reached, with a pulse the moment it's crossed.
 - **Steps and weight** on scroll wheels, so no keyboard is needed.
-- **Protein ideas** matched to your diet (veg, egg, non-veg, vegan). Tapping one searches it.
+- **Next meal.** Three everyday meals for the next meal not logged yet, like "Roti & soya chunks: 3 rotis · soya chunks · salad, 520 kcal, 28 g protein":
+  - They fit that meal's share of the calories and protein left, and never go over what's left.
+  - Matched to your diet; protein-rich ones first; foods you often have come higher, and ones already eaten today lower.
+  - Tap one to see what's in it, and log the whole meal in one go, with Undo.
+- **Home-screen widget** (Android): calories and protein left today, with **+ 250 ml** and **+ Log food**. The buttons open the app, which does the logging.
 - **Yesterday / Today** switch, shared with the Food tab.
 
 ### Food
@@ -313,7 +317,7 @@ The database checks run in CI. On a Supabase project, paste `supabase/tests/secu
 
 - [ ] N6: meal photo scan, checked against a 100-meal weighed Indian benchmark.
 - [ ] N10: an anonymous count of searches that found nothing, to grow the food list.
-- [ ] D5: an Android home-screen widget.
+- [x] D5: an Android home-screen widget.
 - [ ] D7: a weekly calorie budget, borrowable across days.
 - [ ] C1–C2: an AI coach chat, released only after a 50-prompt safety check.
 - [ ] R1: meal and water reminders, with quiet hours.
@@ -322,7 +326,7 @@ The database checks run in CI. On a Supabase project, paste `supabase/tests/secu
 
 - [ ] N7: barcode scanning.
 - [ ] D6: a shareable Sunday summary card.
-- [ ] C3: "What should I eat next?" with three options.
+- [x] C3: "What should I eat next?" with three options.
 - [ ] C4: an adaptive weekly calorie target after 14 days.
 - [ ] Health Connect sync (and HealthKit on iOS).
 - [ ] Hindi UI.

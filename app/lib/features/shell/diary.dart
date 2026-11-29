@@ -52,9 +52,10 @@ class DaySwitch extends ConsumerWidget {
 
 /// Says what was just done, with a one-tap Undo (PRD N11).
 void showUndo(BuildContext context, UndoAction action) =>
-    _showUndoOn(ScaffoldMessenger.of(context), action);
+    showUndoOn(ScaffoldMessenger.of(context), action);
 
-void _showUndoOn(ScaffoldMessengerState messenger, UndoAction action) {
+/// [showUndo] on [messenger], for when the screen that did it has closed.
+void showUndoOn(ScaffoldMessengerState messenger, UndoAction action) {
   // A small tap in the hand for every log, as well as the bar.
   HapticFeedback.lightImpact().ignore();
   messenger
@@ -76,6 +77,6 @@ Future<bool> openMealLogger(BuildContext context, LogMealArgs args) async {
   final messenger = ScaffoldMessenger.of(context);
   final result = await context.push<UndoAction>(Routes.logMeal, extra: args);
   if (result == null) return false;
-  _showUndoOn(messenger, result);
+  showUndoOn(messenger, result);
   return true;
 }
