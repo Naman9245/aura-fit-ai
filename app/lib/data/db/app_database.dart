@@ -40,6 +40,14 @@ class AppDatabase extends _$AppDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    // Write-ahead logging: a write never blocks reading, so sync in the
+    // background doesn't stall scrolling, and a sudden power cut leaves the
+    // database whole (at worst the last moment's change is missing). In WAL,
+    // synchronous NORMAL is the safe and fast setting.
+    beforeOpen: (details) async {
+      await customStatement('PRAGMA journal_mode = WAL');
+      await customStatement('PRAGMA synchronous = NORMAL');
+    },
     onCreate: (m) => m.createAll(),
     onUpgrade: stepByStep(
       // Sync: how far each table has been read, and whose data this is.

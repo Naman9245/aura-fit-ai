@@ -78,12 +78,7 @@ class _Targets extends StatelessWidget {
                   child: Text('Your daily targets', style: text.headlineSmall),
                 ),
               ),
-              if (inAccount)
-                IconButton(
-                  onPressed: () => showAccountSheet(context),
-                  tooltip: 'Account',
-                  icon: const Icon(Icons.account_circle_outlined),
-                ),
+              const AccountButton(bright: false),
             ],
           ),
           const SizedBox(height: 4),

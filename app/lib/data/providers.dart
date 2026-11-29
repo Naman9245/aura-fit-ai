@@ -143,6 +143,23 @@ final workoutDaysProvider = StreamProvider<Set<DateTime>>(
   (ref) => ref.watch(workoutRepositoryProvider).watchWorkoutDays(),
 );
 
+/// How many meals, weigh-ins and workouts this phone holds: for someone
+/// who never signed in, how much is kept only here.
+final localLogCountProvider = StreamProvider<int>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return db
+      .customSelect(
+        'SELECT '
+        '(SELECT COUNT(*) FROM meal_entries WHERE deleted_at IS NULL) + '
+        '(SELECT COUNT(*) FROM weight_logs WHERE deleted_at IS NULL) + '
+        '(SELECT COUNT(*) FROM workout_sessions WHERE deleted_at IS NULL) '
+        'AS n',
+        readsFrom: {db.mealEntries, db.weightLogs, db.workoutSessions},
+      )
+      .watchSingle()
+      .map((row) => row.read<int>('n'));
+});
+
 /// Every food in the catalogue, by id.
 final foodsByIdProvider = FutureProvider<Map<String, FoodItem>>((ref) async {
   final foods = await ref.watch(foodRepositoryProvider).allFoods();

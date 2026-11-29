@@ -115,6 +115,8 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 - **My details.** Edit the profile and goal on one screen. Targets update; old goals stay with their formula.
 - **Export my data.** All of it, as JSON and CSV, built on the phone, offline, through the share sheet.
+- **Restore from a backup.** Pick the exported JSON with the phone's own file picker (no storage permission). It only adds: nothing on the phone is replaced, restoring the same file twice adds nothing, and what would clash (a second weigh-in on a day, a second active goal, steps counted twice) is left out.
+- **Only on this phone.** Someone who never signed in gets the Account button too, with a dot once more than 20 logs are kept only on the phone, and a sheet that offers sign-in, export and restore.
 - **Delete account.** Deletes the account and everything in it, on the server and the phone.
 - **Crash reports** carry where the app broke and the phone model, never meals or the email address, and can be switched off in the account sheet. They need Firebase set up, as described in [What's left](#whats-left).
 - **Legal pages.** Privacy and terms are linked from the app, and the app says it isn't medical advice.
@@ -163,6 +165,8 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 ### On the phone
 
 - **Offline first.** Screens read and write the phone's own database (Drift on SQLite) and never wait for the network.
+  - The database runs in write-ahead mode (WAL, synchronous NORMAL): syncing never blocks reading, and a sudden power cut can't corrupt it.
+  - A test with a year of heavy logging (5,000+ meals) keeps every Today, Food and Progress query fast.
   - Every row has a UUIDv7 id.
   - Every change marks the row `dirty`.
   - Deletes are soft (`deleted_at`), so they sync too.

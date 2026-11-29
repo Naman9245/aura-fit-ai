@@ -4,14 +4,17 @@ import 'package:aurafit/core/error_reporter.dart';
 import 'package:aurafit/core/links.dart';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
+import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/account.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
 import 'package:aurafit/data/sync/sync_engine.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
 import 'package:aurafit/services/data_export.dart';
+import 'package:aurafit/services/data_restore.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -69,7 +72,46 @@ class _AccountSheet extends ConsumerWidget {
     final status = ref.watch(syncControllerProvider);
     final waiting = ref.watch(syncWaitingProvider).value ?? 0;
 
-    final children = account == null
+    final onlyHere = ref.watch(localLogCountProvider).value ?? 0;
+    final canSignIn = ref.watch(accountServiceProvider).canSignIn;
+
+    final children = account == null && owner == null
+        ? [
+            // Never signed in: everything is on this phone alone.
+            Text('Only on this phone', style: text.titleLarge),
+            const SizedBox(height: 8),
+            Text(
+              onlyHere == 0
+                  ? 'Your plan is kept on this phone. Sign in to keep it '
+                        'in an account too, so a new phone gets it back.'
+                  : '${onlyHere == 1 ? '1 log is' : '$onlyHere logs are'} '
+                        'only on this phone. Sign in to keep them in an '
+                        'account, or export a backup now and then.',
+              style: text.bodyLarge?.copyWith(color: AuraColors.muted),
+            ),
+            const SizedBox(height: 24),
+            if (canSignIn) ...[
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  context.push(Routes.signIn, extra: const SignInArgs());
+                },
+                child: const Text('Sign in to keep it safe'),
+              ),
+              const SizedBox(height: 8),
+            ],
+            OutlinedButton(
+              onPressed: () => exportMyData(context, ref),
+              child: const Text('Export my data'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => restoreMyData(context, ref),
+              child: const Text('Restore from a backup'),
+            ),
+            const _CrashReportsTile(),
+          ]
+        : account == null
         ? [
             Text('Signed out', style: text.titleLarge),
             const SizedBox(height: 8),
@@ -97,6 +139,11 @@ class _AccountSheet extends ConsumerWidget {
               onPressed: () => exportMyData(context, ref),
               child: const Text('Export my data'),
             ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => restoreMyData(context, ref),
+              child: const Text('Restore from a backup'),
+            ),
             const _CrashReportsTile(),
           ]
         : [
@@ -120,6 +167,11 @@ class _AccountSheet extends ConsumerWidget {
             OutlinedButton(
               onPressed: () => exportMyData(context, ref),
               child: const Text('Export my data'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => restoreMyData(context, ref),
+              child: const Text('Restore from a backup'),
             ),
             const _CrashReportsTile(),
             const SizedBox(height: 8),
@@ -343,6 +395,135 @@ Future<void> exportMyData(BuildContext context, WidgetRef ref) async {
     messenger.showSnackBar(
       const SnackBar(
         content: Text('Your export couldn\'t be prepared. Please try again.'),
+      ),
+    );
+  }
+}
+
+/// Puts a backup (the JSON from "Export my data") back on this phone, after
+/// saying what it does. It only adds; nothing here is replaced.
+Future<void> restoreMyData(BuildContext context, WidgetRef ref) async {
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Restore from a backup?'),
+      content: const Text(
+        'Pick the .json file from "Export my data". Its meals, weigh-ins, '
+        'workouts and saved meals are added to this phone. Nothing already '
+        'here is replaced or doubled.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Pick the file'),
+        ),
+      ],
+    ),
+  );
+  if (go != true || !context.mounted) return;
+
+  Future<void> tell(String title, String message) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('OK'),
+        ),
+      ],
+    ),
+  );
+
+  final String? text;
+  try {
+    text = await ref.read(filePickingProvider).pickText();
+  } on PlatformException catch (error) {
+    if (!context.mounted) return;
+    await tell(
+      'Couldn\'t open that file',
+      error.code == 'too_big'
+          ? 'It\'s too big to be an AURA FIT AI backup.'
+          : 'Try picking it again, or from another folder.',
+    );
+    return;
+  }
+  if (text == null || !context.mounted) return;
+  try {
+    final report = await ref.read(dataRestorerProvider).restore(text);
+    if (!context.mounted) return;
+    await tell(report.added == 0 ? 'Already here' : 'Restored', report.summary);
+  } on NotABackupException {
+    if (!context.mounted) return;
+    await tell(
+      'Not an AURA FIT AI backup',
+      'Pick the .json file that "Export my data" made. The .csv file is '
+          'for spreadsheets and can\'t be restored.',
+    );
+  } catch (error, stack) {
+    reportAuraError(error, stack, where: 'account.restore');
+    if (!context.mounted) return;
+    await tell(
+      'Couldn\'t restore it',
+      'Nothing was changed. Please try again.',
+    );
+  }
+}
+
+/// The account button: opens the account sheet, with a dot when more than
+/// [unsafeLogs] logs are kept only on this phone.
+class AccountButton extends ConsumerWidget {
+  const AccountButton({super.key, this.bright = true});
+
+  /// On the bright yellow button, as on Today; else a plain icon.
+  final bool bright;
+
+  /// How many logs only on this phone earn the dot.
+  static const unsafeLogs = 20;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final account = ref.watch(accountProvider).value;
+    final owner = ref.watch(phoneOwnerProvider).value;
+    final email = account?.email ?? owner?.email;
+    // Signed in: saved as it goes. Signed out with an account: what's
+    // waiting. Never signed in: every log is only here.
+    final unsafe = account != null
+        ? 0
+        : owner != null
+        ? ref.watch(syncWaitingProvider).value ?? 0
+        : ref.watch(localLogCountProvider).value ?? 0;
+    final warn = unsafe > unsafeLogs;
+    final Widget icon = email == null || email.isEmpty
+        ? Icon(
+            account == null && owner == null
+                ? Icons.person_outline_rounded
+                : Icons.person_rounded,
+          )
+        : Text(
+            email.characters.first.toUpperCase(),
+            style: AuraType.display(22, color: AuraColors.ink),
+          );
+    return IconButton(
+      onPressed: () => showAccountSheet(context),
+      tooltip: warn ? 'Account: $unsafe logs only on this phone' : 'Account',
+      style: bright
+          ? IconButton.styleFrom(
+              backgroundColor: AuraColors.yellow,
+              foregroundColor: AuraColors.ink,
+              fixedSize: const Size(44, 44),
+            )
+          : null,
+      icon: Badge(
+        isLabelVisible: warn,
+        smallSize: 10,
+        backgroundColor: AuraColors.accent,
+        child: bright ? icon : const Icon(Icons.account_circle_outlined),
       ),
     );
   }
