@@ -19,6 +19,8 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/services/goals.dart` | Today's goals and Josh's line about them |
 | `lib/services/coach_rules.dart` | The calm feedback |
 | `lib/services/next_meal.dart` | The next meal: three everyday meals that fit what's left, by diet |
+| `lib/services/food_families.dart` | Eggs, chicken and paneer: their foods under headings, and which searches call them up |
+| `lib/services/dish_builder.dart` | Building an omelette, chicken or paneer from what went in, and reading a built dish's name back |
 | `lib/services/home_widget.dart` | The bridge to the home-screen widget: today's numbers out, its taps in |
 | `lib/services/workouts.dart` | The 115 exercises, the weekly plans by place, experience and days, and the person's own changes (`Routine`) |
 | `lib/services/step_counter.dart` | The bridge to the phone's step count (Play services' recording and the step sensor) |
@@ -30,7 +32,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/features/shell/` | The four tabs (Today, Train, Food, Progress), the draggable tab pill and the Yesterday/Today switch they share |
 | `lib/features/today/` | Today: Josh's card, today's goals, calories, protein, water, steps, weight, the next meal; and their sheets |
 | `lib/features/food/` | Food: type a meal for AI, search, saved meals, quick add, and the day's meals to edit |
-| `lib/features/nutrition/` | The meal logger: search results, the portion wheel, oil, macros |
+| `lib/features/nutrition/` | The meal logger: search results, the portion wheel, oil, macros; the egg, chicken and paneer cards and builders (`log_meal_families.dart`) |
 | `lib/features/train/` | Train: the training setup, the week strip, the day's exercises, the workout screen, editing a workout and the exercise picker, steps |
 | `lib/features/progress/` | Progress: Josh's streak, the calendar and its day bubble, the weight trend |
 | `lib/widgets/josh.dart` | Josh, the mascot: a bear drawn in code, with four streak stages and six moods |

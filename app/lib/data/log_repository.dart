@@ -326,6 +326,28 @@ class LogRepository {
             return distinct;
           });
 
+  /// The name of the newest entry built in the app whose name starts with
+  /// one of [prefixes] ("Omelette: "), so building another starts from it.
+  Future<String?> lastBuiltName(List<String> prefixes) async {
+    if (prefixes.isEmpty) return null;
+    final row = await _db
+        .customSelect(
+          'SELECT name FROM meal_entries WHERE deleted_at IS NULL '
+          'AND food_id IS NULL AND '
+          '(${[for (final _ in prefixes) 'substr(name, 1, length(?)) = ?'].join(' OR ')}) '
+          'ORDER BY eaten_at DESC LIMIT 1',
+          variables: [
+            for (final prefix in prefixes) ...[
+              Variable.withString(prefix),
+              Variable.withString(prefix),
+            ],
+          ],
+          readsFrom: {_db.mealEntries},
+        )
+        .getSingleOrNull();
+    return row?.read<String>('name');
+  }
+
   /// How each food was last logged: its unit, how many and the oil, so
   /// logging it again starts there ("6 eggs", "3 phulkas, low oil"). From
   /// the meals already logged; nothing else is stored. One grouped query:

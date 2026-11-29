@@ -436,9 +436,10 @@ void main() {
         await _tap(tester, 'Dal');
         await tester.tap(find.byTooltip('Add Toor Dal Tadka (Home Style)'));
         await tester.pumpAndSettle();
-        // A vegetarian sees no chicken in the protein row.
+        // A vegetarian's protein row: the paneer card, and no chicken.
         await _tap(tester, 'Protein');
-        expect(find.text('Paneer Bhurji'), findsOneWidget);
+        expect(find.text('Paneer'), findsOneWidget);
+        expect(find.text('Chicken'), findsNothing);
         expect(find.text('Home-Style Chicken Curry'), findsNothing);
 
         // Searching still works, with + on every result.
