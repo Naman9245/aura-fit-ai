@@ -10,16 +10,21 @@ import 'package:aurafit/data/food_repository.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/models/options.dart';
+import 'package:aurafit/services/dish_builder.dart';
+import 'package:aurafit/services/food_families.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
 import 'package:aurafit/services/oil.dart';
 import 'package:aurafit/services/thali.dart';
 import 'package:aurafit/widgets/aura_background.dart';
+import 'package:aurafit/widgets/bright_card.dart';
 import 'package:aurafit/widgets/portion_wheel_picker.dart';
 import 'package:aurafit/widgets/speak_button.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+part 'log_meal_families.dart';
 
 enum LogMealMode { search, text, saved, manual }
 
@@ -298,6 +303,72 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
     });
   }
 
+  /// Eggs, chicken or paneer: every way they come, and building your own.
+  Future<void> _openFamily(FoodFamily family) async {
+    final foods = await ref.read(foodsByIdProvider.future);
+    if (!mounted) return;
+    FocusScope.of(context).unfocus();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      // Dark, as behind the logger's list, so each food's card stands out.
+      backgroundColor: AuraColors.black,
+      builder: (context) => _FamilySheet(
+        family: family,
+        foods: foods,
+        rowFor: (food, refresh) => _FoodRow(
+          food: food,
+          colour: tileColourFor(food),
+          start: startPortion(
+            food,
+            ref.read(lastPortionsProvider).value?[food.id],
+          ),
+          added: _tray.where((a) => a.foodId == food.id).length,
+          onOpen: () async {
+            await _openFoodSheet(food);
+            refresh();
+          },
+          onAdd: () async {
+            await _quickAdd(food);
+            refresh();
+          },
+        ),
+        onBuild: () => _openBuilder(family.builder),
+        built: () => _tray
+            .where((a) => a.foodId == null && family.builder.made(a.name))
+            .length,
+      ),
+    );
+  }
+
+  /// An omelette, chicken or paneer made from what went in.
+  Future<void> _openBuilder(DishBuilder builder) async {
+    final added = await showModalBottomSheet<_Added>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: AuraColors.surface,
+      builder: (context) => switch (builder) {
+        DishBuilder.omelette => _OmeletteSheet(meal: _meal, day: _day),
+        DishBuilder.chicken => _CutSheet(
+          cuts: Cut.chicken,
+          meal: _meal,
+          day: _day,
+        ),
+        DishBuilder.paneer => _CutSheet(
+          cuts: Cut.paneers,
+          meal: _meal,
+          day: _day,
+        ),
+      },
+    );
+    if (added != null && mounted) {
+      HapticFeedback.selectionClick().ignore();
+      setState(() => _tray.add(added));
+    }
+  }
+
   Future<void> _openTray() => showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -563,43 +634,78 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
               ? _buildStart(text)
               : _loadingFoods
               ? const Center(child: CircularProgressIndicator())
-              : _results.isEmpty
-              ? _EmptySearch(
-                  query: _searchCtrl.text.trim(),
-                  onQuickAdd: () {
-                    _manualNameCtrl.text = _searchCtrl.text.trim();
-                    setState(() => _mode = LogMealMode.manual);
-                  },
-                  onTypeWithAi: () {
-                    _textCtrl.text = _searchCtrl.text.trim();
-                    setState(() => _mode = LogMealMode.text);
-                  },
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                  itemCount: _results.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (context, index) {
-                    final food = _results[index];
-                    // Keyed by food, so new results rise in as you type.
-                    return Entrance(
-                      key: ValueKey(food.id),
-                      index: index,
-                      step: const Duration(milliseconds: 30),
-                      rise: 12,
-                      child: _foodRow(food, index),
-                    );
-                  },
-                ),
+              : _buildResults(text) ??
+                    _EmptySearch(
+                      query: _searchCtrl.text.trim(),
+                      onQuickAdd: () {
+                        _manualNameCtrl.text = _searchCtrl.text.trim();
+                        setState(() => _mode = LogMealMode.manual);
+                      },
+                      onTypeWithAi: () {
+                        _textCtrl.text = _searchCtrl.text.trim();
+                        setState(() => _mode = LogMealMode.text);
+                      },
+                    ),
         ),
       ],
     );
   }
 
+  /// What the search found, or null for nothing. Typing just egg, chicken
+  /// or paneer shows only its family's card. With more words ("boiled
+  /// egg"), the few of its foods they name come after the card, then the
+  /// rest of what was found.
+  Widget? _buildResults(TextTheme text) {
+    final match = familyFor(_searchCtrl.text);
+    var foods = _results;
+    if (match != null) {
+      final order = {for (final (i, id) in match.family.foodIds.indexed) id: i};
+      final named = [
+        for (final food in _results)
+          if (order.containsKey(food.id)) food,
+      ]..sort((a, b) => order[a.id]!.compareTo(order[b.id]!));
+      foods = match.only
+          ? const []
+          : [
+              ...named.take(3),
+              for (final food in _results)
+                if (!order.containsKey(food.id)) food,
+            ];
+    }
+    if (match == null && foods.isEmpty) return null;
+    final items = <(Key, Widget)>[
+      if (match != null)
+        (
+          ValueKey('family ${match.family.name}'),
+          _FamilyCard(
+            family: match.family,
+            onTap: () => _openFamily(match.family),
+          ),
+        ),
+      for (final food in foods) (ValueKey(food.id), _foodRow(food)),
+    ];
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      itemCount: items.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final (key, child) = items[index];
+        // Keyed by food, so new results rise in as you type.
+        return Entrance(
+          key: key,
+          index: index,
+          step: const Duration(milliseconds: 30),
+          rise: 12,
+          child: child,
+        );
+      },
+    );
+  }
+
   /// A food to tap for its portions, with + to add it as it was last logged.
-  Widget _foodRow(FoodItem food, int index) => _FoodRow(
+  Widget _foodRow(FoodItem food) => _FoodRow(
     food: food,
-    colour: tileColours[index % tileColours.length],
+    colour: tileColourFor(food),
     start: startPortion(food, ref.watch(lastPortionsProvider).value?[food.id]),
     added: _tray.where((a) => a.foodId == food.id).length,
     onOpen: () => _openFoodSheet(food),
@@ -618,12 +724,22 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
         ?foods[id],
     ];
     final diet = ref.watch(profileProvider).value?.dietType;
-    final thali = [for (final id in thaliFoodIds(_part, diet)) ?foods[id]];
+    // In the protein row, eggs, chicken and paneer are one card each.
+    final families = _part == ThaliPart.protein
+        ? [
+            for (final family in FoodFamily.values)
+              if (family.fits(diet)) family,
+          ]
+        : const <FoodFamily>[];
+    final inFamilies = {for (final family in families) ...family.foodIds};
+    final thali = [
+      for (final id in thaliFoodIds(_part, diet))
+        if (!inFamilies.contains(id)) ?foods[id],
+    ];
     Widget kicker(String words) => Padding(
       padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
       child: Text(words, style: AuraType.kicker(color: AuraColors.mint)),
     );
-    var index = 0;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
@@ -632,7 +748,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
           for (final food in usual)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: _foodRow(food, index++),
+              child: _foodRow(food),
             ),
           const SizedBox(height: 8),
         ],
@@ -654,10 +770,18 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
           ),
         ),
         const SizedBox(height: 10),
+        for (final family in families)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _FamilyCard(
+              family: family,
+              onTap: () => _openFamily(family),
+            ),
+          ),
         for (final food in thali)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: _foodRow(food, index++),
+            child: _foodRow(food),
           ),
         const SizedBox(height: 4),
         Text(
@@ -1411,13 +1535,21 @@ class _FoodPortionSheetState extends ConsumerState<_FoodPortionSheet> {
   }
 }
 
-/// The bright colours list items take in turn.
+/// The bright colours food tiles come in.
 const tileColours = [
   AuraColors.mint,
   AuraColors.sky,
   AuraColors.yellow,
   AuraColors.lilacLight,
 ];
+
+/// [food]'s colour: always the same one, wherever it's listed.
+Color tileColourFor(FoodItem food) {
+  final number =
+      int.tryParse(food.id.split('-').last, radix: 16) ??
+      food.id.codeUnits.fold<int>(0, (sum, unit) => sum + unit);
+  return tileColours[number % tileColours.length];
+}
 
 /// Calories, protein, carbs and fat as four bright tiles. The numbers count
 /// to their new value whenever the portion changes.

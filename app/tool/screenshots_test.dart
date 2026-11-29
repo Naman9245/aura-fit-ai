@@ -83,6 +83,19 @@ void main() {
         await _shot(tester, '22_log_start$suffix');
         await tester.enterText(_field('Search Indian foods & staples'), 'egg');
         await _shot(tester, '22a_log_search$suffix');
+        await _tap(tester, 'Eggs');
+        await _shot(tester, '22f_eggs_sheet$suffix');
+        await _tap(tester, 'Build your omelette');
+        await _shot(tester, '22g_omelette$suffix');
+        // Tapping above a sheet closes it: the builder, then the eggs.
+        await tester.tapAt(const Offset(20, 20));
+        await tester.pumpAndSettle();
+        await tester.tapAt(const Offset(20, 20));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          _field('Search Indian foods & staples'),
+          'egg curry',
+        );
         await _tap(tester, 'Egg Curry (AndaTari)');
         await _shot(tester, '22b_food_sheet$suffix');
         Navigator.of(tester.element(find.text('OIL & GHEE'))).pop();

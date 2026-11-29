@@ -77,6 +77,15 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
   - **+** on every food adds it in one tap, as you last had it ("3 small rotis, low oil"); tapping the food opens its portions, starting there too.
   - Before you type: the foods you have most often at that meal, and **Build a thali**, row by row (roti and rice, dal, sabzi, curd and salad, protein), matched to your diet.
 - **Oil and ghee in one tap.** Low, home style or extra, on cooked dishes.
+- **Eggs, chicken and paneer: one card each.**
+  - Type "egg", "anda", "chicken" or "paneer" and you get one card, not a long list. Inside are all the ways it comes, under headings ("Just eggs", "Curries", "Fried & Indo-Chinese"), each with **+**.
+  - A search that names a dish ("boiled egg", "chicken 65") shows those dishes straight after the card.
+  - The thali's protein row opens with the cards your diet eats.
+- **Build it yourself**, from what went in. The numbers come from the raw foods, and each builder starts from the last one you made.
+  - **Omelette:** whole eggs and whites, what went in (onion, tomato, capsicum, spinach, mushroom, cheese, paneer, milk), and the oil, butter or ghee by the teaspoon. With nothing added, it's a plain omelette: just egg and salt.
+  - **Chicken:** breast or thigh by weight, weighed raw or cooked (chicken loses about a quarter in the pan).
+  - **Paneer:** regular or low-fat, by weight.
+- Each food keeps one colour wherever it's listed.
 - **Saved meals** (your usual thali in one tap), **quick add** (just the calories, from a label), and **recent dishes again in one tap**.
 - **The day's meals.** Edit or delete any entry with one-tap **Undo**, repeat yesterday's meal, or save a meal as a favourite.
 

@@ -612,6 +612,21 @@ LATER_FIXES += [
 
 BREAD_SIZES_MIGRATION = "20261128192107_bread_sizes.sql"
 
+# BREAD_OMELETTE_MIGRATION: "Boiled Egg / Omelette Bread Toast" is a bread
+# omelette, two eggs and two slices, and its name led people to it when they
+# meant a boiled egg. It's named for what it is, and counted by itself.
+LATER_FIXES += [
+    {
+        "food": 307,
+        "name": "Bread Omelette (2 Eggs, 2 Slices)",
+        "aliases": ["bread omelette", "bread omlet", "anda bread", "bread anda", "egg toast", "omelette toast"],
+        "portions": [p("bread omelette", 170)],
+        "seq": 592,
+    },
+]
+
+BREAD_OMELETTE_MIGRATION = "20261129203000_bread_omelette.sql"
+
 
 def _mix(parts: list[tuple[str, float]]) -> tuple[float, float, float, float]:
     """Per 100 g of a plate made of cooked dishes, by weight: kcal, protein,
