@@ -100,6 +100,12 @@ class LogMealScreen extends ConsumerStatefulWidget {
 
   final LogMealArgs args;
 
+  /// How many loggers are open: a second one never opens over the first.
+  static int _open = 0;
+
+  /// A logger is open now.
+  static bool get isOpen => _open > 0;
+
   @override
   ConsumerState<LogMealScreen> createState() => _LogMealScreenState();
 }
@@ -140,6 +146,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
   @override
   void initState() {
     super.initState();
+    LogMealScreen._open++;
     final now = clock.now();
     _day = diaryDay(widget.args.day ?? now);
     _meal = widget.args.meal ?? defaultMealForHour(now.hour);
@@ -161,6 +168,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
 
   @override
   void dispose() {
+    LogMealScreen._open--;
     _searchCtrl.dispose();
     _textCtrl.dispose();
     _manualNameCtrl.dispose();

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="today_widget_label">AURA FIT AI · Today</string>
+    <string name="today_widget_description">Calories and protein left today, with +250 ml water and Log food.</string>
+</resources>

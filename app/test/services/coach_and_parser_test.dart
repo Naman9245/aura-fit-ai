@@ -78,55 +78,6 @@ void main() {
     });
   });
 
-  group('buildProteinGuidance (PRD C5)', () {
-    test('strictly respects vegetarian, vegan, egg and non-veg diets', () {
-      final veg = buildProteinGuidance(
-        dietType: DietType.veg,
-        targetProteinG: 110,
-        eatenProteinG: 40,
-        targetKcal: 1800,
-        eatenKcal: 900,
-        sex: Sex.female,
-      );
-      expect(veg.proteinLeftG, 70);
-      expect(veg.ideas, isNotEmpty);
-      for (final idea in veg.ideas) {
-        final lower = idea.dish.toLowerCase();
-        expect(lower.contains('egg'), isFalse);
-        expect(lower.contains('chicken'), isFalse);
-        expect(lower.contains('fish'), isFalse);
-      }
-      expect(veg.floorNote, contains('1,200 kcal safe minimum'));
-
-      final vegan = buildProteinGuidance(
-        dietType: DietType.vegan,
-        targetProteinG: 100,
-        eatenProteinG: 50,
-        targetKcal: 1800,
-        eatenKcal: 1400,
-        sex: Sex.male,
-      );
-      for (final idea in vegan.ideas) {
-        final lower = idea.dish.toLowerCase();
-        expect(lower.contains('paneer'), isFalse);
-        expect(lower.contains('yogurt'), isFalse);
-        expect(lower.contains('egg'), isFalse);
-        expect(lower.contains('chicken'), isFalse);
-      }
-      expect(vegan.floorNote, contains('1,500 kcal safe minimum'));
-
-      final done = buildProteinGuidance(
-        dietType: DietType.nonVeg,
-        targetProteinG: 120,
-        eatenProteinG: 118,
-        targetKcal: 2200,
-        eatenKcal: 2000,
-        sex: Sex.male,
-      );
-      expect(done.ideas, isEmpty);
-    });
-  });
-
   group('MealTextParser (PRD N2)', () {
     late AppDatabase db;
     late FoodRepository foods;

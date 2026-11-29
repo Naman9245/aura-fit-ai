@@ -150,10 +150,9 @@ void main() {
       await withClock(Clock.fixed(testNow), () async {
         final db = await _pumpToday(tester);
 
-        // Diet-matched vegetarian protein ideas appear (PRD C5).
-        await _scrollTo(tester, find.textContaining('protein left today'));
-        expect(find.textContaining('protein left today'), findsOneWidget);
-        expect(find.text('Vegetarian'), findsOneWidget);
+        // Ideas for the next meal, breakfast at 9 (PRD C5).
+        await _scrollTo(tester, find.text('NEXT MEAL · BREAKFAST'));
+        expect(find.text('NEXT MEAL · BREAKFAST'), findsOneWidget);
 
         // 1-tap +250 ml water and 1-tap Undo (PRD N5, N11).
         await _scrollTo(tester, find.text('250 ml'));

@@ -1,7 +1,15 @@
 import 'dart:math' as math;
 
+import 'dart:async';
+
 import 'package:aurafit/core/theme/aura_colors.dart';
+import 'package:aurafit/data/log_repository.dart';
+import 'package:aurafit/data/providers.dart';
+import 'package:aurafit/features/nutrition/log_meal_screen.dart';
+import 'package:aurafit/features/shell/diary.dart';
+import 'package:aurafit/services/home_widget.dart';
 import 'package:aurafit/services/step_counter.dart';
+import 'package:clock/clock.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,14 +30,65 @@ enum AppTab {
 }
 
 /// Today, Train, Food and Progress, with the tab bar under them. Each tab
-/// keeps its place while another one is open.
-class AppShell extends ConsumerWidget {
+/// keeps its place while another one is open. Taps on the home-screen
+/// widget land here: +250 ml adds water, Log food opens the logger.
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.shell});
 
   final StatefulNavigationShell shell;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  StreamSubscription<void>? _waiting;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    final widgets = ref.read(homeScreenWidgetProvider);
+    _waiting = widgets.actionWaiting.listen((_) => unawaited(_takeAction()));
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(_takeAction()));
+    // A tap that opened the app.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => unawaited(_takeAction()),
+    );
+  }
+
+  @override
+  void dispose() {
+    unawaited(_waiting?.cancel());
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _takeAction() async {
+    if (!mounted) return;
+    final action = await ref.read(homeScreenWidgetProvider).takeAction();
+    if (action == null || !mounted) return;
+    final now = clock.now();
+    switch (action) {
+      case WidgetAction.water:
+        final undo = await ref
+            .read(logRepositoryProvider)
+            .addWater(day: diaryDay(now));
+        if (mounted) showUndo(context, undo);
+      case WidgetAction.logFood:
+        if (LogMealScreen.isOpen) return;
+        unawaited(
+          openMealLogger(
+            context,
+            LogMealArgs(day: diaryDay(now), meal: defaultMealForHour(now.hour)),
+          ),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shell = widget.shell;
     // The phone's steps come in while the tabs are open.
     ref.watch(phoneStepsProvider);
     return Scaffold(

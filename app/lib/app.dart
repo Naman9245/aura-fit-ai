@@ -1,6 +1,7 @@
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/core/theme/aura_theme.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
+import 'package:aurafit/services/home_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -31,6 +32,8 @@ class _AuraAppState extends ConsumerState<AuraApp> {
     // Sync runs for as long as the app does: as it opens, a few seconds
     // after each change, and on its own retries.
     ref.listenManual(syncControllerProvider, (_, _) {});
+    // The home-screen widget follows the day's numbers.
+    ref.listenManual(homeWidgetSyncProvider, (_, _) {});
     // Phones kill apps in the background, so sync never relies on it: it
     // catches up whenever the app comes back.
     _lifecycle = AppLifecycleListener(

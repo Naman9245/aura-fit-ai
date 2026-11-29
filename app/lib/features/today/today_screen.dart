@@ -12,15 +12,18 @@ import 'package:aurafit/features/nutrition/log_meal_screen.dart';
 import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/features/shell/diary.dart';
 import 'package:aurafit/features/today/health_sheets.dart';
+import 'package:aurafit/features/today/next_meal_card.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/coach_rules.dart';
 import 'package:aurafit/services/goals.dart';
+import 'package:aurafit/services/next_meal.dart';
 import 'package:aurafit/services/targets.dart';
 import 'package:aurafit/widgets/bright_card.dart';
 import 'package:aurafit/widgets/josh.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -121,14 +124,16 @@ class _TodayBody extends ConsumerWidget {
       trained: trained,
     );
     final allDone = goals.every((g) => g.done);
-    final proteinGuidance = buildProteinGuidance(
-      dietType: profile?.dietType,
-      targetProteinG: goal.proteinG,
-      eatenProteinG: summary.totalProteinG,
-      targetKcal: goal.caloriesKcal,
-      eatenKcal: summary.totalKcal,
-      sex: profile?.sex,
-    );
+    final nextMealPlan = isToday
+        ? _planNextMeal(
+            ref,
+            day: day,
+            hour: now.hour,
+            summary: summary,
+            goal: goal,
+            diet: profile?.dietType,
+          )
+        : null;
     void undo(UndoAction action) => showUndo(context, action);
 
     return SafeArea(
@@ -243,23 +248,42 @@ class _TodayBody extends ConsumerWidget {
               ],
             ),
           ),
-          if (proteinGuidance.ideas.isNotEmpty)
-            _ProteinIdeasCard(
-              guidance: proteinGuidance,
-              diet: profile?.dietType,
-              onTapIdea: (idea) => openMealLogger(
-                context,
-                LogMealArgs(
-                  day: day,
-                  meal: defaultMealForHour(now.hour),
-                  initialQuery: idea.searchQuery,
-                ),
-              ),
-            ),
+          if (nextMealPlan != null) NextMealCard(plan: nextMealPlan, day: day),
         ]),
       ),
     );
   }
+}
+
+/// Meals for the next meal not logged yet today, or null once dinner's
+/// in, or there's too little left for one.
+NextMealPlan? _planNextMeal(
+  WidgetRef ref, {
+  required DateTime day,
+  required int hour,
+  required DaySummary summary,
+  required GoalRow goal,
+  required DietType? diet,
+}) {
+  final logged = {for (final entry in summary.entries) entry.meal};
+  final meal = nextMeal(current: defaultMealForHour(hour), logged: logged);
+  if (meal == null) return null;
+  final foods = ref.watch(foodsByIdProvider).value;
+  if (foods == null) return null;
+  return suggestMeals(
+    meal: meal,
+    day: day,
+    foods: foods,
+    diet: diet,
+    logged: logged,
+    eatenKcal: summary.totalKcal,
+    targetKcal: goal.caloriesKcal,
+    eatenProteinG: summary.totalProteinG,
+    targetProteinG: goal.proteinG,
+    today: {for (final entry in summary.entries) ?entry.foodId},
+    usual: {...?ref.watch(usualFoodsProvider(meal)).value},
+    lastPortions: ref.watch(lastPortionsProvider).value ?? const {},
+  );
 }
 
 /// The date, the day's name, and the way to the targets and the account.
@@ -601,15 +625,48 @@ class _InkBar extends StatelessWidget {
   }
 }
 
-class _ProteinCard extends StatelessWidget {
+/// Protein so far. Once the target's reached the card glows, with a pulse
+/// and a tap in the hand the moment it's crossed.
+class _ProteinCard extends StatefulWidget {
   const _ProteinCard({required this.eatenG, required this.targetG});
 
   final double eatenG;
   final int targetG;
 
+  bool get reached => targetG > 0 && eatenG.round() >= targetG;
+
+  @override
+  State<_ProteinCard> createState() => _ProteinCardState();
+}
+
+class _ProteinCardState extends State<_ProteinCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void didUpdateWidget(_ProteinCard old) {
+    super.didUpdateWidget(old);
+    if (!old.reached && widget.reached) {
+      HapticFeedback.mediumImpact().ignore();
+      if (!motionOff(context)) _pulse.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return BrightCard(
+    final eatenG = widget.eatenG;
+    final targetG = widget.targetG;
+    final reached = widget.reached;
+    final card = BrightCard(
       color: AuraColors.mint,
       child: MergeSemantics(
         child: Column(
@@ -629,14 +686,24 @@ class _ProteinCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              eatenG.round() >= targetG
-                  ? 'Target reached'
-                  : '${targetG - eatenG.round()} g to go',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AuraColors.ink,
-                fontWeight: FontWeight.w600,
-              ),
+            Row(
+              children: [
+                if (reached) ...[
+                  const Icon(Icons.check_circle_rounded, size: 16),
+                  const SizedBox(width: 4),
+                ],
+                Flexible(
+                  child: Text(
+                    reached
+                        ? 'Target reached'
+                        : '${targetG - eatenG.round()} g to go',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AuraColors.ink,
+                      fontWeight: reached ? FontWeight.w700 : FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
             const Spacer(),
             const SizedBox(height: 10),
@@ -647,6 +714,28 @@ class _ProteinCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+    if (!reached) return card;
+    return AnimatedBuilder(
+      animation: _pulse,
+      child: card,
+      builder: (context, child) {
+        // 0 to 1 and back over the pulse; still at 0 otherwise.
+        final bump = math.sin(_pulse.value * math.pi);
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: const BorderRadius.all(Radius.circular(24)),
+            boxShadow: [
+              BoxShadow(
+                color: AuraColors.mint.withValues(alpha: 0.35 + 0.3 * bump),
+                blurRadius: 18 + 18 * bump,
+                spreadRadius: 1 + 3 * bump,
+              ),
+            ],
+          ),
+          child: Transform.scale(scale: 1 + 0.03 * bump, child: child),
+        );
+      },
     );
   }
 }
@@ -766,69 +855,6 @@ class _DarkStat extends StatelessWidget {
                 softWrap: false,
               ),
             },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProteinIdeasCard extends StatelessWidget {
-  const _ProteinIdeasCard({
-    required this.guidance,
-    required this.diet,
-    required this.onTapIdea,
-  });
-
-  final ProteinGuidance guidance;
-  final DietType? diet;
-  final ValueChanged<ProteinIdea> onTapIdea;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return BrightCard(
-      color: AuraColors.surface,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('PROTEIN IDEAS', style: AuraType.kicker(color: AuraColors.mint)),
-          const SizedBox(height: 6),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  '${guidance.proteinLeftG} g protein left today',
-                  style: text.titleMedium,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                diet?.label ?? 'Vegetarian ideas',
-                style: text.bodySmall?.copyWith(color: AuraColors.muted),
-              ),
-            ],
-          ),
-          if (guidance.floorNote case final note?) ...[
-            const SizedBox(height: 4),
-            Text(
-              note,
-              style: text.bodySmall?.copyWith(color: AuraColors.muted),
-            ),
-          ],
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final idea in guidance.ideas)
-                ActionChip(
-                  backgroundColor: AuraColors.surfaceStrong,
-                  label: Text('${idea.dish} (+${idea.proteinG} g)'),
-                  onPressed: () => onTapIdea(idea),
-                ),
-            ],
           ),
         ],
       ),
