@@ -6,6 +6,7 @@ import 'package:aurafit/core/router.dart';
 import 'package:aurafit/data/account.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
+import 'package:aurafit/features/opening/opening.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,11 +22,16 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
 
   final container = ProviderContainer();
+  final opening = openingCutForToday();
   final (location, extra) = await startingPoint(container);
   runApp(
     UncontrolledProviderScope(
       container: container,
-      child: AuraApp(startAt: location, startExtra: extra),
+      child: AuraApp(
+        startAt: location,
+        startExtra: extra,
+        opening: await opening,
+      ),
     ),
   );
 }

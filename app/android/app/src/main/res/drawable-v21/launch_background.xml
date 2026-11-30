@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launch screen: the app's background colour, nothing else. -->
+<!-- The launch screen before Android 12: the app's background with the
+     opening's starting dot in the middle, where the app picks it up
+     (openingDotRadius in lib/features/opening/opening.dart). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/aura_black" />
+    <item
+        android:width="22dp"
+        android:height="22dp"
+        android:gravity="center">
+        <shape android:shape="oval">
+            <solid android:color="@color/aura_paper" />
+        </shape>
+    </item>
 </layer-list>

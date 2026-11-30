@@ -27,6 +27,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/services/meal_text_parser.dart` | Typed meals: `parse-meal`, then matching against the food list |
 | `lib/services/data_export.dart` | The JSON and CSV export |
 | `lib/services/rounding.dart` | Rounding that matches Python's `round()` |
+| `lib/features/opening/` | The opening as the app starts: the goo between circles (`goo.dart`), what shows when (`opening_timeline.dart`), and drawing and playing it over the app (`opening.dart`) |
 | `lib/features/intro/` | Josh's five-screen intro before onboarding |
 | `lib/features/onboarding/`, `targets/`, `profile/`, `account/` | Onboarding, the targets and how they were worked out, My details, sign-in and the account sheet |
 | `lib/features/shell/` | The four tabs (Today, Train, Food, Progress), the draggable tab pill and the Yesterday/Today switch they share |
@@ -46,12 +47,14 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `tool/screenshots_test.dart` | Draws every screen, at normal and large text |
 | `tool/render_josh_test.dart` | Draws every stage and mood of Josh to `build/josh/sheet.png` |
 | `tool/render_icon_test.dart` | Draws the launcher icon |
+| `tool/opening_frames_test.dart` | Draws the opening frame by frame, 30 a second, to `build/opening/` |
 
 ## Commands
 
 ```bash
 flutter test                                # every test
 flutter test tool/screenshots_test.dart     # screenshots to build/screenshots/
+flutter test tool/opening_frames_test.dart  # the opening's frames to build/opening/
 dart run build_runner build                 # after changing a Drift table
 dart format lib test tool                   # CI fails on unformatted code
 python tool/build_food_catalogue.py         # after changing the food lists

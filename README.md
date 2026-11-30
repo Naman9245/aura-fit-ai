@@ -21,6 +21,10 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 ### Getting started
 
+- **The opening.** As the app starts, a cream dot splits into gooey blobs, sketches Josh in circles and guide lines, fills in as his shape, colours him in over "AURA FIT AI", then shrinks back to a dot that opens into the app.
+  - The full version (about 3.5 s) plays on the day's first open; later opens get a quick one (about 1.4 s).
+  - A tap skips it, the home-screen widget's buttons skip it, and it doesn't play when the phone removes animations.
+  - It's drawn in code, and the app loads underneath while it plays. Android's own launch screen shows the same dot, so the hand-over doesn't show.
 - **Josh's intro.** Five screens: Josh says hello, shows what the app does (your plan, coaching every set, food for training) and ends with "We'll do this together". It can be replayed from the account sheet.
 - **Onboarding.** Goal (lose fat, gain muscle, recomposition, stay healthy), birth date, sex, height (cm or feet and inches) and weight, activity level and diet.
 - **Daily targets.** Calories, protein, carbs, fat, water and steps. **How we calculated this** shows the working step by step, with the sources (Mifflin–St Jeor; ICMR-NIN).
@@ -236,15 +240,17 @@ app/                         the Flutter app (more in app/README.md)
 ├── lib/
 │   ├── core/                theme, router, links, error reporting, formatting
 │   ├── data/                Drift tables, repositories, sync engine
-│   ├── features/            intro, onboarding, targets, account, shell (tabs),
-│   │                        today, food, nutrition (logger), train, progress
+│   ├── features/            opening, intro, onboarding, targets, account,
+│   │                        shell (tabs), today, food, nutrition (logger),
+│   │                        train, progress
 │   ├── services/            targets, goals, coach rules, workouts, steps, export
 │   ├── widgets/             Josh, bright cards, motion, portion picker
 │   └── models/options.dart  every fixed choice, stored as the server allows
 ├── android/                 MainActivity.kt, StepCounter.kt, signing, R8 rules
 ├── assets/                  foods.json, fonts and their licences
 ├── test/                    unit, database, migration and widget tests
-└── tool/                    food catalogue generator, screenshots, icon, Josh sheet
+└── tool/                    food catalogue generator, screenshots, icon, Josh
+                             sheet, the opening's frames
 supabase/
 ├── migrations/              the schema and catalogue, one SQL file per change
 ├── functions/               parse-meal, delete-account, shared Gemini adapter

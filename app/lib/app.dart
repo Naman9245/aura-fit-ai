@@ -1,19 +1,30 @@
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/core/theme/aura_theme.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
+import 'package:aurafit/features/opening/opening.dart';
+import 'package:aurafit/features/opening/opening_timeline.dart';
 import 'package:aurafit/services/home_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 class AuraApp extends ConsumerStatefulWidget {
-  const AuraApp({super.key, required this.startAt, this.startExtra});
+  const AuraApp({
+    super.key,
+    required this.startAt,
+    this.startExtra,
+    this.opening,
+  });
 
   /// The first screen, from [startingPoint] in main.dart.
   final String startAt;
 
   /// The first screen's arguments.
   final Object? startExtra;
+
+  /// The opening that plays over the first screen as the app starts. None
+  /// in tests.
+  final OpeningCut? opening;
 
   @override
   ConsumerState<AuraApp> createState() => _AuraAppState();
@@ -50,11 +61,18 @@ class _AuraAppState extends ConsumerState<AuraApp> {
 
   @override
   Widget build(BuildContext context) {
+    final opening = widget.opening;
     return MaterialApp.router(
       title: 'AURA FIT AI',
       debugShowCheckedModeBanner: false,
       theme: buildAuraTheme(),
       routerConfig: _router,
+      builder: opening == null
+          ? null
+          : (context, app) => OpeningOverlay(
+              cut: opening,
+              child: app ?? const SizedBox.shrink(),
+            ),
     );
   }
 }
