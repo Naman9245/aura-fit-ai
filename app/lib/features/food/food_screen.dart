@@ -119,7 +119,7 @@ class _FoodScreenState extends ConsumerState<FoodScreen> {
           ),
           _TypeItCard(
             controller: _typed,
-            stage: JoshStage.forStreak(streak),
+            stage: JoshGrowth.forStreak(streak),
             onRead: () => _open(day, LogMealMode.text),
           ),
           _SearchPill(onTap: () => _open(day, LogMealMode.search)),
@@ -247,7 +247,7 @@ class _TypeItCard extends StatelessWidget {
   });
 
   final TextEditingController controller;
-  final JoshStage stage;
+  final JoshGrowth stage;
   final VoidCallback onRead;
 
   static const _cream = Color(0xFFFFF6E6);
@@ -286,6 +286,7 @@ class _TypeItCard extends StatelessWidget {
               const SizedBox(width: 8),
               Josh(
                 mood: JoshMood.happy,
+                move: JoshMove.coach,
                 stage: stage,
                 width: 80,
                 playFor: joshPlayFor,

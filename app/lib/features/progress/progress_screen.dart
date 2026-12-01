@@ -101,7 +101,8 @@ class _StreakCard extends StatelessWidget {
         children: [
           Josh(
             mood: streak == 0 ? JoshMood.happy : JoshMood.proud,
-            stage: JoshStage.forStreak(streak),
+            move: JoshGrowth.forStreak(streak).signature,
+            stage: JoshGrowth.forStreak(streak),
             width: 88,
             playFor: joshPlayFor,
           ),
@@ -808,7 +809,7 @@ class _DaySheet extends ConsumerWidget {
                       : (goals.isNotEmpty && done == goals.length
                             ? JoshMood.proud
                             : JoshMood.happy),
-                  stage: JoshStage.forStreak(streak),
+                  stage: JoshGrowth.forStreak(streak),
                   width: 84,
                   playFor: joshPlayFor,
                 ),

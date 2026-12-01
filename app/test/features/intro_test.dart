@@ -35,7 +35,9 @@ void main() {
       await _pumpIntro(tester);
       expect(find.text('NAMASTE!\nI\'M JOSH.'), findsOneWidget);
       expect(
-        find.bySemanticsLabel(joshLabel(JoshMood.happy, JoshStage.cub)),
+        find.bySemanticsLabel(
+          joshLabel(JoshMood.happy, JoshGrowth.day1, move: JoshMove.arrive),
+        ),
         findsOneWidget,
       );
 
@@ -48,7 +50,9 @@ void main() {
       await _tap(tester, 'Next');
       expect(find.text('WE\'LL DO THIS\nTOGETHER.'), findsOneWidget);
       expect(
-        find.bySemanticsLabel(joshLabel(JoshMood.fired, JoshStage.beastMode)),
+        find.bySemanticsLabel(
+          joshLabel(JoshMood.fired, JoshGrowth.day90, move: JoshMove.flexBoth),
+        ),
         findsOneWidget,
       );
       expect(find.text('Skip'), findsNothing);

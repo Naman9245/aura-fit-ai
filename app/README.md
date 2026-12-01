@@ -36,9 +36,9 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/features/nutrition/` | The meal logger: search results, the portion wheel, oil, macros; the egg, chicken and paneer cards and builders (`log_meal_families.dart`) |
 | `lib/features/train/` | Train: the training setup, the week strip, the day's exercises, the workout screen, editing a workout and the exercise picker, steps |
 | `lib/features/progress/` | Progress: Josh's streak, the calendar and its day bubble, the weight trend |
-| `lib/widgets/josh.dart` | Josh, the mascot: a bear drawn in code, with four streak stages and six moods |
-| `lib/widgets/josh_rig.dart` | The new Josh, from his character sheets: a puppet with shoulders, elbows, hips and knees, seven looks from day 1 to day 90+, and his faces, hands and props. The opening uses him |
-| `lib/widgets/josh_moves.dart` | The new Josh's moves, each a loop of poses he eases between: walking, waving, coaching with a clipboard, cheering, lifting, flexing, asleep |
+| `lib/widgets/josh.dart` | Josh, the mascot: the widget, his six moods and the move each one plays, and what screen readers hear |
+| `lib/widgets/josh_rig.dart` | How Josh is drawn, from his character sheets: a puppet with shoulders, elbows, hips and knees, seven looks from day 1 to day 90+, and his faces, hands and props. Drawn by `josh.dart` and the opening |
+| `lib/widgets/josh_moves.dart` | His moves, each a loop of poses he eases between: walking in, walking, waving, coaching with a clipboard, cheering, lifting, a set mid-workout, flexing, asleep |
 | `lib/widgets/motion.dart` | The shared motion: cards that rise in, numbers that count, bars that fill, presses; all still when the phone asks for less motion |
 | `lib/widgets/portion_wheel_picker.dart` | The unit cards and number wheel for portions, and how amounts read ("2 eggs + gravy") |
 | `android/app/src/main/kotlin/.../MainActivity.kt` | The share, steps, speech, files and widget channels |
@@ -47,7 +47,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `android/app/proguard-rules.pro` | What R8 must keep in release builds (WorkManager's database) |
 | `tool/build_food_catalogue.py` | The food list: the seed, later fixes (`LATER_FIXES`) and added foods (`ADDED_FOODS`), written to `assets/foods.json` |
 | `tool/screenshots_test.dart` | Draws every screen, at normal and large text |
-| `tool/render_josh_test.dart` | Draws every stage and mood of Josh to `build/josh/sheet.png` |
+| `tool/render_josh_test.dart` | Draws every look and mood of Josh, at rest, to `build/josh/sheet.png` |
 | `tool/render_icon_test.dart` | Draws the launcher icon |
 | `tool/opening_frames_test.dart` | Draws the opening frame by frame, 30 a second, to `build/opening/` |
 | `tool/josh_preview_test.dart` | Draws the new Josh: his seven looks, his moves and faces, and a reel's frames, to `build/josh/` |

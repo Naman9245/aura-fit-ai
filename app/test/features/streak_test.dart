@@ -36,14 +36,23 @@ void main() {
     expect(streakTitle(24), '24-DAY STREAK');
     expect(streakLine(0), startsWith('Log a meal and Josh starts growing'));
     expect(
-      streakLine(6),
-      'Josh is a cub. 1 more day logged and he gets going.',
+      streakLine(4),
+      'Josh is a cub. 1 more day logged and he picks up his first dumbbell.',
     );
-    expect(streakLine(7), 'Josh is getting going. 23 more days and he\'s fit.');
-    expect(streakLine(30), 'Josh is fit. 30 more days to beast mode.');
-    expect(streakLine(60), startsWith('Beast mode.'));
-    expect(nextStageAt(59), 60);
-    expect(nextStageAt(60), isNull);
+    expect(
+      streakLine(5),
+      'Josh is lifting. 10 more days and he earns his wristbands.',
+    );
+    expect(
+      streakLine(30),
+      'Josh is fit, abs and all. 15 more days and he\'s strong.',
+    );
+    expect(streakLine(60), 'Josh is nearly there. 30 more days to beast mode.');
+    expect(streakLine(90), startsWith('Beast mode.'));
+    expect(nextStageAt(0), 5);
+    expect(nextStageAt(14), 15);
+    expect(nextStageAt(89), 90);
+    expect(nextStageAt(90), isNull);
   });
 
   test('Josh is never cross: calm when the day needs a second look', () {

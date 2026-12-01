@@ -2,14 +2,17 @@ import 'dart:math' as math;
 
 import 'josh_rig.dart';
 
-/// What Josh is doing. Every move loops; [at] gives his pose at any moment,
-/// breathing and blinking as he goes.
+/// What Josh is doing. Every move loops (after [arrive]'s walk in); [at]
+/// gives his pose at any moment, breathing and blinking as he goes.
 enum JoshMove {
   /// Standing, looking about.
   idle,
 
   /// Waving hello.
   wave,
+
+  /// Walking in from the left, then waving hello.
+  arrive,
 
   /// Walking, turned to the right. Move him along to walk him somewhere.
   walk,
@@ -23,6 +26,9 @@ enum JoshMove {
 
   /// Pressing a dumbbell up: day 5.
   lift,
+
+  /// Mid-set: curling a dumbbell, sweating, teeth gritted.
+  effort,
 
   /// One arm flexed, teeth gritted: day 15.
   flexOne,
@@ -42,25 +48,62 @@ enum JoshMove {
   /// Asleep on his feet.
   sleep;
 
-  /// How long one loop takes, in seconds.
+  /// How long one loop takes, in seconds. [arrive] loops its wave.
   double get period => switch (this) {
     idle => 6,
-    wave => 1.3,
+    wave || arrive => 1.3,
     walk => 0.9,
     cheer => 2.6,
     coach => 8.4,
     lift => 2,
+    effort => 1.6,
     flexOne || flexHip || flexBoth => 1.8,
     hips => 3.2,
     guard => 1.6,
     sleep => 4,
   };
 
+  /// A moment in the move that makes a good pose to hold still in: his
+  /// fist in the air after the cheer, back at rest after coaching. For
+  /// [arrive], once he's walked in.
+  double get rest => switch (this) {
+    arrive => _arrival,
+    cheer => 1.8,
+    coach => 8,
+    lift => 1.1,
+    _ => 0,
+  };
+
   /// His pose [seconds] into this move.
   JoshPose at(double seconds) => _alive(
-    this == walk ? _walk(seconds) : _play(_keys[this]!, period, seconds),
+    switch (this) {
+      walk => _walk(seconds),
+      arrive => _arrive(seconds),
+      _ => _play(_keys[this]!, period, seconds),
+    },
     seconds,
     breathe: this == sleep ? 4 : 2.8,
+  );
+}
+
+/// How long [JoshMove.arrive] takes to walk in and start waving.
+const _arrival = 2.3;
+
+JoshPose _arrive(double seconds) {
+  const walking = 2.0;
+  if (seconds >= _arrival) {
+    return _play(_keys[JoshMove.wave]!, 1.3, seconds - _arrival);
+  }
+  final along = math.min(1.0, seconds / walking);
+  // Slowing down as he gets there.
+  final x = -140 * (1 - along) * (1 - along);
+  final walk = _walk(seconds).copyWith(x: x);
+  if (seconds < walking) return walk;
+  final k = _smooth((seconds - walking) / (_arrival - walking));
+  return JoshPose.lerp(
+    walk.copyWith(x: 0),
+    _play(_keys[JoshMove.wave]!, 1.3, 0),
+    k,
   );
 }
 
@@ -330,6 +373,31 @@ final Map<JoshMove, List<_Key>> _keys = {
         stretch: 1.03,
         eyes: JoshEyes.happy,
         mouth: JoshMouth.laugh,
+      ),
+    ),
+  ],
+  JoshMove.effort: const [
+    _Key(
+      0,
+      JoshPose(
+        left: JoshArm(0.3, -0.3, JoshHand.fist),
+        right: JoshArm(0.25, -0.1, JoshHand.fist),
+        dumbbell: 1,
+        eyes: JoshEyes.fierce,
+        mouth: JoshMouth.small,
+        sweat: 1,
+      ),
+    ),
+    _Key(
+      0.8,
+      JoshPose(
+        left: JoshArm(0.3, -0.3, JoshHand.fist),
+        right: JoshArm(0.3, 2.45, JoshHand.fist),
+        dumbbell: 1,
+        eyes: JoshEyes.fierce,
+        mouth: JoshMouth.grin,
+        sweat: 1,
+        stretch: 1.02,
       ),
     ),
   ],

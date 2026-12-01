@@ -1,4 +1,5 @@
 import 'package:aurafit/widgets/josh.dart';
+import 'package:aurafit/widgets/josh_rig.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,22 +11,29 @@ Widget _frame(Widget child, {bool still = true}) => MediaQuery(
   ),
 );
 
+/// The pose Josh is drawn in right now.
+JoshPose _pose(WidgetTester tester) {
+  final paint = tester.widget<CustomPaint>(
+    find.descendant(of: find.byType(Josh), matching: find.byType(CustomPaint)),
+  );
+  return (paint.painter! as JoshRigPainter).pose;
+}
+
 void main() {
-  test('Josh grows at 7, 30 and 60 days of streak', () {
-    expect(JoshStage.forStreak(0), JoshStage.cub);
-    expect(JoshStage.forStreak(6), JoshStage.cub);
-    expect(JoshStage.forStreak(7), JoshStage.gettingGoing);
-    expect(JoshStage.forStreak(29), JoshStage.gettingGoing);
-    expect(JoshStage.forStreak(30), JoshStage.fit);
-    expect(JoshStage.forStreak(59), JoshStage.fit);
-    expect(JoshStage.forStreak(60), JoshStage.beastMode);
-    expect(JoshStage.forStreak(400), JoshStage.beastMode);
+  test('Josh grows at 5, 15, 30, 45, 60 and 90 days of streak', () {
+    expect(JoshGrowth.forStreak(0), JoshGrowth.day1);
+    expect(JoshGrowth.forStreak(5), JoshGrowth.day5);
+    expect(JoshGrowth.forStreak(15), JoshGrowth.day15);
+    expect(JoshGrowth.forStreak(30), JoshGrowth.day30);
+    expect(JoshGrowth.forStreak(45), JoshGrowth.day45);
+    expect(JoshGrowth.forStreak(60), JoshGrowth.day60);
+    expect(JoshGrowth.forStreak(90), JoshGrowth.day90);
   });
 
-  testWidgets('every stage and mood draws, and says what it shows', (
+  testWidgets('every look and mood draws, and says what it shows', (
     tester,
   ) async {
-    for (final stage in JoshStage.values) {
+    for (final stage in JoshGrowth.values) {
       for (final mood in JoshMood.values) {
         await tester.pumpWidget(
           _frame(Josh(mood: mood, stage: stage, width: 120)),
@@ -35,17 +43,30 @@ void main() {
       }
     }
     expect(
-      joshLabel(JoshMood.fired, JoshStage.beastMode),
-      'Josh the bear, in beast mode, with fire in his eyes, lifting a '
-      'dumbbell',
+      joshLabel(JoshMood.fired, JoshGrowth.day90),
+      'Josh the bear, in beast mode, fists up, ready to go',
     );
+    expect(
+      joshLabel(JoshMood.happy, JoshGrowth.day1, move: JoshMove.coach),
+      'Josh the bear, a cub, coaching with his clipboard',
+    );
+  });
+
+  testWidgets('a screen can pick his move', (tester) async {
+    await tester.pumpWidget(
+      _frame(const Josh(mood: JoshMood.happy, move: JoshMove.coach)),
+    );
+    expect(_pose(tester).clipboard, 1);
   });
 
   testWidgets('he stands still when the phone asks for less motion', (
     tester,
   ) async {
-    await tester.pumpWidget(_frame(const Josh(mood: JoshMood.happy)));
+    await tester.pumpWidget(_frame(const Josh(mood: JoshMood.proud)));
     expect(tester.hasRunningAnimations, isFalse);
+    // Still, he holds his move's resting pose: not mid-jump.
+    expect(_pose(tester).y, 0);
+    expect(_pose(tester).right.hand, JoshHand.fist);
 
     await tester.pumpWidget(
       _frame(const Josh(mood: JoshMood.happy), still: false),
@@ -65,7 +86,7 @@ void main() {
     );
     await tester.pumpWidget(josh(JoshMood.happy));
     expect(tester.hasRunningAnimations, isTrue);
-    await tester.pump(const Duration(milliseconds: 2100));
+    await tester.pumpAndSettle();
     expect(tester.hasRunningAnimations, isFalse);
 
     await tester.tap(find.byType(Josh));
@@ -74,10 +95,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.hasRunningAnimations, isFalse);
 
-    // A new mood, like reaching the protein target, wakes him too.
+    // A new mood, like reaching the protein target, wakes him too, and he
+    // finishes his cheer on his feet with his fist up.
     await tester.pumpWidget(josh(JoshMood.proud));
     expect(tester.hasRunningAnimations, isTrue);
     await tester.pumpAndSettle();
+    expect(_pose(tester).y, closeTo(0, 1e-6));
+    expect(_pose(tester).right.hand, JoshHand.fist);
   });
 
   testWidgets('his height follows his width', (tester) async {

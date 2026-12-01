@@ -125,7 +125,7 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 ### Progress
 
-- **Josh's streak.** A day counts when you log a meal or a workout. Missing a day only pauses the streak; it never resets. Josh grows at 7, 30 and 60 days: cub, getting going, fit, beast mode.
+- **Josh's streak.** A day counts when you log a meal or a workout. Missing a day only pauses the streak; it never resets. Josh grows at 5, 15, 30, 45, 60 and 90 days: a cub, then a dumbbell, wristbands, abs, more muscle, and beast mode with sparkles.
 - **Calendar:**
   - Days logged show Josh's fiery eyes; days missed get a grey dot ("no log, no guilt").
   - Tap any day and Josh says in a speech bubble how it went, over that day's goals.
@@ -143,11 +143,13 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 ### Josh, and how it feels
 
-- **Josh** is drawn in code, with no images:
-  - six moods: happy, fired, sweaty, proud, sleepy, calm;
-  - four body stages that grow with the streak.
+- **Josh** is drawn in code from his character sheets, with no images:
+  - a puppet with shoulders, elbows, hips and knees, so he moves smoothly from pose to pose, breathing and blinking;
+  - moves for each place: he walks in and waves in the intro, coaches with a clipboard on Today and Food, works a set and cheers each one you finish in a workout, walks on active rest days, and sleeps on rest days;
+  - faces: smiling, laughing, a determined grin, a wink, asleep;
+  - seven looks that grow with the streak, each with its own pose on Progress.
   - He's never sad or cross.
-  - He moves for a few seconds when a tab opens, or when you log something, then rests, so he doesn't drain the battery.
+  - He moves for a few seconds when a tab opens, or when you log something, then finishes what he's doing and rests, so he doesn't drain the battery.
 - **The look:**
   - A soft near-black with bright cards in orange, mint, sky, lilac and yellow.
   - DM Sans for text and Barlow Condensed for headlines, bundled so every phone shows the same font.

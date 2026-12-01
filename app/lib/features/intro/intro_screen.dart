@@ -66,7 +66,11 @@ class _IntroScreenState extends State<IntroScreen> {
             children: [
               _Page(
                 background: AuraColors.sky,
-                josh: const Josh(mood: JoshMood.happy, width: 210),
+                josh: const Josh(
+                  mood: JoshMood.happy,
+                  move: JoshMove.arrive,
+                  width: 210,
+                ),
                 kicker: 'MEET JOSH',
                 title: 'NAMASTE!\nI\'M JOSH.',
                 body:
@@ -79,7 +83,8 @@ class _IntroScreenState extends State<IntroScreen> {
                 background: AuraColors.lilacLight,
                 josh: const Josh(
                   mood: JoshMood.happy,
-                  stage: JoshStage.gettingGoing,
+                  move: JoshMove.coach,
+                  stage: JoshGrowth.day5,
                   width: 170,
                 ),
                 kicker: '1 OF 3',
@@ -94,7 +99,7 @@ class _IntroScreenState extends State<IntroScreen> {
                 background: AuraColors.mint,
                 josh: const Josh(
                   mood: JoshMood.sweaty,
-                  stage: JoshStage.gettingGoing,
+                  stage: JoshGrowth.day15,
                   width: 170,
                 ),
                 kicker: '2 OF 3',
@@ -109,7 +114,7 @@ class _IntroScreenState extends State<IntroScreen> {
                 background: AuraColors.yellow,
                 josh: const Josh(
                   mood: JoshMood.proud,
-                  stage: JoshStage.fit,
+                  stage: JoshGrowth.day30,
                   width: 170,
                 ),
                 kicker: '3 OF 3',
@@ -126,7 +131,8 @@ class _IntroScreenState extends State<IntroScreen> {
                 dark: true,
                 josh: const Josh(
                   mood: JoshMood.fired,
-                  stage: JoshStage.beastMode,
+                  move: JoshMove.flexBoth,
+                  stage: JoshGrowth.day90,
                   width: 220,
                 ),
                 kicker: 'READY?',

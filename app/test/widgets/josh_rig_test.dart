@@ -41,6 +41,8 @@ void main() {
   group('his moves', () {
     test('loop: the end of each is where it starts', () {
       for (final move in JoshMove.values) {
+        // Walking in happens once; his wave after it loops.
+        if (move == JoshMove.arrive) continue;
         final start = move.at(0);
         final end = move.at(move.period);
         expect(end.right.shoulder, closeTo(start.right.shoulder, 1e-6));
@@ -48,6 +50,24 @@ void main() {
         expect(end.y, closeTo(start.y, 1e-6));
         expect(end.leftLeg.hip, closeTo(start.leftLeg.hip, 1e-6));
       }
+    });
+
+    test('he walks in from the left, then waves', () {
+      expect(JoshMove.arrive.at(0).x, lessThan(-100));
+      expect(JoshMove.arrive.at(0).turn, greaterThan(0));
+      final waving = JoshMove.arrive.at(JoshMove.arrive.rest);
+      expect(waving.x, 0);
+      expect(waving.turn, 0);
+      expect(waving.right.shoulder, greaterThan(2));
+    });
+
+    test('he rests in a pose worth holding', () {
+      // The cheer ends with his fist in the air, his feet on the ground.
+      final cheer = JoshMove.cheer.at(JoshMove.cheer.rest);
+      expect(cheer.y, 0);
+      expect(cheer.right.hand, JoshHand.fist);
+      expect(JoshMove.coach.at(JoshMove.coach.rest).clipboard, 1);
+      expect(JoshMove.lift.at(JoshMove.lift.rest).dumbbell, 1);
     });
 
     test('he blinks and breathes as he goes', () {

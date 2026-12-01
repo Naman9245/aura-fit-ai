@@ -385,7 +385,12 @@ class _JoshCard extends StatelessWidget {
             bottom: -10,
             child: Josh(
               mood: mood,
-              stage: JoshStage.forStreak(streak),
+              move: switch (mood) {
+                JoshMood.happy => JoshMove.coach,
+                JoshMood.fired => JoshGrowth.forStreak(streak).signature,
+                _ => null,
+              },
+              stage: JoshGrowth.forStreak(streak),
               width: joshWidth,
               playFor: joshPlayFor,
               wakeKey: wakeKey,
