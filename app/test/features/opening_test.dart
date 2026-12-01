@@ -52,6 +52,14 @@ Future<ProviderContainer> _pump(
   return container;
 }
 
+/// Plays the opening frame by frame, as a phone would at 60 a second.
+Future<void> _playThrough(WidgetTester tester, OpeningCut cut) async {
+  final frames = (cut.seconds * 60).ceil() + 2;
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(const Duration(microseconds: 16667));
+  }
+}
+
 void main() {
   group('goo between two circles', () {
     test('joins circles that are close, at their waist', () {
@@ -159,7 +167,7 @@ void main() {
     }
 
     test('full: splits into three goo arms, then sketches the logo', () {
-      final split = openingFrame(OpeningCut.full, 0.5, dot: dot);
+      final split = openingFrame(OpeningCut.full, 0.6, dot: dot);
       final spots = {for (final blob in split.blobs) blob.at}
         ..remove(openingCentre);
       expect(spots, hasLength(3));
@@ -169,7 +177,7 @@ void main() {
         hasLength(9),
       );
 
-      final sketch = openingFrame(OpeningCut.full, 1.27, dot: dot);
+      final sketch = openingFrame(OpeningCut.full, 1.47, dot: dot);
       for (final part in JoshPart.values) {
         final blob = sketch.blobs[part.index];
         expect((blob.at - logoSpot(part)).distance, lessThan(1e-9));
@@ -179,11 +187,11 @@ void main() {
       }
       expect(sketch.links, everyElement(0));
       expect(sketch.guides, greaterThan(0.9));
-      expect(openingFrame(OpeningCut.full, 1.3, dot: dot).guides, 1);
+      expect(openingFrame(OpeningCut.full, 1.5, dot: dot).guides, 1);
     });
 
     test('full: fills the logo in, names it, and turns its middle', () {
-      final built = openingFrame(OpeningCut.full, 1.81, dot: dot);
+      final built = openingFrame(OpeningCut.full, 2.01, dot: dot);
       for (final blob in built.blobs) {
         expect(blob.fill, closeTo(1, 0.01));
         expect(blob.outline, closeTo(0, 0.01));
@@ -193,15 +201,15 @@ void main() {
       expect(logo.where((l) => l > 0.01), hasLength(9));
       expect(built.links.skip(openingLogoLinks), everyElement(0));
 
-      final turning = openingFrame(OpeningCut.full, 2.15, dot: dot);
+      final turning = openingFrame(OpeningCut.full, 2.45, dot: dot);
       expect(
         turning.links.take(openingLogoLinks).where((l) => l > 0 && l < 1),
         isNotEmpty,
       );
       expect(turning.name, greaterThan(0.9));
-      expect(openingFrame(OpeningCut.full, 2.3, dot: dot).name, 1);
+      expect(openingFrame(OpeningCut.full, 2.4, dot: dot).name, 1);
 
-      final turned = openingFrame(OpeningCut.full, 2.52, dot: dot);
+      final turned = openingFrame(OpeningCut.full, 2.87, dot: dot);
       for (final part in JoshPart.values) {
         expect(
           (turned.blobs[part.index].at - logoSpot(part, 3)).distance,
@@ -211,7 +219,7 @@ void main() {
     });
 
     test('full: the dots gather into Josh, who cheers, then goes', () {
-      final gathered = openingFrame(OpeningCut.full, 2.95, dot: dot);
+      final gathered = openingFrame(OpeningCut.full, 3.55, dot: dot);
       for (final part in JoshPart.values) {
         final blob = gathered.blobs[part.index];
         expect((blob.at - part.at).distance, lessThan(1e-9));
@@ -221,28 +229,30 @@ void main() {
       expect(gathered.links.skip(openingLogoLinks), everyElement(1));
       expect(gathered.arms, 1);
 
-      final cheering = openingFrame(OpeningCut.full, 3.8, dot: dot);
+      final cheering = openingFrame(OpeningCut.full, 4.4, dot: dot);
       expect(cheering.colour, 1);
       expect(cheering.name, 1);
       expect(cheering.joshSeconds, greaterThan(0.5));
       expect(cheering.shrink, 0);
 
-      final gone = openingFrame(OpeningCut.full, 4.8, dot: dot);
+      final gone = openingFrame(OpeningCut.full, 5.45, dot: dot);
       expect(gone.shrink, 1);
       expect(gone.name, 0);
     });
 
-    test('quick: the logo, then Josh in colour, well inside two seconds', () {
-      final logo = openingFrame(OpeningCut.quick, 0.36, dot: dot);
+    test('quick: the logo and the name, then Josh, in under 3 seconds', () {
+      final logo = openingFrame(OpeningCut.quick, 0.6, dot: dot);
       for (final blob in logo.blobs) {
         expect(blob.radius, closeTo(OpeningLogo.dot, 1e-9));
       }
-      final josh = openingFrame(OpeningCut.quick, 0.9, dot: dot);
+      expect(logo.name, 1);
+      final josh = openingFrame(OpeningCut.quick, 1.5, dot: dot);
       expect(josh.colour, 1);
       for (final part in JoshPart.values) {
         expect((josh.blobs[part.index].at - part.at).distance, lessThan(1e-9));
       }
-      expect(OpeningCut.quick.seconds, lessThan(2));
+      expect(josh.name, 1);
+      expect(OpeningCut.quick.seconds, lessThan(3));
     });
   });
 
@@ -267,7 +277,7 @@ void main() {
       final app = tester.state<_AppState>(find.byType(_App));
       expect(_opening(), findsOneWidget);
 
-      await tester.pump(const Duration(milliseconds: 1800));
+      await _playThrough(tester, OpeningCut.quick);
       await tester.pump();
       expect(_opening(), findsNothing);
       // The same app, never rebuilt from scratch.
@@ -275,6 +285,21 @@ void main() {
       await tester.tap(find.byType(_App));
       await tester.pump();
       expect(find.text('the app, 1 taps'), findsOneWidget);
+    });
+
+    testWidgets('a slow frame slows it down instead of skipping it', (
+      tester,
+    ) async {
+      await _pump(tester, cut: OpeningCut.full);
+      await tester.pump();
+      // The app's first screen taking two seconds to build.
+      await tester.pump(const Duration(seconds: 2));
+      final painter =
+          tester.widget<CustomPaint>(_opening()).painter! as OpeningPainter;
+      expect(painter.time.value * OpeningCut.full.seconds, lessThan(0.05));
+      await _playThrough(tester, OpeningCut.full);
+      await tester.pump();
+      expect(_opening(), findsNothing);
     });
 
     testWidgets('a tap skips it without reaching the app', (tester) async {
@@ -311,7 +336,7 @@ void main() {
       await _pump(tester);
       expect(find.bySemanticsLabel('AURA FIT AI is opening'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('the app')), findsNothing);
-      await tester.pump(const Duration(milliseconds: 1800));
+      await _playThrough(tester, OpeningCut.quick);
       await tester.pump();
       expect(find.bySemanticsLabel(RegExp('the app')), findsOneWidget);
       semantics.dispose();

@@ -9,14 +9,14 @@ enum OpeningCut {
   /// cheers under the name; then it opens into the app.
   full,
 
-  /// Every other open: the dot grows into the logo, it turns, its dots
-  /// gather into Josh, he waves, and the app opens.
+  /// Every other open: the dot grows into the logo, the name rises in and
+  /// the logo turns, its dots gather into Josh, he waves, and the app opens.
   quick;
 
   /// How long it plays, in seconds.
   double get seconds => switch (this) {
-    full => 5.1,
-    quick => 1.65,
+    full => 5.8,
+    quick => 2.55,
   };
 }
 
@@ -234,15 +234,15 @@ OpeningBlob _gathered(JoshPart part, OpeningBlob blob, double gather) =>
       );
 
 OpeningFrame _full(double t, double dot) {
-  final breathe = 1 + 0.12 * math.sin(math.pi * _p(t, 0, 0.15));
-  final split = _eased(Curves.easeInOutCubic, t, 0.15, 0.5);
-  final turn = _eased(Curves.easeInOutBack, t, 0.5, 0.85) * 2 * math.pi / 3;
-  final wobble = 1 + 0.06 * math.sin(math.pi * _p(t, 0.5, 0.85));
-  final spread = _eased(Curves.easeInOutCubic, t, 0.85, 1.25);
-  final ghost = _eased(Curves.easeOut, t, 0.85, 1.2);
-  final sketched = _eased(Curves.easeOut, t, 0.9, 1.25);
-  final gear = 3 * _eased(Curves.easeInOutCubic, t, 1.8, 2.5);
-  final gather = _eased(Curves.easeInOutCubic, t, 2.55, 2.9);
+  final breathe = 1 + 0.12 * math.sin(math.pi * _p(t, 0, 0.2));
+  final split = _eased(Curves.easeInOutCubic, t, 0.2, 0.6);
+  final turn = _eased(Curves.easeInOutBack, t, 0.6, 1) * 2 * math.pi / 3;
+  final wobble = 1 + 0.06 * math.sin(math.pi * _p(t, 0.6, 1));
+  final spread = _eased(Curves.easeInOutCubic, t, 1, 1.45);
+  final ghost = _eased(Curves.easeOut, t, 1, 1.35);
+  final sketched = _eased(Curves.easeOut, t, 1.05, 1.4);
+  final gear = 3 * _eased(Curves.easeInOutCubic, t, 2.05, 2.85);
+  final gather = _eased(Curves.easeInOutCubic, t, 3.15, 3.5);
 
   final blobs = [
     for (final part in JoshPart.values)
@@ -252,7 +252,7 @@ OpeningFrame _full(double t, double dot) {
           Offset.lerp(openingCentre, splitAt, split)!,
           turn,
         );
-        final from = part.isInner ? 1.3 : 1.33 + 0.03 * part.dot;
+        final from = part.isInner ? 1.5 : 1.53 + 0.03 * part.dot;
         final filling = _eased(Curves.easeOutCubic, t, from, from + 0.22);
         final radius =
             _lerp(
@@ -276,11 +276,11 @@ OpeningFrame _full(double t, double dot) {
 
   // The arms hold on as it splits, let go as it spreads into the sketch,
   // join again once it's filled, and let go as the dots gather into Josh.
-  final apart = _eased(Curves.easeIn, t, 0.85, 1.1);
-  final joined = _eased(Curves.easeInOutCubic, t, 1.5, 1.8);
-  final unlinked = _eased(Curves.easeIn, t, 2.55, 2.75);
+  final apart = _eased(Curves.easeIn, t, 1, 1.25);
+  final joined = _eased(Curves.easeInOutCubic, t, 1.7, 2);
+  final unlinked = _eased(Curves.easeIn, t, 3.15, 3.35);
   final logo = math.max(1 - apart, joined) * (1 - unlinked);
-  final josh = _eased(Curves.easeInOutCubic, t, 2.7, 2.95);
+  final josh = _eased(Curves.easeInOutCubic, t, 3.3, 3.55);
   return _ending(
     t,
     OpeningFrame(
@@ -289,26 +289,26 @@ OpeningFrame _full(double t, double dot) {
         ..._logoLinks(gear, logo),
         for (var i = openingLogoLinks; i < openingLinks.length; i++) josh,
       ],
-      arms: _eased(Curves.easeOutCubic, t, 2.75, 2.95),
-      guides: _eased(Curves.easeInOutCubic, t, 0.9, 1.3),
-      guidesFade: 1 - _eased(Curves.easeIn, t, 1.45, 1.75),
-      colour: _eased(Curves.easeInOutCubic, t, 2.8, 3.1),
-      joshSeconds: math.max(0, t - 3.05),
-      name: _eased(Curves.easeOutCubic, t, 1.85, 2.25),
+      arms: _eased(Curves.easeOutCubic, t, 3.35, 3.55),
+      guides: _eased(Curves.easeInOutCubic, t, 1.05, 1.5),
+      guidesFade: 1 - _eased(Curves.easeIn, t, 1.7, 2),
+      colour: _eased(Curves.easeInOutCubic, t, 3.4, 3.7),
+      joshSeconds: math.max(0, t - 3.65),
+      name: _eased(Curves.easeOutCubic, t, 2, 2.4),
     ),
-    shrinkFrom: 4.5,
-    revealFrom: 4.8,
+    shrinkFrom: 5.15,
+    revealFrom: 5.45,
     end: OpeningCut.full.seconds,
   );
 }
 
 OpeningFrame _quick(double t, double dot) {
-  final breathe = 1 + 0.12 * math.sin(math.pi * _p(t, 0, 0.06));
-  final grow = _eased(Curves.easeInOutCubic, t, 0.06, 0.36);
-  final swell = Curves.easeOutBack.transform(_p(t, 0.06, 0.36));
-  final gear = 3 * _eased(Curves.easeInOutCubic, t, 0.3, 0.6);
-  final gather = _eased(Curves.easeInOutCubic, t, 0.6, 0.82);
-  final josh = _eased(Curves.easeInOutCubic, t, 0.68, 0.84);
+  final breathe = 1 + 0.12 * math.sin(math.pi * _p(t, 0, 0.08));
+  final grow = _eased(Curves.easeInOutCubic, t, 0.08, 0.45);
+  final swell = Curves.easeOutBack.transform(_p(t, 0.08, 0.45));
+  final gear = 3 * _eased(Curves.easeInOutCubic, t, 0.5, 1);
+  final gather = _eased(Curves.easeInOutCubic, t, 1.15, 1.4);
+  final josh = _eased(Curves.easeInOutCubic, t, 1.25, 1.42);
   return _ending(
     t,
     OpeningFrame(
@@ -324,15 +324,16 @@ OpeningFrame _quick(double t, double dot) {
           ),
       ],
       links: [
-        ..._logoLinks(gear, 1 - _eased(Curves.easeIn, t, 0.6, 0.72)),
+        ..._logoLinks(gear, 1 - _eased(Curves.easeIn, t, 1.15, 1.27)),
         for (var i = openingLogoLinks; i < openingLinks.length; i++) josh,
       ],
-      arms: _eased(Curves.easeOutCubic, t, 0.7, 0.84),
-      colour: _eased(Curves.easeInOutCubic, t, 0.72, 0.9),
-      joshSeconds: math.max(0, t - 0.85),
+      arms: _eased(Curves.easeOutCubic, t, 1.27, 1.42),
+      colour: _eased(Curves.easeInOutCubic, t, 1.3, 1.5),
+      joshSeconds: math.max(0, t - 1.45),
+      name: _eased(Curves.easeOutCubic, t, 0.3, 0.6),
     ),
-    shrinkFrom: 1.15,
-    revealFrom: 1.38,
+    shrinkFrom: 2,
+    revealFrom: 2.25,
     end: OpeningCut.quick.seconds,
   );
 }

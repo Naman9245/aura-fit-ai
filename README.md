@@ -24,7 +24,8 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 - **The opening.** As the app starts, a cream dot splits into gooey blobs and sketches the AURA logo in circles and guide lines: nine dots round a ring, three inside.
   - It fills in, its middle turns like a gear with the goo swapping partners, and "AURA FIT AI" rises in below.
   - Then the dots gather into Josh, who jumps and cheers, and he shrinks back to a dot that opens into the app.
-  - The full version (about 5 s) plays on the day's first open. Later opens get a quick one (about 1.7 s): the logo forms and turns, then Josh waves.
+  - The full version (about 6 s) plays on the day's first open. Later opens get a quick one (about 2.5 s): the logo forms under the name and turns, then Josh waves.
+  - On a slow frame as the app starts, it slows down for a moment rather than skipping part of itself.
   - A tap skips it, the home-screen widget's buttons skip it, and it doesn't play when the phone removes animations.
   - It's drawn in code, and the app loads underneath while it plays. Android's own launch screen shows the same dot, so the hand-over doesn't show.
 - **Josh's intro.** Five screens: Josh says hello, shows what the app does (your plan, coaching every set, food for training) and ends with "We'll do this together". It can be replayed from the account sheet.

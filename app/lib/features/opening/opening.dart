@@ -10,6 +10,7 @@ import 'package:aurafit/widgets/josh_moves.dart';
 import 'package:aurafit/widgets/josh_rig.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -38,7 +39,9 @@ String _dayKey(DateTime day) =>
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
-const _lastFullKey = 'opening.last_full_day';
+// Named afresh with the logo, so the first open after that update plays
+// the full opening even if the old one already played that day.
+const _lastFullKey = 'opening.full_logo_day';
 
 /// Which opening to play as the app starts, remembering a full one. It
 /// never holds the app up: if the phone's settings can't be read quickly,
@@ -79,10 +82,16 @@ class OpeningOverlay extends ConsumerStatefulWidget {
 
 class _OpeningOverlayState extends ConsumerState<OpeningOverlay>
     with TickerProviderStateMixin {
-  late final AnimationController _play = AnimationController(
-    vsync: this,
-    duration: Duration(milliseconds: (widget.cut.seconds * 1000).round()),
-  );
+  /// The most it moves on in one frame. The app builds underneath as it
+  /// starts, so the first frames can be slow; on a slow frame the opening
+  /// slows down for a moment instead of skipping part of itself.
+  static const _longestStep = 1 / 30;
+
+  /// How far through it is, 0 to 1: set by [_tick], not animated itself.
+  late final AnimationController _play = AnimationController(vsync: this);
+  late final Ticker _clock = createTicker(_tick);
+  Duration _lastTick = Duration.zero;
+  double _seconds = 0;
   late final AnimationController _fade = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 200),
@@ -94,11 +103,16 @@ class _OpeningOverlayState extends ConsumerState<OpeningOverlay>
   void initState() {
     super.initState();
     ref.listenManual(openingSkipProvider, (_, _) => _skip());
-    _play
-      ..addStatusListener((status) {
-        if (status == AnimationStatus.completed) _finish();
-      })
-      ..forward();
+    _clock.start();
+  }
+
+  void _tick(Duration elapsed) {
+    final step = (elapsed - _lastTick).inMicroseconds / 1e6;
+    _lastTick = elapsed;
+    _seconds += math.min(step, _longestStep);
+    final total = widget.cut.seconds;
+    _play.value = (_seconds / total).clamp(0.0, 1.0);
+    if (_seconds >= total) _finish();
   }
 
   @override
@@ -106,7 +120,7 @@ class _OpeningOverlayState extends ConsumerState<OpeningOverlay>
     super.didChangeDependencies();
     if (MediaQuery.disableAnimationsOf(context)) {
       _over = true;
-      _play.stop();
+      _clock.stop();
     }
   }
 
@@ -117,12 +131,13 @@ class _OpeningOverlayState extends ConsumerState<OpeningOverlay>
 
   void _finish() {
     if (_over || !mounted) return;
-    _play.stop();
+    _clock.stop();
     setState(() => _over = true);
   }
 
   @override
   void dispose() {
+    _clock.dispose();
     _play.dispose();
     _fade.dispose();
     super.dispose();
