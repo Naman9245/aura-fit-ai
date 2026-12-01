@@ -6,6 +6,7 @@ import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/nutrition/log_meal_screen.dart';
+import 'package:aurafit/features/opening/opening.dart';
 import 'package:aurafit/features/shell/diary.dart';
 import 'package:aurafit/services/home_widget.dart';
 import 'package:aurafit/services/step_counter.dart';
@@ -68,6 +69,8 @@ class _AppShellState extends ConsumerState<AppShell> {
     if (!mounted) return;
     final action = await ref.read(homeScreenWidgetProvider).takeAction();
     if (action == null || !mounted) return;
+    // Straight to what the widget asked for, past the opening.
+    ref.read(openingSkipProvider.notifier).now();
     final now = clock.now();
     switch (action) {
       case WidgetAction.water:

@@ -2,7 +2,9 @@
 <resources>
     <!-- The app's background (AuraColors.black), shown before Flutter draws
          its first frame so the app never flashes white. -->
-    <color name="aura_black">#050816</color>
+    <color name="aura_black">#17151F</color>
+    <!-- The opening's starting dot (AuraColors.paper). -->
+    <color name="aura_paper">#F4F1EA</color>
     <!-- The adaptive launcher icon's back layer, behind the ring. -->
     <color name="ic_launcher_background">#050816</color>
 </resources>
