@@ -6,7 +6,8 @@ import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/features/opening/goo.dart';
 import 'package:aurafit/features/opening/opening_timeline.dart';
-import 'package:aurafit/widgets/josh.dart';
+import 'package:aurafit/widgets/josh_moves.dart';
+import 'package:aurafit/widgets/josh_rig.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -173,14 +174,15 @@ class OpeningPainter extends CustomPainter {
   static const _guide = AuraColors.faint;
 
   /// Colour spreads out from Josh's nose.
-  static const _nose = Offset(100, 112);
+  static const _nose = Offset(100, 81);
 
   List<List<Offset>>? _dashes;
   double _dashScale = 0;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Pixels per unit of Josh's grid: he fills a little over half the width.
+    // Pixels per unit of Josh's grid: he and the logo fill about half the
+    // width.
     final scale = math.min(size.width * 0.56, 240.0) / 200;
     final centre = size.center(Offset.zero);
     final frame = openingFrame(
@@ -244,7 +246,7 @@ class OpeningPainter extends CustomPainter {
 
   /// The cream goo, and Josh in colour where the colour has reached.
   void _paintFigure(Canvas canvas, double scale, OpeningFrame frame) {
-    final reached = Rect.fromCircle(center: _nose, radius: 140 * frame.colour);
+    final reached = Rect.fromCircle(center: _nose, radius: 150 * frame.colour);
     if (frame.colour < 1) {
       canvas.save();
       if (frame.colour > 0) {
@@ -261,13 +263,21 @@ class OpeningPainter extends CustomPainter {
     if (frame.colour > 0) {
       canvas.save();
       if (frame.colour < 1) canvas.clipPath(Path()..addOval(reached));
-      JoshPainter(
-        mood: JoshMood.happy,
-        stage: JoshStage.cub,
-        seconds: frame.joshSeconds,
-      ).paint(canvas, const Size(200, 230));
+      JoshRig(_josh(frame.joshSeconds), JoshGrowth.day1).paint(canvas);
       canvas.restore();
     }
+  }
+
+  /// Josh [seconds] into his move: a cheer on the full opening, a wave on
+  /// the quick one. He eases into it from standing, as the goo left him.
+  JoshPose _josh(double seconds) {
+    final move = cut == OpeningCut.full ? JoshMove.cheer : JoshMove.wave;
+    final into = Curves.easeInOut.transform((seconds / 0.3).clamp(0.0, 1.0));
+    return JoshPose.lerp(
+      JoshMove.idle.at(0).copyWith(seconds: seconds),
+      move.at(seconds),
+      into,
+    );
   }
 
   void _paintGoo(Canvas canvas, double scale, OpeningFrame frame) {
@@ -289,9 +299,10 @@ class OpeningPainter extends CustomPainter {
       }
     }
     for (var i = 0; i < openingLinks.length; i++) {
+      if (frame.links[i] <= 0) continue;
       final (a, b) = openingLinks[i];
-      final from = blobs[a.index];
-      final to = blobs[b.index];
+      final from = blobs[a];
+      final to = blobs[b];
       final neck = gooBridge(
         from.at,
         from.radius,
@@ -364,17 +375,19 @@ class OpeningPainter extends CustomPainter {
       ],
     ];
 
+    // As in a logo's construction drawing: a cross through the middle, a
+    // ring round the outside and one round the middle.
+    const c = openingCentre;
     _dashScale = scale;
     return _dashes = [
-      line(const Offset(100, 16), const Offset(100, 238)),
-      line(const Offset(20, 96), const Offset(180, 96)),
-      line(const Offset(36, 58), const Offset(164, 58)),
-      ring(const Offset(100, 96), 64),
-      ring(const Offset(100, 168), 58),
+      line(c + const Offset(0, -122), c + const Offset(0, 122)),
+      line(c + const Offset(-122, 0), c + const Offset(122, 0)),
+      ring(c, OpeningLogo.ring + OpeningLogo.dot + 3),
+      ring(c, OpeningLogo.inner + OpeningLogo.dot + 2),
     ];
   }
 
-  /// "AURA", and "FIT AI" under it, rising in below Josh.
+  /// "AURA", and "FIT AI" under it, rising in below the logo and Josh.
   void _paintName(Canvas canvas, Offset centre, double scale, double shown) {
     final rise = 16 * (1 - Curves.easeOutCubic.transform(shown));
     final top = centre.dy + 122 * scale + 12 + rise;

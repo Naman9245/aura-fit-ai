@@ -95,14 +95,56 @@ void main() {
     });
   });
 
+  group('the logo', () {
+    test('each inner dot holds the three outer dots in front of it', () {
+      List<int> held(int j, double shift) => [
+        for (var k = 0; k < 9; k++)
+          if (OpeningLogo.hold(j, k, shift) == 1) k,
+      ];
+      expect(held(0, 0), [0, 1, 8]);
+      expect(held(1, 0), [2, 3, 4]);
+      expect(held(2, 0), [5, 6, 7]);
+      // Turning, it lets go of one and takes the next.
+      expect(OpeningLogo.hold(0, 8, 0.5), closeTo(0.5, 1e-9));
+      expect(OpeningLogo.hold(0, 2, 0.5), closeTo(0.5, 1e-9));
+      expect(held(0, 1), [0, 1, 2]);
+      // A third of a turn on, it looks the same again.
+      expect(held(0, 3), held(1, 0));
+    });
+
+    test('the dots sit on a ring of nine round three', () {
+      for (var k = 0; k < 9; k++) {
+        expect(
+          (OpeningLogo.outer(k) - openingCentre).distance,
+          closeTo(OpeningLogo.ring, 1e-9),
+        );
+      }
+      expect(OpeningLogo.outer(0).dx, closeTo(openingCentre.dx, 1e-9));
+      expect(OpeningLogo.outer(0).dy, lessThan(openingCentre.dy));
+      for (var j = 0; j < 3; j++) {
+        // Three outer steps on, an inner dot is where the next one was.
+        final turned = OpeningLogo.innerAt(j, 3);
+        expect(
+          (turned - OpeningLogo.innerAt((j + 1) % 3)).distance,
+          lessThan(1e-9),
+        );
+      }
+    });
+  });
+
   group('the opening, moment by moment', () {
     const dot = 10.0;
+
+    Offset logoSpot(JoshPart part, [double shift = 0]) => part.isInner
+        ? OpeningLogo.innerAt(part.dot, shift)
+        : OpeningLogo.outer(part.dot);
 
     for (final cut in OpeningCut.values) {
       test(
         '${cut.name}: starts as one dot in the middle and ends in the app',
         () {
           final start = openingFrame(cut, 0, dot: dot);
+          expect(start.blobs, hasLength(12));
           for (final blob in start.blobs) {
             expect(blob.at, openingCentre);
             expect(blob.radius, closeTo(dot, 1e-9));
@@ -116,55 +158,91 @@ void main() {
       );
     }
 
-    test('full: splits into three goo arms, then sketches Josh', () {
-      final split = openingFrame(OpeningCut.full, 0.65, dot: dot);
-      final arms = {for (final blob in split.blobs) blob.at}
+    test('full: splits into three goo arms, then sketches the logo', () {
+      final split = openingFrame(OpeningCut.full, 0.5, dot: dot);
+      final spots = {for (final blob in split.blobs) blob.at}
         ..remove(openingCentre);
-      expect(arms, hasLength(3));
-      // The arms hang off the middle.
-      expect(split.links.skip(5), everyElement(1));
+      expect(spots, hasLength(3));
+      // Each arm hangs off the middle by the goo of the logo's clusters.
+      expect(
+        split.links.take(openingLogoLinks).where((l) => l == 1),
+        hasLength(9),
+      );
 
-      final sketch = openingFrame(OpeningCut.full, 1.5, dot: dot);
+      final sketch = openingFrame(OpeningCut.full, 1.27, dot: dot);
       for (final part in JoshPart.values) {
         final blob = sketch.blobs[part.index];
-        expect((blob.at - part.at).distance, lessThan(1e-9));
-        expect(blob.radius, closeTo(part.radius, 1e-9));
+        expect((blob.at - logoSpot(part)).distance, lessThan(1e-9));
+        expect(blob.radius, closeTo(OpeningLogo.dot, 1e-9));
         expect(blob.fill, lessThan(0.2));
         expect(blob.outline, greaterThan(0.5));
       }
       expect(sketch.links, everyElement(0));
       expect(sketch.guides, greaterThan(0.9));
-      expect(openingFrame(OpeningCut.full, 1.6, dot: dot).guides, 1);
+      expect(openingFrame(OpeningCut.full, 1.3, dot: dot).guides, 1);
     });
 
-    test('full: fills in as one shape, colours him in and names him', () {
-      final built = openingFrame(OpeningCut.full, 2.06, dot: dot);
+    test('full: fills the logo in, names it, and turns its middle', () {
+      final built = openingFrame(OpeningCut.full, 1.81, dot: dot);
       for (final blob in built.blobs) {
         expect(blob.fill, closeTo(1, 0.01));
         expect(blob.outline, closeTo(0, 0.01));
       }
-      expect(built.links.take(5), everyElement(closeTo(1, 0.01)));
-      expect(built.links.skip(5), everyElement(0));
-      expect(built.arms, closeTo(1, 0.01));
+      final logo = built.links.take(openingLogoLinks).toList();
+      expect(logo.where((l) => l > 0.99), hasLength(9));
+      expect(logo.where((l) => l > 0.01), hasLength(9));
+      expect(built.links.skip(openingLogoLinks), everyElement(0));
 
-      final named = openingFrame(OpeningCut.full, 2.7, dot: dot);
-      expect(named.colour, 1);
-      expect(named.name, 1);
-      expect(named.joshSeconds, greaterThan(0));
-      expect(named.shrink, 0);
+      final turning = openingFrame(OpeningCut.full, 2.15, dot: dot);
+      expect(
+        turning.links.take(openingLogoLinks).where((l) => l > 0 && l < 1),
+        isNotEmpty,
+      );
+      expect(turning.name, greaterThan(0.9));
+      expect(openingFrame(OpeningCut.full, 2.3, dot: dot).name, 1);
 
-      final gone = openingFrame(OpeningCut.full, 3.25, dot: dot);
+      final turned = openingFrame(OpeningCut.full, 2.52, dot: dot);
+      for (final part in JoshPart.values) {
+        expect(
+          (turned.blobs[part.index].at - logoSpot(part, 3)).distance,
+          lessThan(1e-6),
+        );
+      }
+    });
+
+    test('full: the dots gather into Josh, who cheers, then goes', () {
+      final gathered = openingFrame(OpeningCut.full, 2.95, dot: dot);
+      for (final part in JoshPart.values) {
+        final blob = gathered.blobs[part.index];
+        expect((blob.at - part.at).distance, lessThan(1e-9));
+        expect(blob.radius, closeTo(part.radius, 1e-9));
+      }
+      expect(gathered.links.take(openingLogoLinks), everyElement(0));
+      expect(gathered.links.skip(openingLogoLinks), everyElement(1));
+      expect(gathered.arms, 1);
+
+      final cheering = openingFrame(OpeningCut.full, 3.8, dot: dot);
+      expect(cheering.colour, 1);
+      expect(cheering.name, 1);
+      expect(cheering.joshSeconds, greaterThan(0.5));
+      expect(cheering.shrink, 0);
+
+      final gone = openingFrame(OpeningCut.full, 4.8, dot: dot);
       expect(gone.shrink, 1);
       expect(gone.name, 0);
     });
 
-    test('quick: Josh in colour well inside a second', () {
-      final frame = openingFrame(OpeningCut.quick, 0.7, dot: dot);
-      expect(frame.colour, 1);
-      for (final part in JoshPart.values) {
-        expect((frame.blobs[part.index].at - part.at).distance, lessThan(1e-9));
+    test('quick: the logo, then Josh in colour, well inside two seconds', () {
+      final logo = openingFrame(OpeningCut.quick, 0.36, dot: dot);
+      for (final blob in logo.blobs) {
+        expect(blob.radius, closeTo(OpeningLogo.dot, 1e-9));
       }
-      expect(OpeningCut.quick.seconds, lessThan(1.5));
+      final josh = openingFrame(OpeningCut.quick, 0.9, dot: dot);
+      expect(josh.colour, 1);
+      for (final part in JoshPart.values) {
+        expect((josh.blobs[part.index].at - part.at).distance, lessThan(1e-9));
+      }
+      expect(OpeningCut.quick.seconds, lessThan(2));
     });
   });
 
@@ -189,7 +267,7 @@ void main() {
       final app = tester.state<_AppState>(find.byType(_App));
       expect(_opening(), findsOneWidget);
 
-      await tester.pump(const Duration(milliseconds: 1500));
+      await tester.pump(const Duration(milliseconds: 1800));
       await tester.pump();
       expect(_opening(), findsNothing);
       // The same app, never rebuilt from scratch.
@@ -233,7 +311,7 @@ void main() {
       await _pump(tester);
       expect(find.bySemanticsLabel('AURA FIT AI is opening'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('the app')), findsNothing);
-      await tester.pump(const Duration(milliseconds: 1500));
+      await tester.pump(const Duration(milliseconds: 1800));
       await tester.pump();
       expect(find.bySemanticsLabel(RegExp('the app')), findsOneWidget);
       semantics.dispose();

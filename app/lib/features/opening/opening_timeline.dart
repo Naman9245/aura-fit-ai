@@ -4,86 +4,127 @@ import 'package:flutter/animation.dart';
 
 /// Which version of the opening plays as the app starts.
 enum OpeningCut {
-  /// The day's first open: a dot splits into goo, sketches Josh, builds
-  /// him, colours him in, shows the name, then opens into the app.
+  /// The day's first open: a dot splits into goo and sketches the AURA logo,
+  /// fills it in and turns it; its dots gather into Josh, who jumps and
+  /// cheers under the name; then it opens into the app.
   full,
 
-  /// Every other open: the dot grows into Josh, he's coloured in, and the
-  /// app opens.
+  /// Every other open: the dot grows into the logo, it turns, its dots
+  /// gather into Josh, he waves, and the app opens.
   quick;
 
   /// How long it plays, in seconds.
   double get seconds => switch (this) {
-    full => 3.6,
-    quick => 1.4,
+    full => 5.1,
+    quick => 1.65,
   };
 }
 
-/// The middle of Josh's 200 by 230 grid (see JoshPainter). The dot starts
-/// here, at the middle of the screen.
+/// The middle of Josh's 200 by 230 grid (see JoshRig). The dot starts here,
+/// at the middle of the screen, and the logo is centred on it.
 const openingCentre = Offset(100, 115);
 
-/// The circles Josh is built from, on his grid, where JoshPainter draws
-/// him standing at rest.
-enum JoshPart {
-  head(Offset(100, 96), 50, fillOrder: 1),
-  leftEar(Offset(58, 58), 17, fillOrder: 0),
-  rightEar(Offset(142, 58), 17, fillOrder: 0),
-  muzzle(Offset(100, 114), 21, fillOrder: 1),
-  body(Offset(100, 168), 45, fillOrder: 2),
-  leftHand(Offset(40, 178), 7, fillOrder: 3),
-  rightHand(Offset(166, 114), 7, fillOrder: 3),
-  leftFoot(Offset(81, 207), 11, fillOrder: 3),
-  rightFoot(Offset(119, 207), 11, fillOrder: 3);
+/// The AURA logo, on Josh's grid: nine dots round a ring and three inside.
+/// Each inner dot is joined by goo to the three outer dots nearest it.
+abstract final class OpeningLogo {
+  /// How far the outer dots' centres are from the middle, and the inner ones'.
+  static const ring = 70.5;
+  static const inner = 25.5;
 
-  const JoshPart(this.at, this.radius, {required this.fillOrder});
+  /// Every dot's radius.
+  static const dot = 19.5;
+
+  /// The outer dot [k] (0 to 8), clockwise from the top.
+  static Offset outer(int k) =>
+      openingCentre + Offset.fromDirection(_degrees(-90 + 40.0 * k), ring);
+
+  /// The inner dot [j] (0 to 2), clockwise from the top, turned on by
+  /// [shift] outer dots (40 degrees each) as the middle turns like a gear.
+  static Offset innerAt(int j, [double shift = 0]) =>
+      openingCentre +
+      Offset.fromDirection(innerAngle(j) + _degrees(40 * shift), inner);
+
+  /// Where the inner dot [j] points: up, then down right, then down left.
+  static double innerAngle(int j) => _degrees(-90 + 120.0 * j);
+
+  /// How strongly the inner dot [j] holds the outer dot [k] once the middle
+  /// has turned on by [shift]: each inner dot holds the three outer dots in
+  /// front of it, letting go of one and taking the next as it turns.
+  static double hold(int j, int k, double shift) {
+    final o = ((k - (3 * j - 1)) % 9).toDouble();
+    double round(double x) => (x % 9 + 9) % 9;
+    if (round(o - shift) <= 2) return 1;
+    final away = math.min(round(shift - o), round(o - shift - 2));
+    return (1 - away).clamp(0.0, 1.0);
+  }
+}
+
+double _degrees(double d) => d * math.pi / 180;
+
+/// What each of the logo's twelve dots becomes when they gather into Josh,
+/// in the order of the dots: the outer ones clockwise from the top, then the
+/// inner ones. Each is a circle on his grid, where JoshRig draws him
+/// standing at rest.
+enum JoshPart {
+  head(Offset(100, 62), 42),
+  rightEar(Offset(138, 27), 17),
+  rightCheek(Offset(126, 72), 30),
+  rightHand(Offset(143, 155), 9.5),
+  rightFoot(Offset(118, 213), 11),
+  leftFoot(Offset(87, 213), 11),
+  leftHand(Offset(57, 155), 9.5),
+  leftCheek(Offset(74, 72), 30),
+  leftEar(Offset(62, 27), 17),
+  body(Offset(100, 148), 46),
+  lower(Offset(100, 176), 32),
+  tail(Offset(52, 182), 9);
+
+  const JoshPart(this.at, this.radius);
 
   final Offset at;
   final double radius;
 
-  /// When it fills in, top to bottom.
-  final int fillOrder;
+  /// Whether it starts as one of the logo's inner dots.
+  bool get isInner => index >= 9;
 
-  /// Where it sits in the three-armed blob the dot first splits into, and
-  /// how big it is there.
-  (Offset, double) get split => switch (this) {
-    JoshPart.body => (openingCentre, 13),
-    JoshPart.head || JoshPart.muzzle => (openingCentre, 10),
-    JoshPart.leftEar || JoshPart.rightEar => (_arm(-90), 10),
-    JoshPart.leftHand || JoshPart.leftFoot => (_arm(150), 10),
-    JoshPart.rightHand || JoshPart.rightFoot => (_arm(30), 10),
-  };
-
-  static Offset _arm(double degrees) =>
-      openingCentre + Offset.fromDirection(degrees * math.pi / 180, 34);
+  /// The logo dot it starts as: outer dot k, or inner dot j.
+  int get dot => isInner ? index - 9 : index;
 }
 
-/// The pairs of parts goo can join. The first five make Josh's shape; the
-/// rest hold the split blob together.
-const openingLinks = <(JoshPart, JoshPart)>[
+const _joshLinks = [
   (JoshPart.head, JoshPart.leftEar),
   (JoshPart.head, JoshPart.rightEar),
+  (JoshPart.head, JoshPart.leftCheek),
+  (JoshPart.head, JoshPart.rightCheek),
   (JoshPart.head, JoshPart.body),
-  (JoshPart.body, JoshPart.leftFoot),
-  (JoshPart.body, JoshPart.rightFoot),
-  (JoshPart.body, JoshPart.leftEar),
-  (JoshPart.body, JoshPart.rightEar),
+  (JoshPart.body, JoshPart.lower),
   (JoshPart.body, JoshPart.leftHand),
   (JoshPart.body, JoshPart.rightHand),
+  (JoshPart.lower, JoshPart.leftFoot),
+  (JoshPart.lower, JoshPart.rightFoot),
+  (JoshPart.lower, JoshPart.tail),
 ];
 
-const _shapeLinks = 5;
+/// The pairs of dots goo can join, as dot numbers (see [JoshPart]): first
+/// each inner dot with each outer one, for the logo, then Josh's.
+final openingLinks = <(int, int)>[
+  for (var j = 0; j < 3; j++)
+    for (var k = 0; k < 9; k++) (9 + j, k),
+  for (final (a, b) in _joshLinks) (a.index, b.index),
+];
 
-/// Josh's arms run from these shoulders to his hands.
+/// How many of [openingLinks] are the logo's.
+const openingLogoLinks = 27;
+
+/// Josh's arms run from these shoulders to his hands, as JoshRig draws a
+/// cub, and this thick.
 const openingShoulders = {
-  JoshPart.leftHand: Offset(58, 150),
-  JoshPart.rightHand: Offset(142, 146),
+  JoshPart.leftHand: Offset(64, 119),
+  JoshPart.rightHand: Offset(136, 119),
 };
+const openingArmWidth = 17.0;
 
-/// How thick his arms are when drawn in full, as JoshPainter draws a cub.
-const openingArmWidth = 14.0;
-
-/// One of the circles, at one moment.
+/// One of the dots, at one moment.
 class OpeningBlob {
   const OpeningBlob(this.at, this.radius, {this.fill = 1, this.outline = 0});
 
@@ -113,13 +154,13 @@ class OpeningFrame {
     this.reveal = 0,
   });
 
-  /// One per [JoshPart], in order.
+  /// One per dot, in the order of [JoshPart].
   final List<OpeningBlob> blobs;
 
   /// How strongly each pair in [openingLinks] is joined, 0 to 1.
   final List<double> links;
 
-  /// How much of his arms is drawn, 0 to 1.
+  /// How much of Josh's arms is drawn, 0 to 1.
   final double arms;
 
   /// How much of the sketch's guide lines is drawn, 0 to 1, and how
@@ -131,13 +172,13 @@ class OpeningFrame {
   /// his nose.
   final double colour;
 
-  /// How far into his own movements Josh is: he waves once he's coloured.
+  /// How far into his move Josh is, once he's coloured.
   final double joshSeconds;
 
-  /// The name under him, 0 (hidden) to 1.
+  /// The name, 0 (hidden) to 1.
   final double name;
 
-  /// 0 to 1 as he shrinks back into the dot.
+  /// 0 to 1 as Josh shrinks back into the dot.
   final double shrink;
 
   /// 0 to 1 as the dot opens out into the app.
@@ -158,93 +199,140 @@ OpeningFrame openingFrame(
   OpeningCut.quick => _quick(seconds, dot),
 };
 
+/// Where dot [part] sits in the logo, with the middle turned on by [shift].
+Offset _inLogo(JoshPart part, double shift) => part.isInner
+    ? OpeningLogo.innerAt(part.dot, shift)
+    : OpeningLogo.outer(part.dot);
+
+/// Where dot [part] sits in the three-armed blob the first dot splits into,
+/// and how big it is there: the inner dots make the middle, and each arm is
+/// the three outer dots one inner dot holds.
+(Offset, double) _inSplit(JoshPart part) {
+  if (part.isInner) return (openingCentre, 13);
+  final arm = (part.dot + 1) % 9 ~/ 3;
+  return (
+    openingCentre + Offset.fromDirection(OpeningLogo.innerAngle(arm), 30),
+    10,
+  );
+}
+
+/// The logo's links: each inner dot holding its outer dots, by [strength].
+Iterable<double> _logoLinks(double shift, double strength) => [
+  for (var j = 0; j < 3; j++)
+    for (var k = 0; k < 9; k++) OpeningLogo.hold(j, k, shift) * strength,
+];
+
+/// Each dot moved [gather] of the way into its place in Josh.
+OpeningBlob _gathered(JoshPart part, OpeningBlob blob, double gather) =>
+    gather <= 0
+    ? blob
+    : OpeningBlob(
+        Offset.lerp(blob.at, part.at, gather)!,
+        _lerp(blob.radius, part.radius, gather),
+        fill: blob.fill,
+        outline: blob.outline,
+      );
+
 OpeningFrame _full(double t, double dot) {
-  final breathe = 1 + 0.12 * math.sin(math.pi * _p(t, 0, 0.2));
-  final split = _eased(Curves.easeInOutCubic, t, 0.2, 0.65);
-  final turn = _eased(Curves.easeInOutBack, t, 0.65, 1) * math.pi / 3;
-  final wobble = 1 + 0.06 * math.sin(math.pi * _p(t, 0.65, 1));
-  final spread = _eased(Curves.easeInOutCubic, t, 1, 1.45);
-  final ghost = _eased(Curves.easeOut, t, 1, 1.35);
-  final sketched = _eased(Curves.easeOut, t, 1.05, 1.4);
+  final breathe = 1 + 0.12 * math.sin(math.pi * _p(t, 0, 0.15));
+  final split = _eased(Curves.easeInOutCubic, t, 0.15, 0.5);
+  final turn = _eased(Curves.easeInOutBack, t, 0.5, 0.85) * 2 * math.pi / 3;
+  final wobble = 1 + 0.06 * math.sin(math.pi * _p(t, 0.5, 0.85));
+  final spread = _eased(Curves.easeInOutCubic, t, 0.85, 1.25);
+  final ghost = _eased(Curves.easeOut, t, 0.85, 1.2);
+  final sketched = _eased(Curves.easeOut, t, 0.9, 1.25);
+  final gear = 3 * _eased(Curves.easeInOutCubic, t, 1.8, 2.5);
+  final gather = _eased(Curves.easeInOutCubic, t, 2.55, 2.9);
 
   final blobs = [
     for (final part in JoshPart.values)
       () {
-        final (splitAt, splitRadius) = part.split;
+        final (splitAt, splitRadius) = _inSplit(part);
         final inBlob = _rotate(
           Offset.lerp(openingCentre, splitAt, split)!,
           turn,
         );
-        final filling = _eased(
-          Curves.easeOutCubic,
-          t,
-          1.6 + 0.08 * part.fillOrder,
-          1.82 + 0.08 * part.fillOrder,
-        );
+        final from = part.isInner ? 1.3 : 1.33 + 0.03 * part.dot;
+        final filling = _eased(Curves.easeOutCubic, t, from, from + 0.22);
         final radius =
             _lerp(
               _lerp(dot * breathe, splitRadius, split) * wobble,
-              part.radius,
+              OpeningLogo.dot,
               spread,
             ) *
             (1 + 0.08 * math.sin(math.pi * filling));
-        return OpeningBlob(
-          Offset.lerp(inBlob, part.at, spread)!,
-          radius,
-          fill: _lerp(_lerp(1, 0.12, ghost), 1, filling),
-          outline: 0.75 * sketched * (1 - filling),
+        return _gathered(
+          part,
+          OpeningBlob(
+            Offset.lerp(inBlob, _inLogo(part, gear), spread)!,
+            radius,
+            fill: _lerp(_lerp(1, 0.12, ghost), 1, filling),
+            outline: 0.75 * sketched * (1 - filling),
+          ),
+          gather,
         );
       }(),
   ];
 
-  final apart = _eased(Curves.easeIn, t, 1, 1.25);
-  final joined = _eased(Curves.easeInOutCubic, t, 1.75, 2.05);
+  // The arms hold on as it splits, let go as it spreads into the sketch,
+  // join again once it's filled, and let go as the dots gather into Josh.
+  final apart = _eased(Curves.easeIn, t, 0.85, 1.1);
+  final joined = _eased(Curves.easeInOutCubic, t, 1.5, 1.8);
+  final unlinked = _eased(Curves.easeIn, t, 2.55, 2.75);
+  final logo = math.max(1 - apart, joined) * (1 - unlinked);
+  final josh = _eased(Curves.easeInOutCubic, t, 2.7, 2.95);
   return _ending(
     t,
     OpeningFrame(
       blobs: blobs,
       links: [
-        for (var i = 0; i < openingLinks.length; i++)
-          i < _shapeLinks ? joined : 1 - apart,
+        ..._logoLinks(gear, logo),
+        for (var i = openingLogoLinks; i < openingLinks.length; i++) josh,
       ],
-      arms: _eased(Curves.easeOutCubic, t, 1.8, 2.05),
-      guides: _eased(Curves.easeInOutCubic, t, 1.1, 1.6),
-      guidesFade: 1 - _eased(Curves.easeIn, t, 1.7, 2),
-      colour: _eased(Curves.easeInOutCubic, t, 2.05, 2.45),
-      joshSeconds: math.max(0, t - 2.45),
-      name: _eased(Curves.easeOutCubic, t, 2.2, 2.6),
+      arms: _eased(Curves.easeOutCubic, t, 2.75, 2.95),
+      guides: _eased(Curves.easeInOutCubic, t, 0.9, 1.3),
+      guidesFade: 1 - _eased(Curves.easeIn, t, 1.45, 1.75),
+      colour: _eased(Curves.easeInOutCubic, t, 2.8, 3.1),
+      joshSeconds: math.max(0, t - 3.05),
+      name: _eased(Curves.easeOutCubic, t, 1.85, 2.25),
     ),
-    shrinkFrom: 2.95,
-    revealFrom: 3.25,
+    shrinkFrom: 4.5,
+    revealFrom: 4.8,
     end: OpeningCut.full.seconds,
   );
 }
 
 OpeningFrame _quick(double t, double dot) {
-  final breathe = 1 + 0.12 * math.sin(math.pi * _p(t, 0, 0.1));
-  final grow = _eased(Curves.easeInOutCubic, t, 0.1, 0.45);
-  final swell = Curves.easeOutBack.transform(_p(t, 0.1, 0.45));
-  final release = _eased(Curves.easeIn, t, 0.3, 0.45);
+  final breathe = 1 + 0.12 * math.sin(math.pi * _p(t, 0, 0.06));
+  final grow = _eased(Curves.easeInOutCubic, t, 0.06, 0.36);
+  final swell = Curves.easeOutBack.transform(_p(t, 0.06, 0.36));
+  final gear = 3 * _eased(Curves.easeInOutCubic, t, 0.3, 0.6);
+  final gather = _eased(Curves.easeInOutCubic, t, 0.6, 0.82);
+  final josh = _eased(Curves.easeInOutCubic, t, 0.68, 0.84);
   return _ending(
     t,
     OpeningFrame(
       blobs: [
         for (final part in JoshPart.values)
-          OpeningBlob(
-            Offset.lerp(openingCentre, part.at, grow)!,
-            _lerp(dot * breathe, part.radius, swell),
+          _gathered(
+            part,
+            OpeningBlob(
+              Offset.lerp(openingCentre, _inLogo(part, gear), grow)!,
+              _lerp(dot * breathe, OpeningLogo.dot, swell),
+            ),
+            gather,
           ),
       ],
       links: [
-        for (var i = 0; i < openingLinks.length; i++)
-          i < _shapeLinks ? 1 : 1 - release,
+        ..._logoLinks(gear, 1 - _eased(Curves.easeIn, t, 0.6, 0.72)),
+        for (var i = openingLogoLinks; i < openingLinks.length; i++) josh,
       ],
-      arms: _eased(Curves.easeOutCubic, t, 0.3, 0.45),
-      colour: _eased(Curves.easeInOutCubic, t, 0.45, 0.7),
-      joshSeconds: math.max(0, t - 0.7),
+      arms: _eased(Curves.easeOutCubic, t, 0.7, 0.84),
+      colour: _eased(Curves.easeInOutCubic, t, 0.72, 0.9),
+      joshSeconds: math.max(0, t - 0.85),
     ),
-    shrinkFrom: 0.85,
-    revealFrom: 1.1,
+    shrinkFrom: 1.15,
+    revealFrom: 1.38,
     end: OpeningCut.quick.seconds,
   );
 }
