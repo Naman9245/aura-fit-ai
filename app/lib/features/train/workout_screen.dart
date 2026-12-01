@@ -236,7 +236,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
   @override
   Widget build(BuildContext context) {
     final today = clock.now();
-    final stage = JoshStage.forStreak(
+    final stage = JoshGrowth.forStreak(
       streakDays(ref.watch(loggedDaysProvider).value ?? const {}, today),
     );
     return PopScope(
@@ -308,7 +308,7 @@ class _ProgressHeader extends StatelessWidget {
   final int done;
   final int total;
   final String line;
-  final JoshStage stage;
+  final JoshGrowth stage;
   final AnimationController rest;
   final VoidCallback onSkipRest;
 
@@ -325,7 +325,7 @@ class _ProgressHeader extends StatelessWidget {
             Row(
               children: [
                 Josh(
-                  mood: done == total ? JoshMood.proud : JoshMood.sweaty,
+                  mood: done == 0 ? JoshMood.sweaty : JoshMood.proud,
                   stage: stage,
                   width: 64,
                   playFor: joshPlayFor,

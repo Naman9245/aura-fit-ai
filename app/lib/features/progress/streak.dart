@@ -9,13 +9,13 @@ import 'package:aurafit/widgets/josh.dart';
 int streakDays(Set<DateTime> loggedDays, DateTime today) =>
     loggedDays.where((day) => !day.isAfter(today)).length;
 
-/// The streak Josh reaches his next stage at, or null in beast mode.
-int? nextStageAt(int days) => switch (JoshStage.forStreak(days)) {
-  JoshStage.cub => 7,
-  JoshStage.gettingGoing => 30,
-  JoshStage.fit => 60,
-  JoshStage.beastMode => null,
-};
+/// The streak Josh reaches his next look at, or null in beast mode.
+int? nextStageAt(int days) {
+  final now = JoshGrowth.forStreak(days);
+  return now == JoshGrowth.day90
+      ? null
+      : JoshGrowth.values[now.index + 1].fromDay;
+}
 
 /// The streak's headline, like "24-DAY STREAK".
 String streakTitle(int days) => days == 0 ? 'DAY 1' : '$days-DAY STREAK';
@@ -25,14 +25,18 @@ String streakLine(int days) {
   final next = nextStageAt(days);
   final left = next == null ? 0 : next - days;
   final more = left == 1 ? '1 more day' : '$left more days';
-  return switch (JoshStage.forStreak(days)) {
+  return switch (JoshGrowth.forStreak(days)) {
     _ when days == 0 =>
       'Log a meal and Josh starts growing. He gets fitter every week you '
           'keep at it.',
-    JoshStage.cub => 'Josh is a cub. $more logged and he gets going.',
-    JoshStage.gettingGoing => 'Josh is getting going. $more and he\'s fit.',
-    JoshStage.fit => 'Josh is fit. $more to beast mode.',
-    JoshStage.beastMode =>
+    JoshGrowth.day1 =>
+      'Josh is a cub. $more logged and he picks up his first dumbbell.',
+    JoshGrowth.day5 => 'Josh is lifting. $more and he earns his wristbands.',
+    JoshGrowth.day15 => 'Josh is getting strong. $more and his abs show.',
+    JoshGrowth.day30 => 'Josh is fit, abs and all. $more and he\'s strong.',
+    JoshGrowth.day45 => 'Josh is strong. $more and he\'s stronger still.',
+    JoshGrowth.day60 => 'Josh is nearly there. $more to beast mode.',
+    JoshGrowth.day90 =>
       'Beast mode. Josh can\'t get any stronger, and he\'ll keep showing up '
           'with you.',
   };

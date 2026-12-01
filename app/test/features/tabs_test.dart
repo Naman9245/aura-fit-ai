@@ -138,7 +138,10 @@ void main() {
 
       expect(find.text('3-DAY STREAK'), findsOneWidget);
       expect(
-        find.text('Josh is a cub. 4 more days logged and he gets going.'),
+        find.text(
+          'Josh is a cub. 2 more days logged and he picks up his first '
+          'dumbbell.',
+        ),
         findsOneWidget,
       );
 

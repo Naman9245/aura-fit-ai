@@ -8,7 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// Draws every one of Josh's stages and moods on one sheet, to look him over
+// Draws every one of Josh's looks and moods on one sheet, to look him over
 // after changing his painter:
 //
 //   flutter test tool/render_josh_test.dart
@@ -38,7 +38,7 @@ void main() {
     ];
     const cell = 180.0;
     final width = cell * JoshMood.values.length;
-    final height = cell * 1.15 * JoshStage.values.length;
+    final height = cell * 1.15 * JoshGrowth.values.length;
     tester.view
       ..physicalSize = Size(width, height)
       ..devicePixelRatio = 1;
@@ -54,7 +54,7 @@ void main() {
             key: key,
             child: Column(
               children: [
-                for (final stage in JoshStage.values)
+                for (final stage in JoshGrowth.values)
                   Row(
                     children: [
                       for (final (i, mood) in JoshMood.values.indexed)

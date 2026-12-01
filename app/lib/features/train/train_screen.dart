@@ -57,7 +57,7 @@ class _TrainScreenState extends ConsumerState<TrainScreen> {
       today.day + (weekday - today.weekday),
     );
     final week = ref.watch(weekWorkoutsProvider(today)).value ?? const [];
-    final stage = JoshStage.forStreak(
+    final stage = JoshGrowth.forStreak(
       streakDays(ref.watch(loggedDaysProvider).value ?? const {}, today),
     );
 
@@ -136,7 +136,7 @@ class _SetUpCard extends ConsumerWidget {
   const _SetUpCard({required this.profile, required this.stage});
 
   final ProfileRow? profile;
-  final JoshStage stage;
+  final JoshGrowth stage;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -322,7 +322,7 @@ class _DayCard extends StatelessWidget {
   final DateTime day;
   final bool isToday;
   final List<WorkoutSessionRow> done;
-  final JoshStage stage;
+  final JoshGrowth stage;
 
   @override
   Widget build(BuildContext context) {
@@ -331,6 +331,7 @@ class _DayCard extends StatelessWidget {
     Widget card({
       required Color colour,
       required JoshMood mood,
+      JoshMove? move,
       required String kicker,
       required String title,
       required String line,
@@ -366,6 +367,7 @@ class _DayCard extends StatelessWidget {
             bottom: -10,
             child: Josh(
               mood: mood,
+              move: move,
               stage: stage,
               width: 120,
               playFor: joshPlayFor,
@@ -421,6 +423,7 @@ class _DayCard extends StatelessWidget {
       ActiveRestDay() => card(
         colour: AuraColors.yellow,
         mood: JoshMood.happy,
+        move: JoshMove.walk,
         kicker: '$when · NO WORKOUT',
         title: 'ACTIVE REST',
         line:
