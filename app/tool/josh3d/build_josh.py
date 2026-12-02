@@ -1,31 +1,39 @@
 """Josh, the AURA FIT AI mascot, as a 3D panda cub, built in Blender from code.
 
-One script makes everything: the model and its rig, six looping moves, the
-renders (Cycles on the CPU) and the previews, in design/josh3d/:
+One script makes everything: the model and its rig, the looping moves, four
+body builds he grows through with the user's streak, the renders (Cycles on
+the CPU) and the previews, in design/josh3d/:
 
-    josh.blend                the scene; every move is on the timeline, named by markers
-    frames/<move>/NNN.webp    each move's frames with alpha, 360 px tall, for the app
-    sheet.png                 key frames of every move on the app's background
-    preview.gif, preview.mp4  the moves one after another, each with its line
+    josh.blend                    the scene (the cub); every move is on the timeline, named by markers
+    app/<build>/<move>/NNN.webp   the app's clips: 240 px, 12 fps, with alpha
+    app/manifest.json             every clip: its build, move, fps, frames, seconds and rest frame
+    sheet_app.png                 a key frame of every clip, and the seven streak looks
+    growth.gif                    the seven looks one after another
+    frames/<move>/NNN.webp        the intro's six moves, 360 px, 24 fps
+    sheet.png, preview.gif/.mp4   the intro's key frames and preview
 
 Run it from anywhere:
 
-    blender -b -P app/tool/josh3d/build_josh.py
-    blender -b -P app/tool/josh3d/build_josh.py -- --moves jump,happy --samples 16
-    blender -b -P app/tool/josh3d/build_josh.py -- --stills     # key frames only, quick
+    blender -b -P app/tool/josh3d/build_josh.py                    # josh.blend and the app's clips
+    blender -b -P app/tool/josh3d/build_josh.py -- --builds beast --moves lift,sleep
+    blender -b -P app/tool/josh3d/build_josh.py -- --stills        # the clips' key frames only, quick
+    blender -b -P app/tool/josh3d/build_josh.py -- --intro         # the intro's six moves, as before
 
 It needs Blender 4.0 or newer. It also runs with Blender as a Python module
 (pip install bpy==5.3.0 Pillow) as `python app/tool/josh3d/build_josh.py`.
 Raw renders go to app/build/josh3d/, which git ignores. The previews need
-Pillow and ffmpeg; if Blender's own Python has no Pillow, that step runs with
-the system's python3 (`python3 build_josh.py --post-only` does just that step).
+Pillow (and ffmpeg for the intro's); if Blender's own Python has no Pillow,
+that step runs with the system's python3 (`python3 build_josh.py --post-only`
+does just that step).
 
 Josh is an original character: a chubby panda cub in an orange sweatband,
 wristbands and sneakers. Keep him that way: no costume, shorts, sash or belt,
-no martial-arts master look, and no lines or references from films.
+no martial-arts master look, and no lines or references from films. As he
+gets fitter he keeps the same head, face and gear; only his body changes.
 """
 
 import argparse
+import json
 import math
 import shutil
 import subprocess
@@ -47,7 +55,10 @@ OUT = REPO / 'design' / 'josh3d'
 BUILD = REPO / 'app' / 'build' / 'josh3d'
 FONTS = REPO / 'app' / 'assets' / 'fonts'
 
-FPS = 24
+FPS = 24          # the moves are made at 24 fps, and the intro plays them so
+APP_FPS = 12      # the app's clips play them at 12 fps,
+APP_RES = 360     # rendered at 360 px
+APP_SIZE = 240    # and scaled down to 240
 TAU = 2 * math.pi
 
 # The app's colours.
@@ -64,6 +75,13 @@ SOLE = '#DDD7CC'
 MOUTH = '#3A1824'
 TONGUE = '#FF8C98'
 BLUSH = '#FF9FAE'
+
+# His props: a clipboard (a warm tan board, a sheet of paper, an orange clip)
+# and a dumbbell (a dark handle and orange plates).
+BOARD = '#D9A46A'
+PAPER = '#FBFAF6'
+LINES = '#C9C3D4'
+IRON = '#24212E'
 
 # Proportions, in metres (only the ratios matter). He's 1.29 tall and his head
 # 0.57: about 2.3 heads. The head is wider than it is tall.
@@ -175,6 +193,36 @@ def loop_curve(n, keys):
 
 
 # --------------------------------------------------------------------------
+# His builds. He grows with the user's streak, from the cub to the beast, and
+# fit says how far along he is: 0 is the cub, 1 the beast. His head, face and
+# gear never change; his body does.
+
+BUILDS = (('cub', 0.0), ('toned', 0.4), ('strong', 0.7), ('beast', 1.0))
+
+
+class Shape:
+    """His body at a fit. At 0 every number is the cub's, as he's always been."""
+
+    def __init__(self, fit=0.0):
+        self.fit = fit
+        self.shoulder = (SHOULDER[0] + 0.075 * fit, SHOULDER[1], SHOULDER[2] + 0.012 * fit)
+        self.upper = (0.072 * (1 + 0.42 * fit), 0.066 * (1 + 0.3 * fit))   # upper arm, at the shoulder and elbow
+        self.fore = (0.066 * (1 + 0.25 * fit), 0.06 * (1 + 0.25 * fit))    # forearm, at the elbow and wrist
+        self.paw = 1 + 0.12 * fit
+        self.biceps = 1 + 0.45 * fit      # how big they are
+        self.pump = 0.8 * fit             # how much they bunch up as he bends his elbow
+        self.delt = 0.32 * fit            # shoulder caps, bigger than the arm
+        self.leg = 1 + 0.2 * fit
+        self.pecs = 0.022 * smoothstep(0.25, 1.0, fit)   # how far they stand out of his front
+        self.abs = 0.012 * smoothstep(0.45, 1.0, fit)
+
+    @property
+    def reach(self):
+        """Shoulder to the paw's centre, straight: the upper arm, then the forearm."""
+        return UPPER_ARM, FOREARM + 0.04 * self.paw
+
+
+# --------------------------------------------------------------------------
 # The moves. Each is a function from a frame to a pose: a dict of channels,
 # with angles in degrees. Every move loops: its frame n is its frame 0.
 
@@ -187,17 +235,21 @@ REST = {
     'eye.L': 1.0, 'eye.R': 1.0, 'happy.L': 0.0, 'happy.R': 0.0,
     'brow': 0.0, 'brow.ang': 0.0,
     'smile': 1.0, 'flat': 0.0, 'open': 0.0, 'grin': 0.0, 'blush': 1.0, 'bicep': 0.0,
+    'clipboard': 0.0, 'dumbbell': 0.0,
 }
 # An arm is four numbers, for his left arm (the right one mirrors): lift (0
 # hanging down, 90 level, 180 straight up), aim (which way it points: 0
 # forward, 90 out to his side, negative across him), twist (which way the
 # elbow bends) and elbow bend. A leg is where its ankle goes, from where it
-# stands, plus the sole's pitch (positive lifts the toes).
+# stands, plus the sole's pitch (positive lifts the toes). Per side there's
+# also: sleep (eyes shut, asleep), bicep (flexed, on top of 'bicep' for both),
+# thumb (a thumbs up) and point (a finger pointing).
 ARM = ('lift', 'aim', 'twist', 'elbow')
 for _s in 'LR':
     REST.update({
         f'arm.{_s}.lift': 32.0, f'arm.{_s}.aim': 70.0, f'arm.{_s}.twist': 0.0, f'arm.{_s}.elbow': 16.0,
         f'leg.{_s}.x': 0.0, f'leg.{_s}.y': 0.0, f'leg.{_s}.z': 0.0, f'leg.{_s}.pitch': 0.0,
+        f'sleep.{_s}': 0.0, f'bicep.{_s}': 0.0, f'thumb.{_s}': 0.0, f'point.{_s}': 0.0,
     })
 
 
@@ -217,7 +269,7 @@ def apply_arm(p, side, curves, f):
         p[f'arm.{side}.{k}'] = c(f)
 
 
-def make_idle(n):
+def make_idle(n, rig=None):
     blink = loop_curve(n, [(0, 1), (29, 1, 'flat'), (31, 0.05, 'flat'), (32, 0.05, 'flat'), (35, 1, 'flat')])
 
     def pose(f):
@@ -242,7 +294,7 @@ def make_idle(n):
     return pose
 
 
-def make_jump(n):
+def make_jump(n, rig=None):
     takeoff, landing, height = 9, 25, 0.36
     sq = loop_curve(n, [(0, 1.0), (3, 0.97), (7, 0.78, 'flat'), (10, 1.16), (13, 1.02), (17, 0.97),
                         (22, 1.0), (24, 1.06), (26, 0.80, 'flat'), (30, 1.05), (33, 0.98), (36, 1.0)])
@@ -279,7 +331,7 @@ def make_jump(n):
     return pose
 
 
-def make_dance(n):
+def make_dance(n, rig=None):
     """A step-touch to his left then his right, 120 bpm, waving each side."""
     sway = 0.045
     hip_x = HIP[0]
@@ -332,7 +384,7 @@ def make_dance(n):
     return pose
 
 
-def make_punch(n):
+def make_punch(n, rig=None):
     """Boxing, side on to the camera: guard, jab, cross, a front kick, guard."""
     guard_l = dict(lift=60, aim=18, twist=0, elbow=124)
     guard_r = dict(lift=55, aim=12, twist=0, elbow=132)
@@ -390,7 +442,7 @@ def make_punch(n):
     return pose
 
 
-def make_happy(n):
+def make_happy(n, rig=None):
     """Two bouncy hops, laughing with his eyes shut."""
     hop = n // 2
     keys = [(0, 0.84, 'flat'), (3, 1.09), (6, 1.0), (9, 0.98), (12, 1.02), (14, 1.0), (16, 0.88)]
@@ -428,7 +480,7 @@ def make_happy(n):
     return pose
 
 
-def make_motivated(n):
+def make_motivated(n, rig=None):
     """A fist pump, then a double-biceps flex with a grin (and a wink)."""
     flex = [(20, 106, 92, 90, 98), (24, 108, 92, 90, 112), (27, 106, 92, 90, 98), (30, 108, 92, 90, 112),
             (33, 106, 92, 90, 100), (36, 60, 60, 30, 70), (39, 34, 68, 10, 24)]
@@ -474,6 +526,342 @@ def make_motivated(n):
     return pose
 
 
+# The moves made for the app. The ones that touch his body or hold a prop
+# place his paws with rig (an arm's reach for that build); the rest are keyed
+# by hand, like the intro's. His right arm is the one he leads with.
+
+WAVE_IN, WAVE_OUT = (128, 95, 85, 46), (131, 96, 85, 10)   # an arm up, its forearm waving
+
+
+def make_wave(n, rig=None):
+    """A friendly hello: his right arm up and waving, a big smile, and a little
+    bob with every wave."""
+    def pose(f):
+        p = dict(REST)
+        w = TAU * f / n
+        wv = 3 * w                                      # three waves a loop
+        p['arm.R.lift'] = 130 + 3 * math.sin(wv + 0.6)
+        p['arm.R.aim'], p['arm.R.twist'] = 96, 85
+        p['arm.R.elbow'] = 28 + 24 * math.sin(wv)
+        p['arm.L.lift'] = 30 + 2 * math.sin(w)
+        p['arm.L.aim'], p['arm.L.elbow'] = 66, 22 + 4 * math.sin(w)
+        bob = 0.5 + 0.5 * math.cos(wv)
+        p['squash'] = 1.012 - 0.024 * bob
+        p['pelvis.ry'] = 2.5 * math.sin(w)
+        p['chest.ry'] = -1.5 - 1.5 * math.sin(wv + 1.0)   # leaning into the wave a touch
+        p['head.ry'] = -7 + 2.5 * math.sin(w + 0.8)
+        p['head.rx'] = -3 + 2.5 * bob
+        p['head.rz'] = -4
+        p['open'] = 0.42 + 0.06 * math.sin(wv)
+        p['blush'] = 1.15
+        return p
+
+    return pose
+
+
+def make_coach(n, rig):
+    """Coaching: the clipboard held to his chest in his left arm while his
+    right waves, points up to make a point, then gives a thumbs up."""
+    w, h, t = BOARD_SIZE
+    hold = rig.arm('L', rig.board_point(w / 2 - 0.014, -t / 2 - 0.03, 0.03), (1, 0.45, -0.6))
+    rest = (32, 70, 0, 16)
+    point = rig.arm('R', rig.at(0.385, -0.05, 0.775), (0.35, 0.25, -1), 85)
+    point2 = rig.arm('R', rig.at(0.39, -0.06, 0.795), (0.35, 0.25, -1), 85)
+    thumb = rig.arm('R', rig.at(0.22, -0.32, 0.58), (0.3, 0, -1), 0)   # arm out ahead, thumb up
+    thumb2 = rig.arm('R', rig.at(0.22, -0.34, 0.61), (0.3, 0, -1), 0)
+
+    def keys(d):
+        return d['lift'], d['aim'], d['twist'], d['elbow']
+
+    arm = arm_curves(n, [(0, *rest), (8, *rest, 'flat'), (13, 64, 82, 45, 40), (17, *WAVE_IN), (21, *WAVE_OUT),
+                         (25, *WAVE_IN), (29, *WAVE_OUT), (33, *WAVE_IN), (38, 112, 92, 82, 70),
+                         (42, *keys(point)), (46, *keys(point2)), (50, *keys(point)), (56, *keys(point), 'flat'),
+                         (61, 70, 55, 30, 60), (66, *keys(thumb)), (70, *keys(thumb2)), (80, *keys(thumb), 'flat'),
+                         (86, 42, 62, 0, 32), (92, *rest, 'flat')])
+    sq = loop_curve(n, [(0, 1.0), (8, 1.0, 'flat'), (11, 0.965), (15, 1.03), (19, 1.0), (36, 1.0), (39, 0.97),
+                        (43, 1.025), (47, 1.0), (52, 1.01), (58, 1.0), (63, 0.965), (67, 1.03), (71, 1.0),
+                        (84, 1.0), (88, 0.985), (93, 1.0)])
+    turn = loop_curve(n, [(0, 0), (10, 0, 'flat'), (18, -5), (34, -5), (42, 0), (56, 0, 'flat'), (66, 7),
+                          (80, 7, 'flat'), (90, 0)])
+    tilt = loop_curve(n, [(0, 0), (17, -6), (33, -6), (42, 3), (56, 3), (66, 7), (80, 7), (90, 0)])
+    nod = loop_curve(n, [(0, 0), (17, -4), (33, -4), (40, -2), (44, 3), (48, -3), (52, 3), (56, -2), (66, -3),
+                         (70, 2), (80, -2), (90, 0)])
+    look = loop_curve(n, [(0, 0), (12, 0, 'flat'), (18, -7), (34, -7), (42, 0, 'flat')])
+    talk = loop_curve(n, [(0, 0), (38, 0, 'flat'), (42, 0.35), (45, 0.1), (48, 0.4), (51, 0.12), (54, 0.3),
+                          (57, 0, 'flat')])
+    grin = loop_curve(n, [(0, 0), (62, 0, 'flat'), (66, 1, 'flat'), (80, 1, 'flat'), (85, 0, 'flat')])
+    brow = loop_curve(n, [(0, 0), (38, 0, 'flat'), (41, 1, 'flat'), (56, 1, 'flat'), (60, 0, 'flat')])
+    wink = loop_curve(n, [(0, 0), (67, 0, 'flat'), (69, 1, 'flat'), (76, 1, 'flat'), (78, 0, 'flat')])
+    blink = loop_curve(n, [(0, 1), (24, 1, 'flat'), (26, 0.05, 'flat'), (27, 0.05, 'flat'), (29, 1, 'flat')])
+    finger = loop_curve(n, [(0, 0), (38, 0, 'flat'), (42, 1, 'flat'), (56, 1, 'flat'), (60, 0, 'flat')])
+    thumbs = loop_curve(n, [(0, 0), (61, 0, 'flat'), (65, 1, 'flat'), (82, 1, 'flat'), (86, 0, 'flat')])
+
+    def pose(f):
+        p = dict(REST)
+        b = 0.5 - 0.5 * math.cos(TAU * 2 * f / n)
+        p['breath'] = 0.6 * b
+        p['squash'] = sq(f) - 0.008 * b
+        p['pelvis.rz'] = turn(f)   # the pelvis, not the chest, so the board stays clear of his tummy
+        p['head.ry'] = tilt(f)
+        p['head.rx'] = nod(f)
+        p['head.rz'] = look(f)
+        set_arm(p, 'L', hold)
+        apply_arm(p, 'R', arm, f)
+        p['point.R'] = finger(f)
+        p['thumb.R'] = thumbs(f)
+        p['clipboard'] = 1.0
+        p['open'] = talk(f)
+        p['grin'] = grin(f)
+        p['brow'], p['brow.ang'] = brow(f), 14.0
+        p['happy.L'] = wink(f)
+        p['eye.L'] = p['eye.R'] = blink(f)
+        p['blush'] = 1.1
+        return p
+
+    return pose
+
+
+def make_lift(n, rig):
+    """An overhead press: a dumbbell in his right paw, racked at his shoulder,
+    pressed up (determined) and held there (smiling), then lowered."""
+    shoulder = Vector(rig.shape.shoulder) - Vector((0, 0, CHEST_Z))
+    rack = rig.arm('R', shoulder + Vector((0.1, -0.07, 0.085)), (1, 0.2, -1))
+    dip = rig.arm('R', shoulder + Vector((0.1, -0.07, 0.06)), (1, 0.2, -1), rack['twist'])
+    top = rig.arm('R', shoulder + Vector((0.16, -0.05, 0.27)), (1, 0.4, -0.5), rack['twist'])
+    held = dict(top, elbow=top['elbow'] + 8)
+
+    def keys(d):
+        return d['lift'], d['aim'], d['twist'], d['elbow']
+
+    arm = arm_curves(n, [(0, *keys(rack)), (5, *keys(dip), 'flat'), (11, *keys(top)), (18, *keys(held)),
+                         (26, *keys(top), 'flat'), (31, *keys(top), 'flat'), (39, *keys(rack)), (44, *keys(rack))])
+    other = arm_curves(n, [(0, 40, 76, 8, 28), (5, 36, 74, 8, 34), (11, 48, 80, 10, 24), (31, 46, 80, 10, 26),
+                           (39, 38, 75, 8, 30)])
+    sq = loop_curve(n, [(0, 1.0), (5, 0.94, 'flat'), (9, 1.05), (12, 1.0), (20, 1.01), (26, 1.0), (32, 1.0),
+                        (37, 0.965), (41, 0.985), (45, 1.0)])
+    lean = loop_curve(n, [(0, 1), (10, 4), (31, 4, 'flat'), (40, 1)])        # away from the weight
+    tilt = loop_curve(n, [(0, 2), (11, 7), (31, 7, 'flat'), (40, 2)])
+    nod = loop_curve(n, [(0, 2), (5, 5, 'flat'), (11, -5), (20, -6), (31, -4), (39, 2)])
+    brow = loop_curve(n, [(0, 1), (12, 1, 'flat'), (16, 0, 'flat'), (32, 0, 'flat'), (38, 1, 'flat')])
+    tight = loop_curve(n, [(0, 0.6), (12, 0.6, 'flat'), (16, 0, 'flat'), (32, 0, 'flat'), (38, 0.6, 'flat')])
+    hup = loop_curve(n, [(0, 0), (6, 0, 'flat'), (9, 0.35), (12, 0, 'flat')])
+    grin = loop_curve(n, [(0, 0), (13, 0, 'flat'), (17, 1, 'flat'), (30, 1, 'flat'), (35, 0, 'flat')])
+    eyes = loop_curve(n, [(0, 0.85), (12, 0.85, 'flat'), (16, 1.0, 'flat'), (31, 1.0, 'flat'), (36, 0.85, 'flat')])
+
+    def pose(f):
+        p = dict(REST)
+        apply_arm(p, 'R', arm, f)
+        apply_arm(p, 'L', other, f)
+        p['dumbbell'] = 1.0
+        p['squash'] = sq(f)
+        p['pelvis.ry'] = lean(f)
+        p['head.ry'] = tilt(f)
+        p['head.rx'] = nod(f)
+        p['brow'], p['brow.ang'] = brow(f), 28.0
+        p['flat'] = tight(f)
+        p['open'] = hup(f)
+        p['grin'] = grin(f)
+        p['eye.L'] = p['eye.R'] = eyes(f)
+        return p
+
+    return pose
+
+
+def make_sleep(n, rig=None):
+    """Asleep on his feet: eyes shut, his head drooping lower and lower until it
+    nods back up, and one slow breath a loop."""
+    droop = loop_curve(n, [(0, 14), (50, 23), (56, 25), (61, 9), (66, 12)])
+    perk = loop_curve(n, [(0, 1.0), (56, 1.0, 'flat'), (60, 1.025), (64, 0.995), (68, 1.0)])
+
+    def pose(f):
+        p = dict(REST)
+        w = TAU * f / n
+        b = 0.5 - 0.5 * math.cos(w)
+        p['breath'] = 1.4 * b
+        p['squash'] = perk(f) - 0.015 * b
+        p['pelvis.rx'] = 3 + 1.5 * b
+        p['pelvis.ry'] = 2 * math.sin(w + 1.0)
+        p['head.rx'] = droop(f)
+        p['head.ry'] = 9 + 3 * math.sin(w)
+        p['head.rz'] = 3 * math.sin(w + 0.5)
+        for side, ph in (('L', 0.0), ('R', 0.9)):
+            p[f'arm.{side}.lift'] = 20 + 4 * b
+            p[f'arm.{side}.aim'] = 55 + 3 * math.sin(w + ph)
+            p[f'arm.{side}.elbow'] = 12 + 6 * b
+            p[f'sleep.{side}'] = 1.0
+        p['smile'] = 0.75
+        p['blush'] = 1.2
+        return p
+
+    return pose
+
+
+def make_walk(n, rig=None):
+    """Walking on the spot, turned a little to the camera's right: his arms
+    swing against his legs, with a bob on every step."""
+    stride, lift = 0.05, 0.05
+
+    def foot(ph):
+        """Where a foot is, half a loop planted and sliding back, half swinging forward."""
+        ph %= TAU
+        y = -stride * math.cos(ph)
+        if ph < math.pi:
+            return y, 0.0, 0.0
+        u = (ph - math.pi) / math.pi
+        s = math.sin(math.pi * u)
+        return y, lift * s, (-40 * (1 - u) + 28 * u) * s   # toes down as it leaves, up as it lands
+
+    def pose(f):
+        p = dict(REST)
+        ph = TAU * f / n
+        c = math.cos(ph)
+        p['root.rz'] = 30
+        p['squash'] = 1 - 0.022 * math.cos(2 * ph)             # low on each step, high as the feet pass
+        p['pelvis.rx'] = 4
+        p['pelvis.ry'] = 2 * math.sin(ph)
+        p['pelvis.rz'] = -4 * c                                # hips with the legs, shoulders against them
+        p['chest.rz'] = 8 * c
+        p['head.rz'] = -12 - 4 * c                             # his face stays to us
+        p['head.rx'] = -2 + 2 * math.cos(2 * ph)
+        for side, off in (('L', 0.0), ('R', math.pi)):
+            y, z, pitch = foot(ph + off)
+            p[f'leg.{side}.y'], p[f'leg.{side}.z'], p[f'leg.{side}.pitch'] = y, z, pitch
+        for side, s in (('L', -c), ('R', c)):                  # each arm forward with the other leg
+            p[f'arm.{side}.lift'] = 27 + 5 * abs(s)
+            p[f'arm.{side}.aim'] = 70 - 48 * s
+            p[f'arm.{side}.elbow'] = 22 + 16 * max(0.0, s)
+        p['open'] = 0.3
+        return p
+
+    return pose
+
+
+def make_flex(n, rig, hip=False):
+    """His right arm flexed and pumping three times a loop, with a determined
+    grin; his left in a fist at his side or (hip) its paw on his hip."""
+    pump = loop_curve(n, [(0, 1.0), (4, 0.15), (11, 0.0), (14, 1.0), (18, 0.15), (25, 0.0), (28, 1.0),
+                          (32, 0.15), (39, 0.0)])
+    on_hip = rig.hand_on_hip('L') if hip else None
+
+    def pose(f):
+        p = dict(REST)
+        k = pump(f)
+        p['arm.R.lift'], p['arm.R.aim'], p['arm.R.twist'] = 103 + 5 * k, 92, 88
+        p['arm.R.elbow'] = 96 + 22 * k
+        p['bicep.R'] = 0.85 + 0.4 * k
+        if on_hip:
+            set_arm(p, 'L', on_hip)
+        else:
+            p['arm.L.lift'], p['arm.L.aim'], p['arm.L.twist'] = 30, 62, 0
+            p['arm.L.elbow'] = 40 + 14 * k
+        p['squash'] = 1.01 - 0.03 * k
+        p['pelvis.ry'] = -2.5
+        p['pelvis.rz'] = 3
+        if hip:   # grinning at us
+            p['head.rz'], p['head.ry'], p['head.rx'] = -5, -4, -2 + 3 * k
+        else:     # admiring his arm
+            p['head.rz'], p['head.ry'], p['head.rx'] = -16, -6, 2 + 3 * k
+        p['grin'] = 1.0
+        p['brow'], p['brow.ang'] = 1.0, 24.0
+        p['eye.L'] = p['eye.R'] = 0.92
+        return p
+
+    return pose
+
+
+def make_flex_one(n, rig):
+    return make_flex(n, rig)
+
+
+def make_flex_hip(n, rig):
+    return make_flex(n, rig, hip=True)
+
+
+def make_hips(n, rig):
+    """Hands on his hips, proud: chest out, a slow sway and a nod."""
+    hands = {side: rig.hand_on_hip(side) for side in 'LR'}
+    nod = loop_curve(n, [(0, -6), (12, -7), (18, 6), (24, -3), (31, -6)])
+    sq = loop_curve(n, [(0, 1.015), (12, 1.015), (18, 0.985), (24, 1.02), (31, 1.015)])
+    happy = loop_curve(n, [(0, 0), (15, 0, 'flat'), (17, 1, 'flat'), (23, 1, 'flat'), (25, 0, 'flat')])
+
+    def pose(f):
+        p = dict(REST)
+        w = TAU * f / n
+        for side in 'LR':
+            set_arm(p, side, hands[side])
+        p['squash'] = sq(f)
+        p['pelvis.rx'] = -3                       # chest out (the pelvis, so his paws stay on his hips)
+        p['pelvis.ry'] = 3 * math.sin(w)
+        p['head.ry'] = -4 * math.sin(w + 0.5)
+        p['head.rx'] = nod(f)
+        p['happy.L'] = p['happy.R'] = happy(f)
+        p['open'] = 0.3
+        p['blush'] = 1.2
+        return p
+
+    return pose
+
+
+FIST, FIST_UP = (0.36, -0.1, 0.80), (0.365, -0.1, 0.845)   # his paw in a fist pump, from the floor
+
+
+def make_jump_fist(n, rig):
+    """The app's jump: the intro's jump, but he lands into a fist pump and holds
+    it, so the loop has a still on the ground to rest on."""
+    takeoff, landing, height = 9, 25, 0.36
+    fist = rig.arm('R', rig.at(*FIST), (0.8, 0.1, -1), 60)
+    fist_up = rig.arm('R', rig.at(*FIST_UP), (0.8, 0.1, -1), 60)
+
+    def keys(d):
+        return d['lift'], d['aim'], d['twist'], d['elbow']
+
+    sq = loop_curve(n, [(0, 1.0), (3, 0.97), (7, 0.78, 'flat'), (10, 1.16), (13, 1.02), (17, 0.97),
+                        (22, 1.0), (24, 1.06), (26, 0.80, 'flat'), (29, 1.04), (32, 0.99), (35, 1.01),
+                        (40, 1.0), (44, 0.99)])
+    lean = loop_curve(n, [(0, 0), (7, 12, 'flat'), (10, -4), (17, 0), (26, 9), (30, -4), (36, -2), (43, 0)])
+    head = loop_curve(n, [(0, 0), (6, 9), (11, -12), (17, -6), (24, -2), (27, 10), (31, -6), (38, -4), (44, 0)])
+    head_sq = loop_curve(n, [(0, 1), (25, 1, 'flat'), (27, 0.9), (30, 1.05), (33, 1.0)])
+    tilt = loop_curve(n, [(0, 0), (26, 0, 'flat'), (31, -6), (38, -5), (44, 0)])   # toward the fist
+    up = [(0, 32, 70, 0, 16), (7, 42, 160, 0, 30), (10, 100, 70, 30, 25), (13, 150, 85, 60, 18),
+          (17, 148, 88, 60, 30), (20, 152, 88, 60, 14)]
+    left = arm_curves(n, up + [(23, 125, 82, 50, 20), (26, 70, 65, 10, 45), (31, 36, 66, 0, 26),
+                               (37, 32, 70, 0, 18, 'flat')])
+    right = arm_curves(n, [(f + 1, *rest) for f, *rest in up[1:]] + [
+        (0, 32, 70, 0, 16), (24, 135, 82, 55, 30), (28, *keys(fist)), (31, *keys(fist_up)), (34, *keys(fist)),
+        (39, *keys(fist), 'flat'), (44, 40, 68, 5, 26)])
+    feet_z = loop_curve(n, [(0, 0), (9, 0, 'flat'), (12, 0.02), (17, 0.055), (21, 0.03), (24, 0, 'flat')])
+    feet_y = loop_curve(n, [(0, 0), (9, 0, 'flat'), (17, 0.025), (24, 0, 'flat')])
+    pitch = loop_curve(n, [(0, 0), (7, 0, 'flat'), (9, -25), (12, -15), (17, -10), (23, 5), (25, 0, 'flat')])
+    eyes = loop_curve(n, [(0, 1), (6, 0.8, 'flat'), (10, 1.12), (22, 1.1), (26, 0.72, 'flat'), (30, 1.0)])
+    mouth = loop_curve(n, [(0, 0), (9, 0, 'flat'), (12, 0.9), (22, 0.85), (25, 0.3), (27, 0, 'flat')])
+    grin = loop_curve(n, [(0, 0), (26, 0, 'flat'), (29, 1, 'flat'), (40, 1, 'flat'), (44, 0, 'flat')])
+    brow = loop_curve(n, [(0, 0), (27, 0, 'flat'), (29, 1, 'flat'), (40, 1, 'flat'), (43, 0, 'flat')])
+    bicep = loop_curve(n, [(0, 0), (27, 0, 'flat'), (30, 0.8), (40, 0.8, 'flat'), (44, 0, 'flat')])
+
+    def pose(f):
+        p = dict(REST)
+        p['root.z'] = ballistic(f, takeoff, landing, height)
+        p['squash'] = sq(f)
+        p['pelvis.rx'] = lean(f)
+        p['head.rx'] = head(f)
+        p['head.ry'] = tilt(f)
+        p['head.sq'] = head_sq(f)
+        apply_arm(p, 'L', left, f)
+        apply_arm(p, 'R', right, f)
+        for side in 'LR':
+            p[f'leg.{side}.z'] = feet_z(f)
+            p[f'leg.{side}.y'] = feet_y(f)
+            p[f'leg.{side}.pitch'] = pitch(f)
+        p['eye.L'] = p['eye.R'] = eyes(f)
+        p['open'] = mouth(f)
+        p['grin'] = grin(f)
+        p['brow'], p['brow.ang'] = brow(f), 18.0
+        p['bicep.R'] = bicep(f)
+        return p
+
+    return pose
+
+
 class Move:
     def __init__(self, name, n, line, sheet, make):
         self.name, self.n, self.line, self.sheet, self.make = name, n, line, sheet, make
@@ -482,9 +870,14 @@ class Move:
     def seconds(self):
         return self.n / FPS
 
+    def pose(self, rig=None):
+        """The move as a function from a frame (any number, at 24 fps) to a pose."""
+        return self.make(self.n, rig)
 
-# The order they play in the preview, with a line for each (written fresh,
-# never from a film) and the key frames the contact sheet shows.
+
+# Every move, in the order they sit on the .blend's timeline. The intro's six
+# come first, in the order its preview plays them, each with a line (written
+# fresh, never from a film) and the key frames its contact sheet shows.
 MOVES = [
     Move('idle', 48, "Deep breath. You're ready.", (0, 10, 20, 31, 36, 44), make_idle),
     Move('jump', 38, 'Light feet. Strong heart.', (0, 7, 10, 17, 26, 31), make_jump),
@@ -492,8 +885,69 @@ MOVES = [
     Move('punch', 43, 'Throw your best at today.', (0, 7, 15, 23, 27, 36), make_punch),
     Move('happy', 34, 'Tiny wins still count.', (0, 4, 8, 17, 21, 25), make_happy),
     Move('motivated', 43, 'You did the work. Flex it.', (0, 5, 8, 20, 24, 28), make_motivated),
+    Move('wave', 36, None, (0, 6, 12, 18, 24, 30), make_wave),
+    Move('coach', 96, None, (4, 20, 44, 52, 70, 90), make_coach),
+    Move('lift', 48, None, (0, 5, 11, 20, 31, 39), make_lift),
+    Move('sleep', 72, None, (0, 24, 50, 56, 61, 66), make_sleep),
+    Move('walk', 24, None, (0, 4, 8, 12, 16, 20), make_walk),
+    Move('flexOne', 42, None, (0, 4, 11, 14, 28, 35), make_flex_one),
+    Move('hips', 48, None, (0, 12, 18, 24, 32, 40), make_hips),
+    Move('flexHip', 42, None, (0, 4, 11, 14, 28, 35), make_flex_hip),
+    Move('jumpFist', 48, None, (0, 7, 17, 26, 34, 44), make_jump_fist),
 ]
+MOVE = {m.name: m for m in MOVES}
+INTRO = ('idle', 'jump', 'dance', 'punch', 'happy', 'motivated')
 SLOT = 100   # each move starts on its own hundred in the .blend's timeline
+
+# The app's clips. Each move the app shows: the move it plays, its frames at
+# 12 fps (one loop), and its rest frame, the one to hold as a still: on the
+# ground, eyes open. The app's jump is the one that lands into a fist pump, so
+# it has a still to rest on; the intro keeps its own.
+APP_MOVES = {
+    'idle': ('idle', 24, 0),
+    'wave': ('wave', 18, 1),
+    'coach': ('coach', 48, 2),
+    'punch': ('punch', 22, 0),
+    'lift': ('lift', 24, 10),
+    'jump': ('jumpFist', 24, 17),
+    'sleep': ('sleep', 36, 0),
+    'walk': ('walk', 12, 0),
+    'flexOne': ('flexOne', 21, 0),
+    'hips': ('hips', 24, 0),
+    'flexHip': ('flexHip', 21, 0),
+    'motivated': ('motivated', 22, 12),
+}
+EVERYDAY = ('idle', 'wave', 'coach', 'punch', 'lift', 'jump', 'sleep', 'walk')   # in every build
+EXTRAS = {'toned': ('flexOne', 'hips'), 'strong': ('flexHip',), 'beast': ('motivated',)}
+# His seven looks as the user's streak grows: from which day, in which build, doing what.
+LOOKS = ((1, 'cub', 'wave'), (5, 'cub', 'lift'), (15, 'toned', 'flexOne'), (30, 'toned', 'hips'),
+         (45, 'strong', 'punch'), (60, 'strong', 'flexHip'), (90, 'beast', 'motivated'))
+
+
+class Clip:
+    """One of the app's clips: a move in a build, at 12 fps."""
+
+    def __init__(self, build, move):
+        self.build, self.move = build, move
+        self.source, self.frames, self.rest = APP_MOVES[move]
+
+    @property
+    def seconds(self):
+        return self.frames / APP_FPS
+
+    @property
+    def keys(self):
+        """A few frames to look at: the rest frame and the loop's quarters."""
+        return sorted({self.rest} | {self.frames * q // 4 for q in range(4)})
+
+    def times(self, n):
+        """The moments of its move (n frames at 24 fps) its frames show, evenly
+        through one loop."""
+        return [i * n / self.frames for i in range(self.frames)]
+
+
+def app_clips():
+    return [Clip(b, m) for b, _ in BUILDS for m in EVERYDAY + EXTRAS.get(b, ())]
 
 
 # --------------------------------------------------------------------------
@@ -596,6 +1050,10 @@ def make_materials():
         shoe=material('Sneaker', SHOE, rough=0.45, sheen=0.15),
         sole=material('Sole', SOLE, rough=0.6),
         floor=material('Floor', APP_BG, rough=0.8, ao=0),
+        board=material('Clipboard', BOARD, rough=0.5, sheen=0.1, ao=0.2),
+        paper=material('Paper', PAPER, rough=0.7, ao=0.15),
+        lines=material('Paper lines', LINES, rough=0.7, ao=0),
+        iron=material('Dumbbell handle', IRON, rough=0.4, spec=0.6, ao=0.15),
     )
 
 
@@ -624,8 +1082,9 @@ class Builder:
         bm.free()
         me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
         me.update()
-        if mat is not None:
-            me.materials.append(mat)
+        for m in (mat if isinstance(mat, (list, tuple)) else [mat]):   # one, or one per material index
+            if m is not None:
+                me.materials.append(m)
         ob = bpy.data.objects.new(name, me)
         self.col.objects.link(ob)
         ob.parent = parent
@@ -692,6 +1151,99 @@ def torus_bm(R, r, height=1.3, segs=32, sides=12, center=(0, 0, 0)):
             bm.faces.new((a[j], b[j], b[(j + 1) % sides], a[(j + 1) % sides]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     return bm
+
+
+def lathe_bm(profile, segs=28, axis='z'):
+    """A round solid: (radius, height) points from one pole (radius 0) to the
+    other, turned about the z axis (or the x axis)."""
+    bm = bmesh.new()
+    angles = [TAU * k / segs for k in range(segs)]
+
+    def at(r, h, a):
+        c, s = r * math.cos(a), r * math.sin(a)
+        return (h, c, s) if axis == 'x' else (c, s, h)
+
+    first = bm.verts.new(at(0, profile[0][1], 0))
+    last = bm.verts.new(at(0, profile[-1][1], 0))
+    rings = [[bm.verts.new(at(r, h, a)) for a in angles] for r, h in profile[1:-1]]
+    for a, b in zip(rings, rings[1:]):
+        for k in range(segs):
+            bm.faces.new((a[k], a[(k + 1) % segs], b[(k + 1) % segs], b[k]))
+    for k in range(segs):
+        bm.faces.new((first, rings[0][(k + 1) % segs], rings[0][k]))
+        bm.faces.new((last, rings[-1][k], rings[-1][(k + 1) % segs]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bm
+
+
+def puck(radius, thick, rim, at=0.0, steps=4):
+    """A disc's profile for lathe_bm: flat faces and rounded rims, centred on at."""
+    h = thick / 2
+    pts = [(0.0, at - h)]
+    for i in range(steps + 1):
+        a = -math.pi / 2 + (math.pi / 2) * i / steps
+        pts.append((radius - rim + rim * math.cos(a), at - h + rim + rim * math.sin(a)))
+    for i in range(steps + 1):
+        a = (math.pi / 2) * i / steps
+        pts.append((radius - rim + rim * math.cos(a), at + h - rim + rim * math.sin(a)))
+    return pts + [(0.0, at + h)]
+
+
+def slab_bm(w, h, t, r, rim, corner=6, steps=3):
+    """A board w wide (x) and h tall (z), t thick (y), with corners rounded to r
+    and rims to rim, centred on the origin with its face toward -y."""
+    def outline(inset):
+        rr, hw, hh = r - inset, w / 2 - inset, h / 2 - inset
+        pts = []
+        for cx, cz, a0 in ((hw - rr, hh - rr, 0), (rr - hw, hh - rr, 90), (rr - hw, rr - hh, 180),
+                           (hw - rr, rr - hh, 270)):
+            pts += [(cx + rr * math.cos(math.radians(a0 + 90 * i / corner)),
+                     cz + rr * math.sin(math.radians(a0 + 90 * i / corner))) for i in range(corner + 1)]
+        return pts
+
+    profile = []   # (inset, y): round the back rim, then the front one
+    for i in range(steps + 1):
+        a = (math.pi / 2) * (1 - i / steps)
+        profile.append((rim - rim * math.cos(a), t / 2 - rim + rim * math.sin(a)))
+    for i in range(steps + 1):
+        a = (math.pi / 2) * i / steps
+        profile.append((rim - rim * math.cos(a), rim - t / 2 - rim * math.sin(a)))
+    bm = bmesh.new()
+    rings = [[bm.verts.new((x, y, z)) for x, z in outline(inset)] for inset, y in profile]
+    m = len(rings[0])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(m):
+            bm.faces.new((a[k], a[(k + 1) % m], b[(k + 1) % m], b[k]))
+    back, front = bm.verts.new((0, t / 2, 0)), bm.verts.new((0, -t / 2, 0))
+    for k in range(m):
+        bm.faces.new((back, rings[0][(k + 1) % m], rings[0][k]))
+        bm.faces.new((front, rings[-1][k], rings[-1][(k + 1) % m]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return bm
+
+
+def moved(bm, offset=(0, 0, 0), rot=None):
+    """A bmesh turned by rot (a 3x3 matrix) about the origin, then moved by offset."""
+    if rot is not None:
+        bmesh.ops.rotate(bm, verts=bm.verts[:], cent=(0, 0, 0), matrix=rot)
+    bmesh.ops.translate(bm, verts=bm.verts[:], vec=offset)
+    return bm
+
+
+def merged(parts):
+    """One bmesh from (bmesh, material index) parts."""
+    out = bmesh.new()
+    for bm, index in parts:
+        me = bpy.data.meshes.new('part')
+        bm.to_mesh(me)
+        bm.free()
+        before = len(out.faces)
+        out.from_mesh(me)   # appends
+        out.faces.ensure_lookup_table()
+        for f in out.faces[before:]:
+            f.material_index = index
+        bpy.data.meshes.remove(me)
+    return out
 
 
 def tube_bm(points, radius, segs=12, cap=3, up=(0, 0, 1)):
@@ -836,21 +1388,46 @@ def head_top(x, y):
     return Vector((x, y, z + HEAD_C)), nrm
 
 
-def body_point(p):
+def body_point(p, shape=None):
     """The pear-shaped body: round, widest low down, with room for shoulders
-    (a squarish superellipse rather than a sphere). Pelvis space."""
+    (a squarish superellipse rather than a sphere). Pelvis space. As he gets
+    fitter it turns into a V, broad in the chest and slim in the tummy, with
+    pecs and abs on his front."""
+    fit = shape.fit if shape else 0.0
     t = p.z
     ring = math.sqrt(max(0.0, 1 - t * t))
-    width = (1 - abs(t) ** 2.3) ** (1 / 2.3) * (1 - 0.2 * t)
+    v_shape = 0.86 + 0.404 * t + 0.22 * t * t - 0.536 * t * t * t   # the beast's: broad chest, slim waist
+    width = (1 - abs(t) ** 2.3) ** (1 / 2.3) * mix(1 - 0.2 * t, v_shape, fit)
     m = width / ring if ring > 1e-6 else 0.0
     x = p.x * BODY_R[0] * m
     y = p.y * BODY_R[1] * m
     if p.y < 0:
-        y *= 1 + 0.06 * (1 - t * t)   # the tummy, a little forward
+        y *= 1 + (0.06 - 0.07 * fit) * (1 - t * t)   # the tummy, a little forward
     z = p.z * BODY_R[2]
     if t < -0.55:
         z = -0.55 * BODY_R[2] + (z + 0.55 * BODY_R[2]) * 0.8
+    if fit and p.y < 0:
+        y -= relief(x, z + BODY_C, shape) * smoothstep(0.3, 0.75, -p.y)
     return Vector((x, y, z + BODY_C - PELVIS_Z))
+
+
+def relief(x, z, shape):
+    """How far his pecs and abs stand out of his front at (x, z), z from the
+    floor: soft pads, flat on top, with grooves where they meet."""
+    def pad(u, v, soft):
+        r = (u ** 4 + v ** 4) ** 0.25
+        return smoothstep(1.0, 1.0 - soft, r)
+
+    h = 0.0
+    if shape.pecs:   # two broad pads under his chin, fuller toward their lower edge
+        for side in (-1, 1):
+            v = (z - 0.588) / 0.068
+            h += shape.pecs * pad((x - side * 0.104) / 0.098, v, 0.42) * (1 - 0.3 * clamp(v, 0, 1))
+    if shape.abs:    # a six-pack
+        for zc in (0.476, 0.391, 0.306):
+            for xc in (-0.051, 0.051):
+                h += shape.abs * pad((x - xc) / 0.047, (z - zc) / 0.041, 0.45)
+    return h
 
 
 def band_bm():
@@ -912,13 +1489,16 @@ def sole_point(p):
 # Blender: Josh
 
 
-def build_josh(scene, mats):
+def build_josh(scene, mats, shape=None):
+    shape = shape or Shape()
     B = Builder(scene)
-    R = {}   # everything the poses move, by name
+    R = {'shape': shape}   # everything the poses move, by name, and his build
     R['root'] = root = B.empty('Josh', size=0.3)
     R['squash'] = squash = B.empty('Josh.squash', root)
     R['pelvis'] = pelvis = B.empty('Josh.pelvis', squash, (0, 0, PELVIS_Z))
-    R['body'] = B.mesh('Body', blob_bm(body_point, cuts=9), mats['fur'], pelvis)
+    # The cub's body is as it always was; the fitter ones need a finer mesh for their abs.
+    R['body'] = B.mesh('Body', blob_bm(lambda q: body_point(q, shape), cuts=44 if shape.fit else 9),
+                       mats['fur'], pelvis)
     R['chest'] = chest = B.empty('Josh.chest', pelvis, (0, 0, CHEST_Z - PELVIS_Z))
     R['head'] = head = B.empty('Josh.head', chest, (0, 0, NECK_Z - CHEST_Z))
 
@@ -965,6 +1545,10 @@ def build_josh(scene, mats):
         mid.y = p.y
         R[f'arc.{side}'] = B.mesh(f'Happy eye.{side}', tube_bm([q - mid for q in pts], 0.0105),
                                   mats['lid'], head, mid)
+        sleepy = [(ex + 0.039 * math.cos(u), ez + 0.002 + 0.017 * math.sin(u))   # shut and relaxed: a soft dip
+                  for u in (math.pi * (1.1 + 0.8 * i / 12) for i in range(13))]
+        R[f'sleep.{side}'] = B.mesh(f'Sleepy eye.{side}', tube_bm([q - mid for q in face.path(sleepy, 0.006)],
+                                                                  0.0095), mats['lid'], head, mid)
         bx, bz = sg * BROW['x'], BROW['z'] + HEAD_C
         brow_pts = [(bx + BROW['half'] * u, bz + 0.006 * (1 - u * u)) for u in (i / 4 - 1 for i in range(9))]
         pts = face.path(brow_pts, 0.006)
@@ -1024,17 +1608,31 @@ def build_josh(scene, mats):
         R[f'tail.{name}'] = pivot
         R[f'tail.{name}.tip'] = d * length
 
-    # Arms: shoulder, elbow, a round paw and an orange wristband.
+    # Arms: shoulder, elbow, a round paw and an orange wristband; for the fitter
+    # builds, broader shoulders, thicker arms, shoulder caps and bigger biceps.
+    # A thumb and a pointing finger hide in each paw until a move shows them.
+    sx, sy, sz = shape.shoulder
+    k, pk = shape.biceps, shape.paw
     for side, sg in (('L', 1), ('R', -1)):
-        sh = B.empty(f'Josh.shoulder.{side}', chest,
-                     (sg * SHOULDER[0], SHOULDER[1], SHOULDER[2] - CHEST_Z), mode='QUATERNION')
-        B.mesh(f'Upper arm.{side}', capsule_bm(UPPER_ARM, 0.072, 0.066), mats['ink'], sh)
-        R[f'bicep.{side}'] = B.mesh(f'Biceps.{side}', ellipsoid_bm((0.054, 0.05, 0.06)), mats['ink'], sh,
-                                    (0, -0.035, -UPPER_ARM * 0.45))
+        sh = B.empty(f'Josh.shoulder.{side}', chest, (sg * sx, sy, sz - CHEST_Z), mode='QUATERNION')
+        B.mesh(f'Upper arm.{side}', capsule_bm(UPPER_ARM, *shape.upper), mats['ink'], sh)
+        if shape.delt:
+            r = shape.upper[0] * (1 + shape.delt)
+            B.mesh(f'Shoulder cap.{side}', ellipsoid_bm((r, r * 0.96, r * 1.08), (0, 0, -0.022)), mats['ink'], sh)
+        R[f'bicep.{side}'] = B.mesh(f'Biceps.{side}', ellipsoid_bm((0.054 * k, 0.05 * k, 0.06 * k)), mats['ink'], sh,
+                                    (0, -0.035 * (shape.upper[0] / 0.072), -UPPER_ARM * 0.45))
         el = B.empty(f'Josh.elbow.{side}', sh, (0, 0, -UPPER_ARM))
-        B.mesh(f'Forearm.{side}', capsule_bm(FOREARM, 0.066, 0.06), mats['ink'], el)
-        B.mesh(f'Paw.{side}', ellipsoid_bm((0.08, 0.075, 0.082), (0, 0, -FOREARM - 0.04)), mats['ink'], el)
-        B.mesh(f'Wristband.{side}', torus_bm(0.062, 0.022, center=(0, 0, -FOREARM + 0.018)), mats['orange'], el)
+        B.mesh(f'Forearm.{side}', capsule_bm(FOREARM, *shape.fore), mats['ink'], el)
+        paw = Vector((0, 0, -FOREARM - 0.04 * pk))
+        B.mesh(f'Paw.{side}', ellipsoid_bm((0.08 * pk, 0.075 * pk, 0.082 * pk), paw), mats['ink'], el)
+        B.mesh(f'Wristband.{side}', torus_bm(0.062 * (shape.fore[1] / 0.06), 0.022 * (1 + 0.1 * shape.fit),
+                                             center=(0, 0, -FOREARM + 0.018)), mats['orange'], el)
+        # The thumb sticks out of the inside of the bend: up, when his arm reaches ahead with the
+        # elbow down, or his forearm points ahead with the upper arm hanging.
+        R[f'thumb.{side}'] = B.mesh(f'Thumb.{side}', tube_bm([(0, -0.03 * pk, 0.006), (0, -0.118 * pk, 0.012)],
+                                                             0.03 * pk, up=(1, 0, 0)), mats['ink'], el, paw)
+        R[f'finger.{side}'] = B.mesh(f'Finger.{side}', tube_bm([(0, -0.012, -0.03 * pk), (0, -0.018, -0.118 * pk)],
+                                                               0.024 * pk, up=(1, 0, 0)), mats['ink'], el, paw)
         R[f'shoulder.{side}'], R[f'elbow.{side}'] = sh, el
 
     # Legs and sneakers. The hips hang from the squash, not the pelvis, so the
@@ -1050,9 +1648,9 @@ def build_josh(scene, mats):
         stripe.append(loc + nrm * 0.002)
     for side, sg in (('L', 1), ('R', -1)):
         hip = B.empty(f'Josh.hip.{side}', squash, (sg * HIP[0], HIP[1], HIP[2]), mode='ZXY')
-        B.mesh(f'Thigh.{side}', capsule_bm(THIGH, 0.074, 0.068), mats['ink'], hip)
+        B.mesh(f'Thigh.{side}', capsule_bm(THIGH, 0.074 * shape.leg, 0.068 * shape.leg), mats['ink'], hip)
         knee = B.empty(f'Josh.knee.{side}', hip, (0, 0, -THIGH))
-        B.mesh(f'Shin.{side}', capsule_bm(SHIN, 0.068, 0.062), mats['ink'], knee)
+        B.mesh(f'Shin.{side}', capsule_bm(SHIN, 0.068 * shape.leg, 0.062 * shape.leg), mats['ink'], knee)
         ankle = B.empty(f'Josh.ankle.{side}', knee, (0, 0, -SHIN))
         shoe = upper_bm.copy()
         B.mesh(f'Sneaker.{side}', shoe, mats['shoe'], ankle)
@@ -1060,7 +1658,136 @@ def build_josh(scene, mats):
         B.mesh(f'Sneaker stripe.{side}', tube_bm(stripe, 0.0075, segs=10), mats['orange'], ankle)
         R[f'hip.{side}'], R[f'knee.{side}'], R[f'ankle.{side}'] = hip, knee, ankle
     upper_bm.free()
+    build_props(B, R, mats)
     return R
+
+
+# The clipboard: its size, and where its centre sits in front of him (x, z from
+# the floor); its depth and tilt follow his front, whatever his build.
+BOARD_SIZE = (0.16, 0.21, 0.016)
+BOARD_AT = (0.08, 0.575)
+DUMBBELL_TURN = 100.0   # the dumbbell's turn about his forearm, from square across it
+
+
+def build_props(B, R, mats):
+    """His clipboard, against his chest for his left arm to hold, and his
+    dumbbell, in his right paw. Both hide until a move shows them."""
+    w, h, t = BOARD_SIZE
+    face = -t / 2
+    parts = [(slab_bm(w, h, t, 0.02, 0.005), 0),
+             (moved(slab_bm(w - 0.028, h - 0.048, 0.004, 0.008, 0.0015), (0, face - 0.002, -0.012)), 1)]
+    for i, z in enumerate((0.034, 0.002, -0.03, -0.062)):   # lines of a plan, the first two ticked off
+        parts.append((moved(slab_bm(0.078, 0.01, 0.0024, 0.0045, 0.0008), (0.018, face - 0.0046, z)), 2))
+        parts.append((moved(slab_bm(0.017, 0.017, 0.0024, 0.004, 0.0008), (-0.047, face - 0.0046, z)),
+                      3 if i < 2 else 2))
+    top = h / 2 - 0.024
+    parts.append((moved(slab_bm(0.078, 0.032, 0.018, 0.009, 0.005), (0, face - 0.007, top)), 3))
+    loop = [(0.022 * math.cos(a), face - 0.007, top + 0.016 + 0.018 * math.sin(a))
+            for a in (math.pi * i / 10 for i in range(11))]
+    parts.append((tube_bm(loop, 0.0045, segs=8, up=(0, 1, 0)), 3))
+    board = B.mesh('Clipboard', merged(parts), [mats['board'], mats['paper'], mats['lines'], mats['orange']],
+                   R['chest'], subsurf=0)
+    centre, rot = board_place(R)
+    board.location = centre
+    board.rotation_euler = rot.to_euler()
+    R['clipboard'] = board
+    R['board'] = Matrix.Translation(centre) @ rot.to_4x4()   # its place, in the chest's space
+
+    # The dumbbell: a dark handle with an orange plate and a dark collar at each end.
+    parts = [(tube_bm([(-0.118, 0, 0), (0.118, 0, 0)], 0.017, segs=16), 0)]
+    for s in (-1, 1):
+        parts.append((lathe_bm(puck(0.062, 0.036, 0.009, at=s * 0.1), axis='x'), 1))
+        parts.append((lathe_bm(puck(0.026, 0.016, 0.006, at=s * 0.126), axis='x'), 0))
+    paw = Vector((0, 0, -FOREARM - 0.04 * R['shape'].paw))
+    bell = B.mesh('Dumbbell', merged(parts), [mats['iron'], mats['orange']], R['elbow.R'], paw, subsurf=0)
+    bell.rotation_euler = (0, 0, math.radians(DUMBBELL_TURN))
+    R['dumbbell'] = bell
+
+
+def body_tree(R):
+    """His body as he stands at rest, to cast rays onto (in the pelvis's space)."""
+    bpy.context.view_layer.update()
+    return BVHTree.FromObject(R['body'], bpy.context.evaluated_depsgraph_get())
+
+
+def board_place(R, gap=0.014):
+    """Where the clipboard goes in the chest's space: its centre and its turn,
+    stood just clear of his front and tilted back to lie along it."""
+    w, h, t = BOARD_SIZE
+    cx, cz = BOARD_AT
+    tree = body_tree(R)
+
+    def front(x, z):   # how far forward his front is (most negative y) at x, z
+        loc, *_ = tree.ray_cast(Vector((x, -3.0, z - PELVIS_Z)), Vector((0, 1, 0)), 10.0)
+        return loc.y if loc is not None else 0.0
+
+    rows = [cz + h * (v - 0.5) for v in (0.0, 0.25, 0.5, 0.75, 1.0)]
+    ys = [min(front(cx + w * (u - 0.5), z) for u in (0.0, 0.25, 0.5, 0.75, 1.0)) for z in rows]
+    k = (ys[-1] - ys[0]) / (rows[-1] - rows[0])            # his front leans back this much as it rises
+    back = min(y - k * (z - cz) for y, z in zip(ys, rows)) - gap
+    rot = Matrix.Rotation(-math.atan(k), 3, 'X')
+    centre = Vector((cx, back, cz - CHEST_Z)) + rot @ Vector((0, -t / 2, 0))
+    return centre, rot
+
+
+def arm_ik(sg, shape, target, pole, twist_near=None):
+    """The lift, aim, twist and elbow (degrees) that put the paw's centre on
+    target, with the elbow bent out toward pole; both in the chest's space, for
+    his left arm (sg 1) or right (sg -1). A target out of reach gets a straight
+    arm pointing at it."""
+    l1, l2 = shape.reach
+    sx, sy, sz = shape.shoulder
+    v = Vector(target) - Vector((sg * sx, sy, sz - CHEST_Z))
+    d = clamp(v.length, abs(l1 - l2) + 1e-4, l1 + l2 - 1e-4)
+    u = v.normalized()
+    e = math.acos(clamp((d * d - l1 * l1 - l2 * l2) / (2 * l1 * l2), -1, 1))
+    a = math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1))
+    w = Vector(pole)
+    w = (w - u * w.dot(u)).normalized()
+    to = u * math.cos(a) + w * math.sin(a)                 # the upper arm, toward the elbow
+    b = (u * d - to * (l1 + l2 * math.cos(e))) / (l2 * math.sin(e)) if e > 1e-3 else -w   # the way it bends
+    swing = Vector((0, 0, -1)).rotation_difference(to)
+    theta = math.atan2(b.dot(swing @ Vector((1, 0, 0))), b.dot(swing @ Vector((0, -1, 0))))
+    twist = sg * math.degrees(theta)
+    if twist_near is not None:
+        twist += 360 * round((twist_near - twist) / 360)
+    return dict(lift=math.degrees(math.acos(clamp(-to.z, -1, 1))), aim=math.degrees(math.atan2(sg * to.x, -to.y)),
+                twist=twist, elbow=math.degrees(e))
+
+
+class Rig:
+    """What a move needs to know about the build it's for: how fit he is, and
+    where his paws go to rest on his hips or hold his clipboard."""
+
+    def __init__(self, R):
+        self.shape = R['shape']
+        self.fit = self.shape.fit
+        self.board = R['board']
+        tree = body_tree(R)
+        z = HIPS_Z
+        loc, *_ = tree.ray_cast(Vector((2.0, -0.02, z - PELVIS_Z)), Vector((-1, 0, 0)), 10.0)
+        self.hip = Vector((loc.x + 0.045 * self.shape.paw, -0.035, z - CHEST_Z))   # a paw on his left hip
+
+    def arm(self, side, target, pole, twist_near=None):
+        """An arm reaching for target (chest space, given for his left side and
+        mirrored for his right), its elbow out toward pole (likewise)."""
+        sg = 1 if side == 'L' else -1
+        t, p = Vector(target), Vector(pole)
+        return arm_ik(sg, self.shape, (sg * t.x, t.y, t.z), (sg * p.x, p.y, p.z), twist_near)
+
+    def at(self, x, y, z):
+        """A point given from the floor, as the chest's space sees it at rest."""
+        return Vector((x, y, z - CHEST_Z))
+
+    def hand_on_hip(self, side):
+        return self.arm(side, self.hip, (1.0, 0.55, 0.15))
+
+    def board_point(self, x, y, z):
+        """A point on the clipboard (its own space), in the chest's."""
+        return self.board @ Vector((x, y, z))
+
+
+HIPS_Z = 0.45   # where his paws rest on his hips (he's short in the arm)
 
 
 # --------------------------------------------------------------------------
@@ -1090,6 +1817,7 @@ def arm_rotation(sg, lift, aim, twist):
 
 def apply_pose(R, p):
     rad = math.radians
+    shape = R['shape']
     R['root'].location = (p['root.x'], p['root.y'], p['root.z'])
     R['root'].rotation_euler = (0, 0, rad(p['root.rz']))
     s = p['squash']
@@ -1121,19 +1849,28 @@ def apply_pose(R, p):
         ankle.rotation_euler = (chain.inverted() @ want).to_euler('XYZ', ankle.rotation_euler)
         # The face.
         hp = clamp(p[f'happy.{side}'], 0, 1)
+        sl = clamp(p[f'sleep.{side}'], 0, 1)
+        shut = max(hp, sl)
         op = max(0.05, p[f'eye.{side}'])
-        show(R[f'eye.{side}'], (1 - hp, 1 - hp, op * (1 - hp)))
+        show(R[f'eye.{side}'], (1 - shut, 1 - shut, op * (1 - shut)))
         show(R[f'arc.{side}'], (hp,) * 3)
+        show(R[f'sleep.{side}'], (sl,) * 3)
         bv = clamp(p['brow'], 0, 1)
         show(R[f'brow.{side}'], (bv,) * 3)
         R[f'brow.{side}'].rotation_euler = (0, rad(-sg * p['brow.ang']), 0)
         show(R[f'blush.{side}'], (p['blush'],) * 3)
-        R[f'bicep.{side}'].scale = (0.55 + 0.7 * p['bicep'],) * 3
+        # His biceps: flexed on cue, and in the fitter builds they bunch up as he bends his elbow.
+        bend = smoothstep(25, 115, p[f'arm.{side}.elbow'])
+        R[f'bicep.{side}'].scale = (0.55 + 0.7 * max(p['bicep'], p[f'bicep.{side}'], shape.pump * bend),) * 3
+        show(R[f'thumb.{side}'], (clamp(p[f'thumb.{side}'], 0, 1),) * 3)
+        show(R[f'finger.{side}'], (clamp(p[f'point.{side}'], 0, 1),) * 3)
     sm = clamp(1 - 2.5 * max(p['open'], p['grin']), 0, 1) * p['smile']
     show(R['smile'], (sm, sm, sm * (1 - 0.8 * p['flat'])))
     o = clamp(p['open'], 0, 1.2)
     show(R['mouth'], (0.75 + 0.25 * o, 1, o) if p['grin'] < 0.5 else (0, 0, 0))
     show(R['grin'], (clamp(p['grin'], 0, 1),) * 3)
+    for prop in ('clipboard', 'dumbbell'):
+        show(R[prop], (clamp(p[prop], 0, 1),) * 3)
 
 
 def show(ob, scale):
@@ -1147,6 +1884,7 @@ KEYED = {   # what's keyed on each frame
     'root': ('location', 'rotation_euler'), 'squash': ('scale',), 'pelvis': ('location', 'rotation_euler'),
     'body': ('scale',), 'chest': ('location', 'rotation_euler'), 'head': ('rotation_euler', 'scale'),
     'smile': ('scale', 'hide_render'), 'mouth': ('scale', 'hide_render'), 'grin': ('scale', 'hide_render'),
+    'clipboard': ('scale', 'hide_render'), 'dumbbell': ('scale', 'hide_render'),
 }
 for _s in 'LR':
     KEYED.update({
@@ -1154,28 +1892,38 @@ for _s in 'LR':
         f'hip.{_s}': ('rotation_euler',), f'knee.{_s}': ('rotation_euler',), f'ankle.{_s}': ('rotation_euler',),
         f'eye.{_s}': ('scale', 'hide_render'), f'arc.{_s}': ('scale', 'hide_render'), f'bicep.{_s}': ('scale',),
         f'brow.{_s}': ('scale', 'rotation_euler', 'hide_render'), f'blush.{_s}': ('scale', 'hide_render'),
+        f'sleep.{_s}': ('scale', 'hide_render'), f'thumb.{_s}': ('scale', 'hide_render'),
+        f'finger.{_s}': ('scale', 'hide_render'),
     })
 
 
 def animate(scene, R):
-    """Key every move's poses on the timeline, each from its own hundred."""
-    for i, mv in enumerate(MOVES):
+    """Key every move's poses on the timeline, each from its own hundred. The
+    ears' and tails' swings are all worked out first: once anything is keyed,
+    the keys would win over the poses they're worked out from."""
+    rig = Rig(R)
+    plans = []
+    for mv in MOVES:
+        pose = mv.pose(rig)
+        plans.append((mv, pose, follow_through(R, pose, range(mv.n), FPS)))
+    for i, (mv, pose, swings) in enumerate(plans):
         start = 1 + i * SLOT
-        pose = mv.make(mv.n)
         for f in range(mv.n):
             apply_pose(R, pose(f))
             for name, props in KEYED.items():
                 for prop in props:
                     R[name].keyframe_insert(prop, frame=start + f)
+            for name, turns in swings.items():
+                R[name].rotation_quaternion = turns[f]
+                R[name].keyframe_insert('rotation_quaternion', frame=start + f)
         scene.timeline_markers.new(mv.name, frame=start)
-    follow_through(scene, R)
     scene.frame_start = 1
     scene.frame_end = 1 + (len(MOVES) - 1) * SLOT + MOVES[-1].n - 1
 
 
 # Ears and the band's tails follow the head on springs, so they lag and
 # overshoot. Each is simulated over its move three times round, so it settles
-# into the loop, and the last time round is keyed.
+# into the loop, and the last time round is used.
 DYNAMIC = (
     # pivot, how often it swings (Hz), damping ratio (1 settles without overshooting), how much,
     # and about how far it can swing (degrees)
@@ -1186,46 +1934,49 @@ DYNAMIC = (
 )
 
 
-def follow_through(scene, R):
-    for i, mv in enumerate(MOVES):
-        start = 1 + i * SLOT
-        n = mv.n
-        track = {name: [] for name, *_ in DYNAMIC}
-        for f in range(n):
-            scene.frame_set(start + f)
-            for name, *_ in DYNAMIC:
-                pivot = R[name]
-                parent = pivot.parent.matrix_world.copy()
-                base = Matrix.Translation(pivot.location)
-                track[name].append((parent, parent @ base @ R[name + '.tip']))
-        for name, hz, zeta, gain, limit in DYNAMIC:
+def follow_through(R, pose, times, fps):
+    """How each ear and tail is turned at each of times (frames of the move,
+    at 24 fps; any numbers) in a loop that shows them at fps: their pivots'
+    rotations, by name."""
+    track = {name: [] for name, *_ in DYNAMIC}
+    for f in times:
+        apply_pose(R, pose(f))
+        bpy.context.view_layer.update()
+        for name, *_ in DYNAMIC:
             pivot = R[name]
-            tips = [t for _, t in track[name]]
-            x = spring_follow(tips, hz, zeta)
-            prev = None
-            for f in range(n):
-                parent, tip = track[name][f]
-                moved = tip + (x[f] - tip) * gain
-                inv = parent.inverted()
-                rest = R[name + '.tip']
-                now = inv @ moved - pivot.location
-                q = rest.rotation_difference(now)
-                axis, angle = q.to_axis_angle()
-                lim = math.radians(limit)
-                q = Matrix.Rotation(lim * math.tanh(angle / lim), 3, axis).to_quaternion()   # eases into the limit
-                if prev is not None and prev.dot(q) < 0:
-                    q.negate()
-                pivot.rotation_quaternion = q
-                pivot.keyframe_insert('rotation_quaternion', frame=start + f)
-                prev = q
+            parent = pivot.parent.matrix_world.copy()
+            base = Matrix.Translation(pivot.location)
+            track[name].append((parent, parent @ base @ R[name + '.tip']))
+    turns = {}
+    for name, hz, zeta, gain, limit in DYNAMIC:
+        pivot = R[name]
+        tips = [t for _, t in track[name]]
+        x = spring_follow(tips, hz, zeta, fps)
+        prev = None
+        turns[name] = []
+        for f in range(len(tips)):
+            parent, tip = track[name][f]
+            lagged = tip + (x[f] - tip) * gain
+            inv = parent.inverted()
+            rest = R[name + '.tip']
+            now = inv @ lagged - pivot.location
+            q = rest.rotation_difference(now)
+            axis, angle = q.to_axis_angle()
+            lim = math.radians(limit)
+            q = Matrix.Rotation(lim * math.tanh(angle / lim), 3, axis).to_quaternion()   # eases into the limit
+            if prev is not None and prev.dot(q) < 0:
+                q.negate()
+            turns[name].append(q)
+            prev = q
+    return turns
 
 
-def spring_follow(targets, hz, zeta, cycles=3, sub=8):
-    """A point on a damped spring chasing a looping path of targets."""
+def spring_follow(targets, hz, zeta, fps=FPS, cycles=3, sub=8):
+    """A point on a damped spring chasing a looping path of targets, fps apart."""
     n = len(targets)
     w = TAU * hz
     k, c = w * w, 2 * zeta * w
-    dt = 1.0 / (FPS * sub)
+    dt = 1.0 / (fps * sub)
     x = targets[0].copy()
     v = Vector((0, 0, 0))
     out = [None] * n
@@ -1234,7 +1985,7 @@ def spring_follow(targets, hz, zeta, cycles=3, sub=8):
             if cycle == cycles - 1:
                 out[f] = x.copy()
             a, b = targets[f], targets[(f + 1) % n]
-            tv = (b - a) * FPS
+            tv = (b - a) * fps
             for s in range(sub):
                 t = a.lerp(b, s / sub)
                 acc = -k * (x - t) - c * (v - tv)
@@ -1306,6 +2057,8 @@ def render_settings(scene, samples, res):
         cy.denoising_prefilter = 'ACCURATE'
     except TypeError:   # a build without OpenImageDenoise (Ubuntu's Blender 4.0)
         denoise = False
+        cy.samples = samples * 4
+        print(f'[josh] no denoiser in this Blender: {cy.samples} samples instead', flush=True)
     cy.use_denoising = denoise
     cy.max_bounces = 6
     cy.diffuse_bounces = 3
@@ -1331,7 +2084,8 @@ def render_settings(scene, samples, res):
     return denoise
 
 
-def build(args):
+def make_scene(shape=None):
+    """A fresh scene: Josh in a build, his props, the camera and the lights."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     prefs = bpy.context.preferences
     prefs.filepaths.save_version = 0                 # no josh.blend1
@@ -1339,8 +2093,14 @@ def build(args):
     scene = bpy.context.scene
     scene.name = 'Josh'
     mats = make_materials()
-    R = build_josh(scene, mats)
+    R = build_josh(scene, mats, shape)
     stage(scene, mats)
+    return scene, R
+
+
+def build(args):
+    """The cub, with every move keyed on the timeline: josh.blend, and the intro."""
+    scene, R = make_scene()
     t = time.time()
     animate(scene, R)
     print(f'[josh] keyed {sum(m.n for m in MOVES)} frames in {time.time() - t:.1f}s', flush=True)
@@ -1374,26 +2134,77 @@ def render(scene, args, moves, stills):
         print(f'[josh] rendered {total} frames, {(time.time() - t_all) / total:.1f}s each', flush=True)
 
 
+SPRING_STEPS = 2   # the springs on his ears and tails see two steps for every app frame
+
+
+def render_app(args, clips, stills):
+    """The app's clips, build by build. Each build gets a fresh scene with
+    nothing keyed, and each frame is posed straight from its move at its exact
+    moment, so a clip loops evenly whatever its frame count."""
+    root = BUILD / ('app_stills' if stills else 'app')
+    total, t_all = 0, time.time()
+    for build_name, fit in BUILDS:
+        mine = [c for c in clips if c.build == build_name]
+        if not mine:
+            continue
+        scene, R = make_scene(Shape(fit))
+        render_settings(scene, args.samples, args.res)
+        rig = Rig(R)
+        for clip in mine:
+            mv = MOVE[clip.source]
+            pose = mv.pose(rig)
+            times = clip.times(mv.n)
+            step = mv.n / (clip.frames * SPRING_STEPS)
+            swings = follow_through(R, pose, [f + j * step for f in times for j in range(SPRING_STEPS)],
+                                    APP_FPS * SPRING_STEPS)
+            folder = root / build_name / clip.move
+            folder.mkdir(parents=True, exist_ok=True)
+            frames = clip.keys if stills else range(clip.frames)
+            if not stills:
+                for old in folder.glob('*.png'):
+                    if int(old.stem) >= clip.frames:
+                        old.unlink()
+            t = time.time()
+            for i in frames:
+                path = folder / f'{i:03d}.png'
+                if args.resume and path.exists():
+                    continue
+                apply_pose(R, pose(times[i]))
+                for name, turns in swings.items():
+                    R[name].rotation_quaternion = turns[i * SPRING_STEPS]
+                scene.render.filepath = str(path)
+                bpy.ops.render.render(write_still=True)
+                total += 1
+            print(f'[josh] {build_name}/{clip.move}: {len(frames)} frames in {time.time() - t:.0f}s', flush=True)
+    if total:
+        print(f'[josh] rendered {total} frames, {(time.time() - t_all) / total:.1f}s each', flush=True)
+
+
 # --------------------------------------------------------------------------
 # Previews (Pillow and ffmpeg, no Blender needed)
 
 
+def font(name, size):
+    from PIL import ImageFont
+    try:
+        return ImageFont.truetype(str(FONTS / name), size)
+    except OSError:
+        return ImageFont.load_default()
+
+
+def rgb(hexstr):
+    h = hexstr.lstrip('#')
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def scaled(img, size):
+    """Downscale with premultiplied alpha (Lanczos), so edges keep no dark fringe."""
+    from PIL import Image
+    return img.convert('RGBa').resize(size, Image.LANCZOS).convert('RGBA')
+
+
 def post(args, moves, stills):
-    from PIL import Image, ImageDraw, ImageFont
-
-    def font(name, size):
-        try:
-            return ImageFont.truetype(str(FONTS / name), size)
-        except OSError:
-            return ImageFont.load_default()
-
-    def rgb(hexstr):
-        h = hexstr.lstrip('#')
-        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
-
-    def scaled(img, size):
-        """Downscale with premultiplied alpha, so edges keep no dark fringe."""
-        return img.convert('RGBa').resize(size, Image.LANCZOS).convert('RGBA')
+    from PIL import Image, ImageDraw
 
     src = BUILD / ('stills' if stills else 'render')
     frames = {}
@@ -1526,20 +2337,223 @@ def post(args, moves, stills):
             break
 
 
-def run_post(args, moves, stills):
+def post_app(args, clips, stills):
+    """The app's frames (WebP with alpha, 240 px), manifest.json, sheet_app.png
+    and growth.gif, from the raw renders. Frames are made for the clips asked
+    for; the manifest, sheet and GIF cover every clip that has its frames."""
+    from PIL import Image
+
+    src = BUILD / ('app_stills' if stills else 'app')
+    if stills:
+        app_stills_sheet(clips, src)
+        return
+    dest = OUT / 'app'
+    for clip in clips:
+        paths = [src / clip.build / clip.move / f'{i:03d}.png' for i in range(clip.frames)]
+        if not all(p.exists() for p in paths):
+            print(f'[josh] no renders for {clip.build}/{clip.move} in {src}, skipping it', flush=True)
+            continue
+        folder = dest / clip.build / clip.move
+        if folder.exists():
+            shutil.rmtree(folder)
+        folder.mkdir(parents=True)
+        for i, path in enumerate(paths):
+            # Lossy at quality 80; its alpha is off by at most 1/255, and encodes 50 times faster than lossless.
+            scaled(Image.open(path), (APP_SIZE, APP_SIZE)).save(folder / f'{i:03d}.webp', 'WEBP', quality=80,
+                                                                alpha_quality=90, method=6)
+    present = []
+    for clip in app_clips():
+        folder = dest / clip.build / clip.move
+        if folder.is_dir():
+            count = len(list(folder.glob('*.webp')))
+            if count != clip.frames:
+                raise RuntimeError(f'{folder} has {count} frames, not {clip.frames}')
+            present.append(clip)
+    if not present:
+        return
+    write_manifest(present, dest)
+    sheet_app(present, dest, src)
+    growth_gif(present, dest, src)
+    size = sum(p.stat().st_size for p in dest.rglob('*') if p.is_file())
+    print(f'[josh] {dest.relative_to(REPO)}: {len(present)} clips, {sum(c.frames for c in present)} frames, '
+          f'{size / 1e6:.2f} MB', flush=True)
+
+
+def look_label(day):
+    return f'DAY {day}+' if day == LOOKS[-1][0] else f'DAY {day}'
+
+
+def write_manifest(clips, dest):
+    """manifest.json: what the app needs to play every clip. Each clip's
+    seconds is its frames over its fps, one loop."""
+    clip_rows = [dict(build=c.build, move=c.move, fps=APP_FPS, frames=c.frames, seconds=round(c.seconds, 4),
+                      rest=c.rest) for c in clips]
+    head = dict(fps=APP_FPS, size=APP_SIZE, path='<build>/<move>/NNN.webp',
+                builds=[dict(name=b, fit=fit) for b, fit in BUILDS],
+                looks=[dict(day=day, label=look_label(day), build=b, move=m) for day, b, m in LOOKS])
+    lines = ['{']
+    for key, value in head.items():
+        if isinstance(value, list):
+            items = ',\n'.join('    ' + json.dumps(v, separators=(', ', ': ')) for v in value)
+            lines.append(f'  "{key}": [\n{items}\n  ],')
+        else:
+            lines.append(f'  "{key}": {json.dumps(value)},')
+    items = ',\n'.join('    ' + json.dumps(v, separators=(', ', ': ')) for v in clip_rows)
+    lines.append(f'  "clips": [\n{items}\n  ]')
+    text = '\n'.join(lines) + '\n}\n'
+    assert json.loads(text)['clips'] == clip_rows
+    (dest / 'manifest.json').write_text(text)
+    print(f'[josh] {(dest / "manifest.json").relative_to(REPO)}: {len(clips)} clips', flush=True)
+
+
+def clip_frame(clip, i, dest, src, size):
+    """One frame of a clip at size: from its raw render if there is one, else its WebP."""
+    from PIL import Image
+    raw = src / clip.build / clip.move / f'{i:03d}.png'
+    return scaled(Image.open(raw if raw.exists() else dest / clip.build / clip.move / f'{i:03d}.webp'),
+                  (size, size))
+
+
+def sheet_app(clips, dest, src):
+    """sheet_app.png: each clip's rest frame, a row per build, then the seven looks."""
+    from PIL import Image, ImageDraw
+
+    have = {(c.build, c.move): c for c in clips}
+    fits = dict(BUILDS)
+    rows = [b for b, _ in BUILDS if any(c.build == b for c in clips)]
+    looks = [(day, have[(b, m)]) for day, b, m in LOOKS if (b, m) in have]
+    cell, gap, label_w, margin, head_h, row_h = 180, 6, 170, 40, 132, 222
+    cols = max(len(EVERYDAY) + len(EXTRAS.get(b, ())) for b in rows)
+    width = margin * 2 + label_w + cols * cell + (cols - 1) * gap
+    height = head_h + len(rows) * row_h + (30 + cell + 64 if looks else 0) + margin
+    sheet = Image.new('RGBA', (width, height), rgb(APP_BG) + (255,))
+    draw = ImageDraw.Draw(sheet)
+    grey, dim = (160, 156, 176), (120, 116, 136)
+    draw.text((margin, 34), 'JOSH', font=font('BarlowCondensed-ExtraBold.ttf', 54), fill=rgb(APP_PAPER))
+    draw.text((margin + 118, 42), 'in the app: four builds, as he grows with the streak',
+              font=font('DMSans-Medium.ttf', 26), fill=rgb(APP_PAPER))
+    draw.text((margin + 118, 76), f'Each clip\'s rest frame, the still to hold. {APP_SIZE} px, {APP_FPS} fps, '
+                                  'and every clip loops.', font=font('DMSans-Regular.ttf', 19), fill=grey)
+    caption = font('DMSans-Regular.ttf', 16)
+    for r, b in enumerate(rows):
+        y = head_h + r * row_h
+        draw.text((margin, y + 52), b.upper(), font=font('BarlowCondensed-ExtraBold.ttf', 40), fill=rgb(APP_ORANGE))
+        draw.text((margin, y + 100), f'fit {fits[b]:.1f}', font=font('DMSans-Regular.ttf', 19), fill=grey)
+        for k, m in enumerate(EVERYDAY + EXTRAS.get(b, ())):
+            c = have.get((b, m))
+            if c:
+                x = margin + label_w + k * (cell + gap)
+                sheet.alpha_composite(clip_frame(c, c.rest, dest, src, cell), (x, y))
+                draw.text((x + cell // 2, y + cell + 4), m, font=caption, fill=grey if m in EVERYDAY else
+                          rgb(APP_ORANGE), anchor='mt')
+    if looks:
+        y = head_h + len(rows) * row_h + 30
+        draw.text((margin, y + 40), 'HIS', font=font('BarlowCondensed-ExtraBold.ttf', 40), fill=rgb(APP_ORANGE))
+        draw.text((margin, y + 82), 'SEVEN LOOKS', font=font('BarlowCondensed-ExtraBold.ttf', 40),
+                  fill=rgb(APP_ORANGE))
+        draw.text((margin, y + 132), 'one per streak', font=font('DMSans-Regular.ttf', 19), fill=grey)
+        draw.line((margin, y - 14, width - margin, y - 14), fill=(52, 49, 64), width=2)
+        for k, (day, c) in enumerate(looks):
+            x = margin + label_w + k * (cell + gap)
+            sheet.alpha_composite(clip_frame(c, c.rest, dest, src, cell), (x, y))
+            draw.text((x + cell // 2, y + cell + 2), look_label(day), font=font('BarlowCondensed-ExtraBold.ttf', 30),
+                      fill=rgb(APP_PAPER), anchor='mt')
+            draw.text((x + cell // 2, y + cell + 38), f'{c.build} · {c.move}', font=caption, fill=dim, anchor='mt')
+    path = OUT / 'sheet_app.png'
+    sheet.convert('RGB').save(path, optimize=True)
+    print(f'[josh] {path.relative_to(REPO)}', flush=True)
+
+
+def growth_gif(clips, dest, src, max_bytes=3.0e6):
+    """growth.gif: the seven looks one after another, each for two seconds or
+    more, under its day. Smaller and fewer colours until it's under max_bytes."""
+    from PIL import Image, ImageDraw
+
+    ffmpeg = shutil.which('ffmpeg')
+    if not ffmpeg:
+        print('[josh] no ffmpeg: skipping growth.gif', flush=True)
+        return
+    have = {(c.build, c.move): c for c in clips}
+    looks = [(day, have[(b, m)]) for day, b, m in LOOKS if (b, m) in have]
+    if not looks:
+        return
+    gif = OUT / 'growth.gif'
+    for size, colors in ((300, 128), (280, 96), (256, 64)):
+        w, h = size, size * 11 // 10 // 2 * 2
+        frames = {id(c): [clip_frame(c, i, dest, src, size) for i in range(c.frames)] for _, c in looks}
+        cmd = [ffmpeg, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{w}x{h}',
+               '-r', str(APP_FPS), '-i', '-', '-vf',
+               f'split[a][b];[a]palettegen=max_colors={colors}:stats_mode=full[p];'
+               '[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle', '-loop', '0', str(gif)]
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+        day_font = font('BarlowCondensed-ExtraBold.ttf', size * 44 // 300)
+        sub_font = font('DMSans-Medium.ttf', size * 17 // 300)
+        for day, c in looks:
+            reps = max(1, math.ceil(2.0 / c.seconds))
+            for i in range(reps * c.frames):
+                a = min(1.0, (i + 1) / 4)   # the label fades in
+                canvas = Image.new('RGBA', (w, h), rgb(APP_BG) + (255,))
+                canvas.alpha_composite(frames[id(c)][i % c.frames], (0, h - size))
+                d = ImageDraw.Draw(canvas)
+                d.text((w // 2, size * 30 // 300), look_label(day), font=day_font, anchor='mm',
+                       fill=tuple(int(mix(p, q, a)) for p, q in zip(rgb(APP_BG), rgb(APP_ORANGE))))
+                d.text((w // 2, size * 62 // 300), c.build, font=sub_font, anchor='mm',
+                       fill=tuple(int(mix(p, q, a)) for p, q in zip(rgb(APP_BG), rgb(APP_PAPER))))
+                proc.stdin.write(canvas.convert('RGB').tobytes())
+        proc.stdin.close()
+        if proc.wait():
+            raise RuntimeError('ffmpeg failed making growth.gif')
+        print(f'[josh] {gif.relative_to(REPO)}: {gif.stat().st_size / 1e6:.2f} MB at {w}x{h}, {colors} colours',
+              flush=True)
+        if gif.stat().st_size < max_bytes:
+            break
+
+
+def app_stills_sheet(clips, src):
+    """A quick look at --stills: each clip's key frames in a row, its rest frame marked."""
+    from PIL import Image, ImageDraw
+
+    rows = [c for c in clips if all((src / c.build / c.move / f'{i:03d}.png').exists() for i in c.keys)]
+    if not rows:
+        return
+    cell, label_w = 160, 170
+    cols = max(len(c.keys) for c in rows)
+    sheet = Image.new('RGBA', (label_w + cols * cell, len(rows) * (cell + 18)), rgb(APP_BG) + (255,))
+    draw = ImageDraw.Draw(sheet)
+    small = font('DMSans-Regular.ttf', 15)
+    for r, c in enumerate(rows):
+        y = r * (cell + 18)
+        draw.text((10, y + cell // 2), f'{c.build} {c.move}', font=font('DMSans-Medium.ttf', 18),
+                  fill=rgb(APP_PAPER), anchor='lm')
+        for k, i in enumerate(c.keys):
+            x = label_w + k * cell
+            sheet.alpha_composite(scaled(Image.open(src / c.build / c.move / f'{i:03d}.png'), (cell, cell)), (x, y))
+            draw.text((x + cell // 2, y + cell + 1), f'{i:02d}' + (' rest' if i == c.rest else ''), font=small,
+                      fill=rgb(APP_ORANGE) if i == c.rest else (140, 136, 156), anchor='mt')
+    path = BUILD / 'app_stills_sheet.png'
+    sheet.convert('RGB').save(path)
+    print(f'[josh] {path.relative_to(REPO)}', flush=True)
+
+
+def run_post(args, picked, stills):
     import importlib.util
     if importlib.util.find_spec('PIL') is None:
         python = shutil.which('python3') or shutil.which('python')
         if not python:
             print('[josh] no Pillow and no python3 for the previews; run with --post-only later', flush=True)
             return
-        cmd = [python, str(Path(__file__).resolve()), '--post-only', '--moves', ','.join(m.name for m in moves)]
+        cmd = [python, str(Path(__file__).resolve()), '--post-only']
+        if args.intro:
+            cmd += ['--intro', '--moves', ','.join(m.name for m in picked)]
+        else:
+            cmd += ['--builds', ','.join(b for b, _ in BUILDS if any(c.build == b for c in picked)),
+                    '--moves', ','.join(sorted({c.move for c in picked}))]
         if stills:
             cmd.append('--stills')
         print('[josh] previews with', python, flush=True)
         subprocess.run(cmd, check=True)
         return
-    post(args, moves, stills)
+    (post if args.intro else post_app)(args, picked, stills)
 
 
 # --------------------------------------------------------------------------
@@ -1554,36 +2568,47 @@ def parse_args():
     else:   # blender -b -P build_josh.py, with nothing for the script
         argv = []
     ap = argparse.ArgumentParser(description='Build, animate and render Josh in 3D.')
-    ap.add_argument('--moves', default=','.join(m.name for m in MOVES),
-                    help='which moves to render, comma separated (all are always built)')
-    ap.add_argument('--samples', type=int, default=48, help='Cycles samples per pixel (48)')
-    ap.add_argument('--res', type=int, default=512, help='render size in pixels (512)')
+    ap.add_argument('--intro', action='store_true',
+                    help="the intro's six moves (frames/, sheet.png, the previews) instead of the app's clips")
+    ap.add_argument('--builds', default=','.join(b for b, _ in BUILDS),
+                    help="which builds to render the app's clips for, comma separated (all)")
+    ap.add_argument('--moves', default='',
+                    help="which moves to render, comma separated (all): the app's, or with --intro the intro's")
+    ap.add_argument('--samples', type=int, help='Cycles samples per pixel (40 for the app, 48 for the intro)')
+    ap.add_argument('--res', type=int, help=f'render size in pixels ({APP_RES} for the app, 512 for the intro)')
     ap.add_argument('--stills', action='store_true',
-                    help="render only each move's key frames, to app/build/josh3d/, for a quick look")
+                    help="render only each clip's (or move's) key frames, to app/build/josh3d/, for a quick look")
     ap.add_argument('--resume', action='store_true', help='keep frames already rendered')
     ap.add_argument('--no-render', action='store_true', help='build the scene and save josh.blend only')
-    ap.add_argument('--post-only', action='store_true', help='only make the previews from earlier renders')
+    ap.add_argument('--post-only', action='store_true', help='only make the frames and previews from earlier renders')
     args = ap.parse_args(argv)
+    if args.samples is None:
+        args.samples = 48 if args.intro else 40
+    if args.res is None:
+        args.res = 512 if args.intro else APP_RES
     names = [m.strip() for m in args.moves.split(',') if m.strip()]
-    unknown = sorted(set(names) - {m.name for m in MOVES})
+    known = INTRO if args.intro else tuple(APP_MOVES)
+    unknown = sorted(set(names) - set(known))
     if unknown:
-        ap.error('unknown moves: ' + ', '.join(unknown))
-    return args, [m for m in MOVES if m.name in names]
+        ap.error('unknown moves: ' + ', '.join(unknown) + ' (there are: ' + ', '.join(known) + ')')
+    if args.intro:
+        return args, [MOVE[m] for m in INTRO if not names or m in names]
+    builds = [b.strip() for b in args.builds.split(',') if b.strip()]
+    unknown = sorted(set(builds) - {b for b, _ in BUILDS})
+    if unknown:
+        ap.error('unknown builds: ' + ', '.join(unknown))
+    return args, [c for c in app_clips() if c.build in builds and (not names or c.move in names)]
 
 
 def main():
-    args, moves = parse_args()
+    args, picked = parse_args()
     if args.post_only or bpy is None:
         if not args.post_only:
-            print('[josh] no Blender here: making the previews from earlier renders only', flush=True)
-        post(args, moves, args.stills)
+            print('[josh] no Blender here: making the frames and previews from earlier renders only', flush=True)
+        (post if args.intro else post_app)(args, picked, args.stills)
         return
     t = time.time()
-    scene = build(args)
-    denoise = render_settings(scene, args.samples, args.res)
-    if not denoise:
-        scene.cycles.samples = args.samples * 4
-        print(f'[josh] no denoiser in this Blender: {scene.cycles.samples} samples instead', flush=True)
+    scene = build(args) if args.intro or not args.stills else None   # the cub, every move keyed
     if not args.stills:
         OUT.mkdir(parents=True, exist_ok=True)
         scene.frame_set(1)
@@ -1592,8 +2617,12 @@ def main():
         print(f'[josh] saved {(OUT / "josh.blend").relative_to(REPO)}', flush=True)
     if args.no_render:
         return
-    render(scene, args, moves, args.stills)
-    run_post(args, moves, args.stills)
+    if args.intro:
+        render_settings(scene, args.samples, args.res)
+        render(scene, args, picked, args.stills)
+    else:
+        render_app(args, picked, args.stills)
+    run_post(args, picked, args.stills)
     print(f'[josh] done in {(time.time() - t) / 60:.1f} min with Blender {bpy.app.version_string}', flush=True)
 
 
