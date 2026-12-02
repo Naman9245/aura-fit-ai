@@ -4,7 +4,7 @@ One script makes everything: the model and its rig, the looping moves, four
 body builds he grows through with the user's streak, the renders (Cycles on
 the CPU) and the previews, in design/josh3d/:
 
-    josh.blend                    the scene (the cub); every move is on the timeline, named by markers
+    josh.blend                    the cub, with every move on the timeline, named by markers
     app/<build>/<move>/NNN.webp   the app's clips: 240 px, 12 fps, with alpha
     app/manifest.json             every clip: its build, move, fps, frames, seconds and rest frame
     sheet_app.png                 a key frame of every clip, and the seven streak looks
@@ -21,10 +21,10 @@ Run it from anywhere:
 
 It needs Blender 4.0 or newer. It also runs with Blender as a Python module
 (pip install bpy==5.3.0 Pillow) as `python app/tool/josh3d/build_josh.py`.
-Raw renders go to app/build/josh3d/, which git ignores. The previews need
-Pillow (and ffmpeg for the intro's); if Blender's own Python has no Pillow,
-that step runs with the system's python3 (`python3 build_josh.py --post-only`
-does just that step).
+Raw renders go to app/build/josh3d/, which git ignores. The frames and
+previews need Pillow, and the GIFs and MP4 ffmpeg; if Blender's own Python
+has no Pillow, that step runs with the system's python3 (`python3
+build_josh.py --post-only` does just that step).
 
 Josh is an original character: a chubby panda cub in an orange sweatband,
 wristbands and sneakers. Keep him that way: no costume, shorts, sash or belt,
