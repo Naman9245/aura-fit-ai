@@ -1,14 +1,15 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:aurafit/core/error_reporter.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/features/opening/goo.dart';
 import 'package:aurafit/features/opening/opening_timeline.dart';
-import 'package:aurafit/widgets/josh_moves.dart';
-import 'package:aurafit/widgets/josh_rig.dart';
+import 'package:aurafit/widgets/josh_clips.dart';
+import 'package:aurafit/widgets/josh_player.dart';
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -99,11 +100,32 @@ class _OpeningOverlayState extends ConsumerState<OpeningOverlay>
   );
   bool _over = false;
 
+  /// Josh's frame on show, once his clip is decoding.
+  final _josh = ValueNotifier<ui.Image?>(null);
+  JoshStepper? _stepper;
+
   @override
   void initState() {
     super.initState();
     ref.listenManual(openingSkipProvider, (_, _) => _skip());
     _clock.start();
+    // Decoding starts now; he isn't needed until the logo has played.
+    final clip = openingJoshClip(widget.cut);
+    JoshFrames.codec(clip).then(
+      (codec) {
+        if (_over || !mounted) {
+          codec.dispose();
+          return;
+        }
+        final stepper = JoshStepper(codec, clip.frames)..want(0);
+        stepper.image.addListener(() => _josh.value = stepper.image.value);
+        _stepper = stepper;
+      },
+      onError: (Object error, StackTrace stack) {
+        // He's then drawn as the cream shape the dots made.
+        reportAuraError(error, stack, where: 'opening_josh');
+      },
+    );
   }
 
   void _tick(Duration elapsed) {
@@ -112,6 +134,10 @@ class _OpeningOverlayState extends ConsumerState<OpeningOverlay>
     _seconds += math.min(step, _longestStep);
     final total = widget.cut.seconds;
     _play.value = (_seconds / total).clamp(0.0, 1.0);
+    final frame = openingFrame(widget.cut, _seconds, dot: 1);
+    if (frame.colour > 0) {
+      _stepper?.want(openingJoshClip(widget.cut).frameAt(frame.joshSeconds));
+    }
     if (_seconds >= total) _finish();
   }
 
@@ -137,6 +163,8 @@ class _OpeningOverlayState extends ConsumerState<OpeningOverlay>
 
   @override
   void dispose() {
+    _stepper?.dispose();
+    _josh.dispose();
     _clock.dispose();
     _play.dispose();
     _fade.dispose();
@@ -164,7 +192,11 @@ class _OpeningOverlayState extends ConsumerState<OpeningOverlay>
                 onTap: _skip,
                 child: RepaintBoundary(
                   child: CustomPaint(
-                    painter: OpeningPainter(cut: widget.cut, time: _play),
+                    painter: OpeningPainter(
+                      cut: widget.cut,
+                      time: _play,
+                      josh: _josh,
+                    ),
                     child: const SizedBox.expand(),
                   ),
                 ),
@@ -177,19 +209,31 @@ class _OpeningOverlayState extends ConsumerState<OpeningOverlay>
 }
 
 /// Draws the opening at [time] (0 to 1) through [cut], full screen.
+/// Josh's clip in [cut]: a jump on the full opening, a happy bounce on the
+/// quick one.
+JoshClip openingJoshClip(OpeningCut cut) =>
+    heroClip(cut == OpeningCut.full ? JoshHero.jump : JoshHero.happy);
+
 class OpeningPainter extends CustomPainter {
-  OpeningPainter({required this.cut, required this.time})
-    : super(repaint: time);
+  OpeningPainter({required this.cut, required this.time, this.josh})
+    : super(repaint: Listenable.merge([time, josh]));
 
   final OpeningCut cut;
   final Animation<double> time;
+
+  /// Josh's frame on show, once his clip is decoding. Until then he's the
+  /// cream shape the dots made.
+  final ValueListenable<ui.Image?>? josh;
 
   static const _ink = AuraColors.black;
   static const _cream = AuraColors.paper;
   static const _guide = AuraColors.faint;
 
   /// Colour spreads out from Josh's nose.
-  static const _nose = Offset(100, 81);
+  static const _nose = Offset(100, 96);
+
+  /// Where Josh is drawn: his clip's frame, standing on the grid's floor.
+  static const _grid = Rect.fromLTWH(0, 0, 200, 230);
 
   List<List<Offset>>? _dashes;
   double _dashScale = 0;
@@ -278,20 +322,26 @@ class OpeningPainter extends CustomPainter {
     if (frame.colour > 0) {
       canvas.save();
       if (frame.colour < 1) canvas.clipPath(Path()..addOval(reached));
-      JoshRig(_josh(frame.joshSeconds), JoshGrowth.day1).paint(canvas);
+      _paintJosh(canvas);
       canvas.restore();
     }
   }
 
-  /// Josh [seconds] into his move: a cheer on the full opening, a wave on
-  /// the quick one. He eases into it from standing, as the goo left him.
-  JoshPose _josh(double seconds) {
-    final move = cut == OpeningCut.full ? JoshMove.cheer : JoshMove.wave;
-    final into = Curves.easeInOut.transform((seconds / 0.3).clamp(0.0, 1.0));
-    return JoshPose.lerp(
-      JoshMove.idle.at(0).copyWith(seconds: seconds),
-      move.at(seconds),
-      into,
+  void _paintJosh(Canvas canvas) {
+    final image = josh?.value;
+    if (image == null) return;
+    final source = Rect.fromLTWH(
+      0,
+      0,
+      image.width.toDouble(),
+      image.height.toDouble(),
+    );
+    final fitted = applyBoxFit(BoxFit.contain, source.size, _grid.size);
+    canvas.drawImageRect(
+      image,
+      source,
+      Alignment.bottomCenter.inscribe(fitted.destination, _grid),
+      Paint()..filterQuality = FilterQuality.medium,
     );
   }
 
@@ -472,7 +522,8 @@ class OpeningPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(OpeningPainter old) => old.cut != cut || old.time != time;
+  bool shouldRepaint(OpeningPainter old) =>
+      old.cut != cut || old.time != time || old.josh != josh;
 }
 
 double _part(double t, double from, double to) =>

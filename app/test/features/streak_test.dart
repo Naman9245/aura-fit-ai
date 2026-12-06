@@ -41,12 +41,9 @@ void main() {
     );
     expect(
       streakLine(5),
-      'Josh is lifting. 10 more days and he earns his wristbands.',
+      'Josh is lifting. 10 more days and his arms get stronger.',
     );
-    expect(
-      streakLine(30),
-      'Josh is fit, abs and all. 15 more days and he\'s strong.',
-    );
+    expect(streakLine(30), 'Josh is fit. 15 more days and his abs show.');
     expect(streakLine(60), 'Josh is nearly there. 30 more days to beast mode.');
     expect(streakLine(90), startsWith('Beast mode.'));
     expect(nextStageAt(0), 5);

@@ -3,20 +3,24 @@ import 'dart:ui' as ui;
 
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/widgets/josh.dart';
+import 'package:aurafit/widgets/josh_clips.dart';
+import 'package:aurafit/widgets/josh_player.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// Draws every one of Josh's looks and moods on one sheet, to look him over
-// after changing his painter:
+// Draws Josh in every one of his looks and moods, at rest, on one sheet, to
+// check which clip plays where after changing them:
 //
 //   flutter test tool/render_josh_test.dart
 //
-// The sheet lands in build/josh/sheet.png.
+// The sheet lands in build/josh/sheet.png. A row per look, a column per
+// mood, then each look's own pose.
 
 void main() {
   testWidgets('render Josh', (tester) async {
+    // The font his sleeping Z's use; tests draw with a stand-in otherwise.
     final barlow = FontLoader('BarlowCondensed')
       ..addFont(
         Future.value(
@@ -27,6 +31,8 @@ void main() {
         ),
       );
     await barlow.load();
+    JoshFrames.debugReset();
+    await tester.runAsync(() => JoshFrames.warm(allJoshClips));
 
     const backgrounds = [
       AuraColors.sky,
@@ -34,13 +40,16 @@ void main() {
       AuraColors.mint,
       AuraColors.yellow,
       AuraColors.ink,
-      Color(0xFF24212E),
+      AuraColors.surface,
+      AuraColors.accent,
     ];
-    const cell = 180.0;
-    final width = cell * JoshMood.values.length;
-    final height = cell * 1.15 * JoshGrowth.values.length;
+    const cell = 160.0;
+    final columns = JoshMood.values.length + 1;
     tester.view
-      ..physicalSize = Size(width, height)
+      ..physicalSize = Size(
+        cell * columns,
+        cell * 1.15 * JoshGrowth.values.length,
+      )
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -62,6 +71,15 @@ void main() {
                           color: backgrounds[i],
                           child: Josh(mood: mood, stage: stage, width: cell),
                         ),
+                      ColoredBox(
+                        color: backgrounds.last,
+                        child: Josh(
+                          mood: JoshMood.proud,
+                          stage: stage,
+                          move: stage.signature,
+                          width: cell,
+                        ),
+                      ),
                     ],
                   ),
               ],
@@ -75,6 +93,7 @@ void main() {
     final bytes = await tester.runAsync(() async {
       final image = await boundary.toImage();
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
       return data!.buffer.asUint8List();
     });
     File('build/josh/sheet.png')

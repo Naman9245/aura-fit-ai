@@ -28,7 +28,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/services/data_export.dart` | The JSON and CSV export |
 | `lib/services/rounding.dart` | Rounding that matches Python's `round()` |
 | `lib/features/opening/` | The opening as the app starts: the goo between circles (`goo.dart`), the logo and what shows when (`opening_timeline.dart`), and drawing and playing it over the app (`opening.dart`) |
-| `lib/features/intro/` | Josh's five-screen intro before onboarding |
+| `lib/features/intro/` | Josh's five-screen intro before onboarding: a headline, his move and his line on each |
 | `lib/features/onboarding/`, `targets/`, `profile/`, `account/` | Onboarding, the targets and how they were worked out, My details, sign-in and the account sheet |
 | `lib/features/shell/` | The four tabs (Today, Train, Food, Progress), the draggable tab pill and the Yesterday/Today switch they share |
 | `lib/features/today/` | Today: Josh's card, today's goals, calories, protein, water, steps, weight, the next meal; and their sheets |
@@ -36,9 +36,9 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/features/nutrition/` | The meal logger: search results, the portion wheel, oil, macros; the egg, chicken and paneer cards and builders (`log_meal_families.dart`) |
 | `lib/features/train/` | Train: the training setup, the week strip, the day's exercises, the workout screen, editing a workout and the exercise picker, steps |
 | `lib/features/progress/` | Progress: Josh's streak, the calendar and its day bubble, the weight trend |
-| `lib/widgets/josh.dart` | Josh, the mascot: the widget, his six moods and the move each one plays, and what screen readers hear |
-| `lib/widgets/josh_rig.dart` | How Josh is drawn, from his character sheets: a puppet with shoulders, elbows, hips and knees, seven looks from day 1 to day 90+, and his faces, hands and props. Drawn by `josh.dart` and the opening |
-| `lib/widgets/josh_moves.dart` | His moves, each a loop of poses he eases between: walking in, walking, waving, coaching with a clipboard, cheering, lifting, a set mid-workout, flexing, asleep |
+| `lib/widgets/josh.dart` | Josh, the mascot: the widget, his six moods and the move each plays, his seven looks, and what screen readers hear |
+| `lib/widgets/josh_clips.dart` | Josh's 3D clips: their builds and moves, and `josh_clips.g.dart`, which `tool/pack_josh3d.py` writes |
+| `lib/widgets/josh_player.dart` | Plays a clip: decodes one frame at a time, plays for a while then rests on the clip's resting frame, holds still when the phone asks for less motion, and draws his Z's and sparkles |
 | `lib/widgets/motion.dart` | The shared motion: cards that rise in, numbers that count, bars that fill, presses; all still when the phone asks for less motion |
 | `lib/widgets/portion_wheel_picker.dart` | The unit cards and number wheel for portions, and how amounts read ("2 eggs + gravy") |
 | `android/app/src/main/kotlin/.../MainActivity.kt` | The share, steps, speech, files and widget channels |
@@ -48,9 +48,10 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `tool/build_food_catalogue.py` | The food list: the seed, later fixes (`LATER_FIXES`) and added foods (`ADDED_FOODS`), written to `assets/foods.json` |
 | `tool/screenshots_test.dart` | Draws every screen, at normal and large text |
 | `tool/render_josh_test.dart` | Draws every look and mood of Josh, at rest, to `build/josh/sheet.png` |
+| `tool/josh3d/build_josh.py` | Builds 3D Josh in Blender (model, rig, moves, four builds) and renders his frames to `../design/josh3d/` |
+| `tool/pack_josh3d.py` | Packs those frames into the app's clips in `assets/josh3d/` and writes `lib/widgets/josh_clips.g.dart` |
 | `tool/render_icon_test.dart` | Draws the launcher icon |
 | `tool/opening_frames_test.dart` | Draws the opening frame by frame, 30 a second, to `build/opening/` |
-| `tool/josh_preview_test.dart` | Draws the new Josh: his seven looks, his moves and faces, and a reel's frames, to `build/josh/` |
 
 ## Commands
 
@@ -58,7 +59,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 flutter test                                # every test
 flutter test tool/screenshots_test.dart     # screenshots to build/screenshots/
 flutter test tool/opening_frames_test.dart  # the opening's frames to build/opening/
-flutter test tool/josh_preview_test.dart    # the new Josh's sheets and reel to build/josh/
+python tool/pack_josh3d.py                  # after Josh's renders change
 dart run build_runner build                 # after changing a Drift table
 dart format lib test tool                   # CI fails on unformatted code
 python tool/build_food_catalogue.py         # after changing the food lists

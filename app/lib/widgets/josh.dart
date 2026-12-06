@@ -1,19 +1,18 @@
-import 'package:aurafit/widgets/josh_moves.dart';
-import 'package:aurafit/widgets/josh_rig.dart';
+import 'package:aurafit/widgets/josh_clips.dart';
+import 'package:aurafit/widgets/josh_player.dart';
 import 'package:flutter/material.dart';
 
-export 'josh_moves.dart' show JoshMove, JoshSignature;
-export 'josh_rig.dart' show JoshGrowth;
+export 'josh_clips.dart' show JoshBuild, JoshHero, JoshMove;
 
 /// How Josh feels. He is never sad or angry at the person using the app.
 enum JoshMood {
-  /// Hello, the intro, logging food: he waves.
+  /// Hello, logging food: he waves.
   happy,
 
-  /// A workout day: fists up, ready to go.
+  /// A workout day: punching the air, ready to go.
   fired,
 
-  /// Mid-set: lifting, sweating.
+  /// Mid-set: lifting.
   sweaty,
 
   /// A lift beaten, a set or a week done: he jumps and cheers.
@@ -28,24 +27,56 @@ enum JoshMood {
   /// What he does for this mood, unless a screen picks something else.
   JoshMove get move => switch (this) {
     happy => JoshMove.wave,
-    fired => JoshMove.guard,
-    sweaty => JoshMove.effort,
-    proud => JoshMove.cheer,
+    fired => JoshMove.punch,
+    sweaty => JoshMove.lift,
+    proud => JoshMove.jump,
     sleepy => JoshMove.sleep,
     calm => JoshMove.idle,
   };
+}
+
+/// Josh's look as the streak grows: seven looks, from a cub on day 1 to
+/// beast mode at 90 days. He never shrinks back.
+enum JoshGrowth {
+  day1(1, JoshBuild.cub, JoshMove.wave),
+  day5(5, JoshBuild.cub, JoshMove.lift),
+  day15(15, JoshBuild.toned, JoshMove.flexOne),
+  day30(30, JoshBuild.toned, JoshMove.hips),
+  day45(45, JoshBuild.strong, JoshMove.punch),
+  day60(60, JoshBuild.strong, JoshMove.flexHip),
+  day90(90, JoshBuild.beast, JoshMove.motivated);
+
+  const JoshGrowth(this.fromDay, this.build, this.signature);
+
+  /// The streak, in days, this look starts at.
+  final int fromDay;
+
+  /// His body in this look.
+  final JoshBuild build;
+
+  /// The move that shows off this look, as on the growth sheet.
+  final JoshMove signature;
+
+  /// The look for a streak of [days].
+  static JoshGrowth forStreak(int days) {
+    var growth = day1;
+    for (final g in values) {
+      if (days >= g.fromDay) growth = g;
+    }
+    return growth;
+  }
 }
 
 /// How long Josh moves when a tab opens, before he rests: see
 /// [Josh.playFor].
 const joshPlayFor = Duration(seconds: 8);
 
-/// Josh, the AURA mascot: a bear cub with a mint sweatband and sneakers,
-/// drawn as a puppet (see JoshRig) that eases from pose to pose.
+/// Josh, the AURA mascot: a panda cub in an orange sweatband, wristbands
+/// and sneakers, in 3D.
 ///
 /// He moves unless the phone asks for less motion, and then he stands still
 /// in his move's resting pose.
-class Josh extends StatefulWidget {
+class Josh extends StatelessWidget {
   const Josh({
     super.key,
     required this.mood,
@@ -70,118 +101,37 @@ class Josh extends StatefulWidget {
   /// On screens people stay on, like Today: he moves for about this long,
   /// finishes what he's doing, then holds still until he's tapped or his
   /// mood, move or stage changes, so he doesn't keep the phone busy. Null:
-  /// he moves for as long as he's on screen, as in the intro.
+  /// he moves for as long as he's on screen.
   final Duration? playFor;
 
   /// When this changes, he moves again: something was just logged.
   final Object? wakeKey;
 
+  /// What he's doing.
   JoshMove get shown => move ?? mood.move;
 
-  @override
-  State<Josh> createState() => _JoshState();
-}
-
-class _JoshState extends State<Josh> with SingleTickerProviderStateMixin {
-  // Seconds into his move. Playing for ever, it wraps round after this
-  // long, which nobody stays on one screen for.
-  static const _forever = 840.0;
-
-  late final AnimationController _clock = AnimationController.unbounded(
-    vsync: this,
-  );
-  bool _still = false;
-  bool _started = false;
+  /// The clip that plays.
+  JoshClip get clip => joshClip(stage.build, shown);
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (_still) {
-      _started = false;
-      _clock.stop();
-      _clock.value = widget.shown.rest;
-    } else if (!_started) {
-      _started = true;
-      _clock.value = 0;
-      _play();
-    }
-  }
-
-  @override
-  void didUpdateWidget(Josh old) {
-    super.didUpdateWidget(old);
-    if (_still) {
-      _clock.value = widget.shown.rest;
-      return;
-    }
-    if (old.shown != widget.shown) {
-      // A new move starts from its beginning.
-      _clock.value = 0;
-      _play();
-    } else if (old.stage != widget.stage || old.wakeKey != widget.wakeKey) {
-      _play();
-    }
-  }
-
-  /// Plays on from where he is, then ends on his move's resting pose, so he
-  /// never freezes mid-jump.
-  void _play() {
-    final playFor = widget.playFor;
-    if (playFor == null) {
-      _clock.repeat(
-        min: 0,
-        max: _forever,
-        period: const Duration(seconds: 840),
-      );
-      return;
-    }
-    final move = widget.shown;
-    final from = _clock.value;
-    final until = from + playFor.inMilliseconds / 1000;
-    final to = until + (move.rest - until) % move.period;
-    _clock.animateTo(
-      to,
-      duration: Duration(milliseconds: ((to - from) * 1000).round()),
-    );
-  }
-
-  @override
-  void dispose() {
-    _clock.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final drawn = Semantics(
-      image: true,
-      label: joshLabel(widget.mood, widget.stage, move: widget.move),
-      child: ExcludeSemantics(
-        child: RepaintBoundary(
-          child: AnimatedBuilder(
-            animation: _clock,
-            builder: (context, _) => CustomPaint(
-              size: Size(widget.width, widget.width * 1.15),
-              painter: JoshRigPainter(
-                pose: widget.shown.at(_clock.value),
-                growth: widget.stage,
-              ),
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    image: true,
+    label: joshLabel(mood, stage, move: move),
+    child: ExcludeSemantics(
+      child: JoshClipView(
+        clip: clip,
+        size: Size(width, width * 1.15),
+        playFor: playFor,
+        wakeKey: wakeKey,
+        extras: switch ((shown, stage.build)) {
+          (JoshMove.sleep, _) => JoshExtras.sleep,
+          (_, JoshBuild.beast) => JoshExtras.sparkles,
+          _ => JoshExtras.none,
+        },
       ),
-    );
-    if (widget.playFor == null) return drawn;
-    // A tap wakes him up again; it's only for fun, so screen readers skip it.
-    return GestureDetector(
-      excludeFromSemantics: true,
-      onTap: () {
-        if (!_still && !_clock.isAnimating) _play();
-      },
-      child: drawn,
-    );
-  }
+    ),
+  );
 }
 
 /// What a screen reader says for Josh.
@@ -190,25 +140,36 @@ String joshLabel(JoshMood mood, JoshGrowth stage, {JoshMove? move}) {
     JoshGrowth.day1 => 'a cub',
     JoshGrowth.day5 => 'lifting his first dumbbell',
     JoshGrowth.day15 => 'getting strong',
-    JoshGrowth.day30 => 'fit, abs and all',
-    JoshGrowth.day45 => 'strong',
+    JoshGrowth.day30 => 'fit',
+    JoshGrowth.day45 => 'strong, abs and all',
     JoshGrowth.day60 => 'very strong',
     JoshGrowth.day90 => 'in beast mode',
   };
   final doing = switch (move ?? mood.move) {
-    JoshMove.idle => 'calm',
+    JoshMove.idle => 'standing calm',
     JoshMove.wave => 'waving hello',
-    JoshMove.arrive => 'walking in and waving hello',
-    JoshMove.walk => 'out for a walk',
-    JoshMove.cheer => 'jumping and cheering',
     JoshMove.coach => 'coaching with his clipboard',
+    JoshMove.punch => 'punching the air',
     JoshMove.lift => 'lifting a dumbbell',
-    JoshMove.effort => 'working hard mid-set',
+    JoshMove.jump => 'jumping and cheering',
+    JoshMove.sleep => 'asleep on a rest day',
+    JoshMove.walk => 'out for a walk',
     JoshMove.flexOne || JoshMove.flexHip => 'flexing',
     JoshMove.hips => 'hands on hips',
-    JoshMove.guard => 'fists up, ready to go',
-    JoshMove.flexBoth => 'flexing both arms',
-    JoshMove.sleep => 'asleep on a rest day',
+    JoshMove.motivated => 'flexing both arms',
   };
-  return 'Josh the bear, $looks, $doing';
+  return 'Josh the panda, $looks, $doing';
+}
+
+/// What a screen reader says for Josh in the intro.
+String joshHeroLabel(JoshHero move) {
+  final doing = switch (move) {
+    JoshHero.idle => 'standing ready',
+    JoshHero.jump => 'jumping for joy',
+    JoshHero.dance => 'dancing and waving hello',
+    JoshHero.punch => 'throwing punches and a kick',
+    JoshHero.happy => 'bouncing and laughing',
+    JoshHero.motivated => 'pumping his fist and flexing',
+  };
+  return 'Josh the panda, $doing';
 }

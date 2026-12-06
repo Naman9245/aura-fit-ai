@@ -37,6 +37,12 @@ flutter:
   uses-material-design: true
   assets:
     - assets/foods.json
+    # 3D Josh's clips (tool/pack_josh3d.py packs them from design/josh3d).
+    - assets/josh3d/hero/
+    - assets/josh3d/cub/
+    - assets/josh3d/toned/
+    - assets/josh3d/strong/
+    - assets/josh3d/beast/
     - assets/fonts/OFL-BarlowCondensed.txt
     - assets/fonts/OFL-DMSans.txt
 

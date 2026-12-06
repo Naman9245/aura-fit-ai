@@ -2,7 +2,7 @@
 
 [![app tests](https://github.com/Naman9245/aura-fit-ai/actions/workflows/app-tests.yml/badge.svg)](https://github.com/Naman9245/aura-fit-ai/actions/workflows/app-tests.yml)
 
-A fitness app for Indians who cook at home, eat at a mess or a dhaba, and train at a gym or at home. It logs a day of Indian meals in under a minute, sets daily targets that are personal and safe, builds a weekly workout plan for the gym, dumbbells or no equipment, and has a mascot, Josh the bear, who cheers you on.
+A fitness app for Indians who cook at home, eat at a mess or a dhaba, and train at a gym or at home. It logs a day of Indian meals in under a minute, sets daily targets that are personal and safe, builds a weekly workout plan for the gym, dumbbells or no equipment, and has a mascot, Josh the panda, who cheers you on.
 
 It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supabase.md)). Everything works offline on the phone; an account backs it up and syncs it. The first Play Store release is planned for May 2027.
 
@@ -23,12 +23,15 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 - **The opening.** As the app starts, a cream dot splits into gooey blobs and sketches the AURA logo in circles and guide lines: nine dots round a ring, three inside.
   - It fills in, its middle turns like a gear with the goo swapping partners, and "AURA FIT AI" rises in below.
-  - Then the dots gather into Josh, who jumps and cheers, and he shrinks back to a dot that opens into the app.
-  - The full version (about 6 s) plays on the day's first open. Later opens get a quick one (about 2.5 s): the logo forms under the name and turns, then Josh waves.
+  - Then the dots gather into Josh, colour spreads over him from his nose, and he jumps for joy in 3D before shrinking back to a dot that opens into the app.
+  - The full version (about 6 s) plays on the day's first open. Later opens get a quick one (about 2.5 s): the logo forms under the name and turns, then Josh bounces.
   - On a slow frame as the app starts, it slows down for a moment rather than skipping part of itself.
   - A tap skips it, the home-screen widget's buttons skip it, and it doesn't play when the phone removes animations.
   - It's drawn in code, and the app loads underneath while it plays. Android's own launch screen shows the same dot, so the hand-over doesn't show.
-- **Josh's intro.** Five screens: Josh says hello, shows what the app does (your plan, coaching every set, food for training) and ends with "We'll do this together". It can be replayed from the account sheet.
+- **Josh's intro.** Five screens in the app's dark, each with a bold headline on two tilted labels and big 3D Josh standing in a block of colour below it.
+  - On each screen he does a move and says a line of his own: he dances hello, bounces, throws punches, jumps, then pumps his fist and flexes on "We'll do this together".
+  - In between he shows what the app does: your plan, coaching every set, food for training.
+  - It can be replayed from the account sheet.
 - **Onboarding.** Goal (lose fat, gain muscle, recomposition, stay healthy), birth date, sex, height (cm or feet and inches) and weight, activity level and diet.
 - **Daily targets.** Calories, protein, carbs, fat, water and steps. **How we calculated this** shows the working step by step, with the sources (Mifflin–St Jeor; ICMR-NIN).
   - Calories never go below the safe minimum: 1,200 kcal for women, 1,500 kcal for men.
@@ -125,7 +128,7 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 ### Progress
 
-- **Josh's streak.** A day counts when you log a meal or a workout. Missing a day only pauses the streak; it never resets. Josh grows at 5, 15, 30, 45, 60 and 90 days: a cub, then a dumbbell, wristbands, abs, more muscle, and beast mode with sparkles.
+- **Josh's streak.** A day counts when you log a meal or a workout. Missing a day only pauses the streak; it never resets. Josh grows at 5, 15, 30, 45, 60 and 90 days. His body changes through four builds (cub, toned, strong, beast), and each of the seven looks has its own pose: a wave, a dumbbell, a flex, hands on hips, punches, a flex with a hand on his hip, and beast mode flexing both arms in sparkles.
 - **Calendar:**
   - Days logged show Josh's fiery eyes; days missed get a grey dot ("no log, no guilt").
   - Tap any day and Josh says in a speech bubble how it went, over that day's goals.
@@ -143,13 +146,12 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 ### Josh, and how it feels
 
-- **Josh** is drawn in code from his character sheets, with no images:
-  - a puppet with shoulders, elbows, hips and knees, so he moves smoothly from pose to pose, breathing and blinking;
-  - moves for each place: he walks in and waves in the intro, coaches with a clipboard on Today and Food, works a set and cheers each one you finish in a workout, walks on active rest days, and sleeps on rest days;
-  - faces: smiling, laughing, a determined grin, a wink, asleep;
-  - seven looks that grow with the streak, each with its own pose on Progress.
+- **Josh** is our own 3D panda cub in AURA's orange sweatband, wristbands and white sneakers.
+  - He's modelled, animated and rendered in Blender by one script (`app/tool/josh3d/build_josh.py`). The app plays the renders as small animated WebP clips: about 6 MB for all 42.
+  - Moves for each place: he coaches with a clipboard on Today and Food, punches the air on workout days, lifts as you work a set and jumps for every one you finish, walks on active rest days and sleeps on rest days, with Z's.
+  - Seven looks that grow with the streak, each with its own pose on Progress.
   - He's never sad or cross.
-  - He moves for a few seconds when a tab opens, or when you log something, then finishes what he's doing and rests, so he doesn't drain the battery.
+  - He moves for a few seconds when a tab opens, or when you log something, then finishes what he's doing and rests on his feet, so he doesn't drain the battery. Only the frame on show is decoded, so a clip costs one frame of memory.
 - **The look:**
   - A soft near-black with bright cards in orange, mint, sky, lilac and yellow.
   - DM Sans for text and Barlow Condensed for headlines, bundled so every phone shows the same font.
