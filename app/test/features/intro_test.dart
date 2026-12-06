@@ -33,26 +33,22 @@ void main() {
   ) async {
     await withClock(Clock.fixed(testNow), () async {
       await _pumpIntro(tester);
-      expect(find.text('NAMASTE!\nI\'M JOSH.'), findsOneWidget);
+      expect(find.text('NAMASTE!'), findsOneWidget);
       expect(
-        find.bySemanticsLabel(
-          joshLabel(JoshMood.happy, JoshGrowth.day1, move: JoshMove.arrive),
-        ),
+        find.bySemanticsLabel(joshHeroLabel(JoshHero.dance)),
         findsOneWidget,
       );
 
       await _tap(tester, 'Hi Josh');
-      expect(find.text('I BUILD\nYOUR PLAN'), findsOneWidget);
+      expect(find.text('I BUILD'), findsOneWidget);
       await _tap(tester, 'Next');
-      expect(find.text('I COACH\nEVERY SET'), findsOneWidget);
+      expect(find.text('I COACH'), findsOneWidget);
       await _tap(tester, 'Next');
-      expect(find.text('EAT LIKE\nYOU TRAIN'), findsOneWidget);
+      expect(find.text('EAT LIKE'), findsOneWidget);
       await _tap(tester, 'Next');
-      expect(find.text('WE\'LL DO THIS\nTOGETHER.'), findsOneWidget);
+      expect(find.text('WE\'LL DO THIS'), findsOneWidget);
       expect(
-        find.bySemanticsLabel(
-          joshLabel(JoshMood.fired, JoshGrowth.day90, move: JoshMove.flexBoth),
-        ),
+        find.bySemanticsLabel(joshHeroLabel(JoshHero.motivated)),
         findsOneWidget,
       );
       expect(find.text('Skip'), findsNothing);
@@ -68,10 +64,10 @@ void main() {
     await withClock(Clock.fixed(testNow), () async {
       await _pumpIntro(tester);
       await _tap(tester, 'Skip');
-      expect(find.text('WE\'LL DO THIS\nTOGETHER.'), findsOneWidget);
+      expect(find.text('WE\'LL DO THIS'), findsOneWidget);
 
       await _tap(tester, 'Back');
-      expect(find.text('EAT LIKE\nYOU TRAIN'), findsOneWidget);
+      expect(find.text('EAT LIKE'), findsOneWidget);
     });
   });
 
@@ -102,7 +98,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Meet Josh again'));
       await _tap(tester, 'Meet Josh again');
-      expect(find.text('NAMASTE!\nI\'M JOSH.'), findsOneWidget);
+      expect(find.text('NAMASTE!'), findsOneWidget);
 
       await _tap(tester, 'Skip');
       await _tap(tester, 'Let\'s go');

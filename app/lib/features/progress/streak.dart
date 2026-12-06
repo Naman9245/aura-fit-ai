@@ -31,10 +31,11 @@ String streakLine(int days) {
           'keep at it.',
     JoshGrowth.day1 =>
       'Josh is a cub. $more logged and he picks up his first dumbbell.',
-    JoshGrowth.day5 => 'Josh is lifting. $more and he earns his wristbands.',
-    JoshGrowth.day15 => 'Josh is getting strong. $more and his abs show.',
-    JoshGrowth.day30 => 'Josh is fit, abs and all. $more and he\'s strong.',
-    JoshGrowth.day45 => 'Josh is strong. $more and he\'s stronger still.',
+    JoshGrowth.day5 => 'Josh is lifting. $more and his arms get stronger.',
+    JoshGrowth.day15 => 'Josh is getting strong. $more and he\'s fit.',
+    JoshGrowth.day30 => 'Josh is fit. $more and his abs show.',
+    JoshGrowth.day45 =>
+      'Josh is strong, abs and all. $more and he\'s stronger still.',
     JoshGrowth.day60 => 'Josh is nearly there. $more to beast mode.',
     JoshGrowth.day90 =>
       'Beast mode. Josh can\'t get any stronger, and he\'ll keep showing up '

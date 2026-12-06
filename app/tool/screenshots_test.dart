@@ -11,6 +11,8 @@ import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
 import 'package:aurafit/features/shell/app_shell.dart';
 import 'package:aurafit/models/options.dart';
+import 'package:aurafit/widgets/josh_clips.dart';
+import 'package:aurafit/widgets/josh_player.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
@@ -340,6 +342,10 @@ Future<void> _pump(
   );
   addTearDown(db.close);
   if (seed != null) await tester.runAsync(() => seed(db));
+  // Josh's resting frames, decoded for real: in a test's fake time they'd
+  // never finish.
+  JoshFrames.debugReset();
+  await tester.runAsync(() => JoshFrames.warm(allJoshClips));
   await tester.pumpWidget(
     RepaintBoundary(
       key: _app,

@@ -20,7 +20,7 @@ enum OpeningCut {
   };
 }
 
-/// The middle of Josh's 200 by 230 grid (see JoshRig). The dot starts here,
+/// The middle of Josh's 200 by 230 grid. The dot starts here,
 /// at the middle of the screen, and the logo is centred on it.
 const openingCentre = Offset(100, 115);
 
@@ -63,21 +63,21 @@ double _degrees(double d) => d * math.pi / 180;
 
 /// What each of the logo's twelve dots becomes when they gather into Josh,
 /// in the order of the dots: the outer ones clockwise from the top, then the
-/// inner ones. Each is a circle on his grid, where JoshRig draws him
+/// inner ones. Each is a circle on his grid, where the opening draws his
 /// standing at rest.
 enum JoshPart {
-  head(Offset(100, 62), 42),
-  rightEar(Offset(138, 27), 17),
-  rightCheek(Offset(126, 72), 30),
-  rightHand(Offset(143, 155), 9.5),
-  rightFoot(Offset(118, 213), 11),
-  leftFoot(Offset(87, 213), 11),
-  leftHand(Offset(57, 155), 9.5),
-  leftCheek(Offset(74, 72), 30),
-  leftEar(Offset(62, 27), 17),
-  body(Offset(100, 148), 46),
-  lower(Offset(100, 176), 32),
-  tail(Offset(52, 182), 9);
+  head(Offset(100, 88), 42),
+  rightEar(Offset(132, 51), 11),
+  rightCheek(Offset(124, 92), 28),
+  rightHand(Offset(150, 173), 12),
+  rightFoot(Offset(117, 216), 9.5),
+  leftFoot(Offset(83, 216), 9.5),
+  leftHand(Offset(51, 173), 12),
+  leftCheek(Offset(76, 92), 28),
+  leftEar(Offset(71, 52), 11),
+  body(Offset(100, 158), 42),
+  lower(Offset(100, 182), 34),
+  belly(Offset(100, 165), 22);
 
   const JoshPart(this.at, this.radius);
 
@@ -102,7 +102,7 @@ const _joshLinks = [
   (JoshPart.body, JoshPart.rightHand),
   (JoshPart.lower, JoshPart.leftFoot),
   (JoshPart.lower, JoshPart.rightFoot),
-  (JoshPart.lower, JoshPart.tail),
+  (JoshPart.body, JoshPart.belly),
 ];
 
 /// The pairs of dots goo can join, as dot numbers (see [JoshPart]): first
@@ -116,13 +116,13 @@ final openingLinks = <(int, int)>[
 /// How many of [openingLinks] are the logo's.
 const openingLogoLinks = 27;
 
-/// Josh's arms run from these shoulders to his hands, as JoshRig draws a
-/// cub, and this thick.
+/// Josh's arms run from these shoulders to his hands, and are this thick,
+/// as in his first frame.
 const openingShoulders = {
-  JoshPart.leftHand: Offset(64, 119),
-  JoshPart.rightHand: Offset(136, 119),
+  JoshPart.leftHand: Offset(68, 136),
+  JoshPart.rightHand: Offset(132, 136),
 };
-const openingArmWidth = 17.0;
+const openingArmWidth = 12.0;
 
 /// One of the dots, at one moment.
 class OpeningBlob {

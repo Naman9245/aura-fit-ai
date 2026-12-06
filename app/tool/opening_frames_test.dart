@@ -12,6 +12,7 @@ import 'dart:ui' as ui;
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/features/opening/opening.dart';
 import 'package:aurafit/features/opening/opening_timeline.dart';
+import 'package:aurafit/widgets/josh_player.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -39,8 +40,23 @@ void main() {
             })
           : null;
 
+      // Every frame of Josh's clip, decoded up front.
+      final clip = openingJoshClip(cut);
+      final josh = await tester.runAsync(() async {
+        final codec = await JoshFrames.codec(clip);
+        return [
+          for (var i = 0; i < clip.frames; i++)
+            (await codec.getNextFrame()).image,
+        ];
+      });
+      final shown = ValueNotifier<ui.Image?>(null);
+
       final frames = (cut.seconds * _perSecond).round();
       for (var i = 0; i <= frames; i++) {
+        final moment = openingFrame(cut, i / _perSecond, dot: 1);
+        shown.value = moment.colour > 0
+            ? josh![clip.frameAt(moment.joshSeconds)]
+            : null;
         await tester.pumpWidget(
           Directionality(
             textDirection: TextDirection.ltr,
@@ -57,6 +73,7 @@ void main() {
                     painter: OpeningPainter(
                       cut: cut,
                       time: AlwaysStoppedAnimation(i / frames),
+                      josh: shown,
                     ),
                   ),
                 ],
