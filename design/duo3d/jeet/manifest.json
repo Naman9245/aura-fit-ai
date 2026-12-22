@@ -11,6 +11,12 @@
       "rest": 0
     },
     {
+      "move": "wave",
+      "frames": 36,
+      "seconds": 1.5,
+      "rest": 4
+    },
+    {
       "move": "talk",
       "frames": 72,
       "seconds": 3.0,
