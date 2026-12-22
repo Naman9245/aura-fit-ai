@@ -11,6 +11,7 @@ from pathlib import Path
 
 import bpy
 import numpy as np
+from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Euler, Matrix, Quaternion, Vector
 from PIL import Image, ImageDraw, ImageFont
 
@@ -615,12 +616,12 @@ def skin_nodes():
     where = g.add('GeometryNodeInputPosition')
 
     def soft(i, amount, reach):
-        """How soft limb i's blend is: full at its joint, nothing by reach metres
-        away, so a hand on his tummy never melts into it."""
+        """How soft limb i's blend is: full at its joint, and by reach metres away
+        just enough for a clean crease, so a hand on his tummy never melts into it."""
         joint = g.add('GeometryNodeSampleIndex', {'Geometry': posed, 'Value': where,
                                                   'Index': g.add('FunctionNodeInputInt', integer=i - 1)},
                       data_type='FLOAT_VECTOR', domain='POINT')
-        near = g.smooth(g.vec('DISTANCE', here, joint), 0.10, reach, 1.0, 0.0)
+        near = g.smooth(g.vec('DISTANCE', here, joint), 0.10, reach, 1.0, 0.25)
         n = g.add('GeometryNodeFieldToGrid', {'Topology': grids[i]}, out=None, data_type='FLOAT')
         n.grid_items.new('FLOAT', 'Blend')
         tree.links.new(g.math('MULTIPLY', near, amount), n.inputs[1])
@@ -647,14 +648,14 @@ def skin_nodes():
     return tree
 
 
-GLASS_FAR, GLASS_NEAR = 0.62, 0.17     # how far the pane is in front of his middle, at glass 0 and 1
+GLASS_FAR, GLASS_NEAR = 0.62, 0.20     # how far the pane is in front of his middle, at glass 0 and 1
 
 
 def against_glass(g, glass, proud=0.0):
     """How far to move a point back so it stays behind the pane of glass."""
     past = g.math('ADD', g.add('ShaderNodeSeparateXYZ', {0: g.add('GeometryNodeInputPosition')}, out='Y'),
                   g.math('MULTIPLY_ADD', glass, GLASS_NEAR - GLASS_FAR, GLASS_FAR))
-    back = g.math('SUBTRACT', g.math('SQRT', g.math('MULTIPLY_ADD', past, past, 0.035 ** 2)), past)
+    back = g.math('SUBTRACT', g.math('SQRT', g.math('MULTIPLY_ADD', past, past, 0.055 ** 2)), past)
     back = g.math('MULTIPLY_ADD', back, 0.5, -proud)
     return g.add('ShaderNodeCombineXYZ', {'Y': g.math('MULTIPLY', back, g.math('MULTIPLY', glass, 10.0, clamp=True))})
 
@@ -762,7 +763,7 @@ CONTROL_NOTES = {
     'sweat': '0 is no drop; it swells at his temple, then rolls down to 1. Past 1 it dries up, gone by 1.2',
     'gear_headband': 'Show the headband', 'gear_headphones': 'Show the headphones',
     'sit': 'Extra, for sitting: his tummy rounds out, his seat spreads and his skin settles flat on the ground',
-    'glass': 'Extra: presses his front flat against a pane of glass, 17 cm in front of his middle at 1',
+    'glass': 'Extra: presses his front flat against a pane of glass, 20 cm in front of his middle at 1',
     'gear_dumbbell': 'Show the dumbbell in his left hand', 'gear_towel': 'Show the towel in his left hand (sitting)',
     'gear_sunglasses': 'Extra: show the sunglasses',
 }
@@ -1576,7 +1577,7 @@ def build_layers(scene):
     find(shade, 'Floor').exclude = True
     find(shade, 'Josh').indirect_only = True
     shade.use_sky = False          # so his shadow falls to the left, with no halo all round him
-    shade.samples = 24
+    shade.samples = 20
     return main, shade
 
 
@@ -1586,7 +1587,7 @@ def render_settings(scene, samples, res=CANVAS, threads=0):
     cy.device = 'CPU'
     cy.samples = samples
     cy.use_adaptive_sampling = True
-    cy.adaptive_threshold = 0.015
+    cy.adaptive_threshold = 0.03 if samples < 64 else 0.015
     cy.use_denoising = True
     cy.denoiser = 'OPENIMAGEDENOISE'
     cy.denoising_input_passes = 'RGB_ALBEDO_NORMAL'
@@ -1616,6 +1617,7 @@ def freeze(scene):
     """His skin as it is right now, as a plain mesh to render: the nodes run
     once, not once for every layer and pass. thaw() puts the live one back."""
     live = bpy.data.objects['Josh_skin']
+    live.modifiers['Skin'].show_viewport = True
     graph = bpy.context.evaluated_depsgraph_get()
     me = bpy.data.meshes.new_from_object(live.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
     still = bpy.data.objects.new('Josh_frozen', me)
@@ -1638,9 +1640,10 @@ def thaw(still):
 
 
 def render_layer(scene, layer, path):
-    """Render one of the two layers alone."""
+    """Render one of the two layers alone. The shadow is so soft that half the size will do."""
     for v in scene.view_layers:
         v.use = v.name == layer
+    scene.render.resolution_percentage = 50 if layer == 'Shadow' else 100
     scene.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)
 
@@ -1668,7 +1671,7 @@ def make_scene():
 # to animate; set_pose turns it into bone transforms.
 #
 # Body: x, y, z move it; sq squashes it (below 1) or stretches it, keeping its
-# volume. lean, tilt and twist turn it from the hips; lean1/2, tilt1/2 and
+# volume; flat squashes him from front to back and spreads him a little. lean, tilt and twist turn it from the hips; lean1/2, tilt1/2 and
 # twist1/2 bend his spine; nod, cock and turn move his head. Positive is
 # forward, toward the camera's right, and turning that way. belly.x/y/z shifts
 # his tummy alone. yaw turns all of him.
@@ -1685,7 +1688,7 @@ def make_scene():
 
 REST = {k: 0.0 for k in ('x', 'y', 'z', 'yaw', 'lean', 'tilt', 'twist', 'lean1', 'tilt1', 'twist1',
                          'lean2', 'tilt2', 'twist2', 'nod', 'cock', 'turn', 'belly.x', 'belly.y', 'belly.z')}
-REST.update({'sq': 1.0, 'sq1': 1.0, 'sq2': 1.0, 'sqh': 1.0})
+REST.update({'sq': 1.0, 'sq1': 1.0, 'sq2': 1.0, 'sqh': 1.0, 'flat': 1.0})
 for _s in 'LR':
     REST.update({f'arm.{_s}.{k}': v for k, v in
                  dict(lift=ARM_LIFT, aim=ARM_AIM, bend=ARM_BEND, sway=0.0, curl=0.0, thumb=0.0, long=1.0).items()})
@@ -1712,12 +1715,13 @@ def unscaled(m):
     return Matrix(((a - b).normalized(), y, (a + b).normalized())).transposed()
 
 
-def spine_basis(lean, tilt, twist, shift=(0, 0, 0), sq=1.0):
+def spine_basis(lean, tilt, twist, shift=(0, 0, 0), sq=1.0, flat=1.0):
     """One spine bone's own transform. Its axes: x to his left, y up, z forward."""
     r = Euler((math.radians(lean), 0, 0)).to_matrix() @ Euler((0, 0, -math.radians(tilt))).to_matrix() \
         @ Euler((0, math.radians(twist), 0)).to_matrix()
     wide = 1 / math.sqrt(sq)
-    m = r.to_4x4() @ Matrix.Diagonal((wide, sq, wide, 1))
+    out = flat ** -0.26
+    m = r.to_4x4() @ Matrix.Diagonal((wide * out, sq * out, wide * flat, 1))
     m.translation = Vector((shift[0], shift[2], shift[1]))    # given as x, forward, up
     return m
 
@@ -1758,7 +1762,7 @@ class Poser:
         put('root', spine_basis(0, 0, p['yaw']))
         put('towel', Matrix())                         # its constraint does the rest
         q = p['sq']
-        put('hips', spine_basis(p['lean'], p['tilt'], p['twist'], (p['x'], p['y'], p['z']), q))
+        put('hips', spine_basis(p['lean'], p['tilt'], p['twist'], (p['x'], p['y'], p['z']), q, p['flat']))
         put('spine.01', spine_basis(p['lean1'], p['tilt1'], p['twist1'],
                                     (p['belly.x'], p['belly.y'], p['belly.z']), p['sq1']))
         back = -Vector((p['belly.x'], p['belly.y'], p['belly.z']))
@@ -1919,6 +1923,411 @@ SHEET = {
 
 
 # --------------------------------------------------------------------------
+# Moving. A move is a dict of channels: a number for one that stays put, an
+# array with a value for every frame for one that moves. The helpers below work
+# on such arrays, and all of them loop.
+
+
+def loop(n, *keys):
+    """A smooth loop of n frames through (frame, value) keys. It never
+    overshoots a key, and it's flat at every peak and dip."""
+    t, v = (np.array(q, float) for q in zip(*sorted(keys)))
+    t, v = np.concatenate([t - n, t, t + n]), np.concatenate([v, v, v])
+    h, d = np.diff(t), np.diff(v) / np.diff(t)
+    m = np.zeros(len(t))
+    for i in range(1, len(t) - 1):
+        if d[i - 1] * d[i] > 0:
+            a, b = 2 * h[i] + h[i - 1], h[i] + 2 * h[i - 1]
+            m[i] = (a + b) / (a / d[i - 1] + b / d[i])
+    f = np.arange(n, dtype=float)
+    i = np.clip(np.searchsorted(t, f, 'right') - 1, 0, len(t) - 2)
+    u, k = (f - t[i]) / h[i], h[i]
+    return (v[i] * (1 + 2 * u) * (1 - u) ** 2 + m[i] * k * u * (1 - u) ** 2
+            + v[i + 1] * u * u * (3 - 2 * u) - m[i + 1] * k * u * u * (1 - u))
+
+
+def swell(n, times=1, start=0.0):
+    """A sine that goes round times in n frames, from 0 upward at frame start."""
+    return np.sin(TAU * times * (np.arange(n) - start) / n)
+
+
+def late(a, frames):
+    """The same loop, some frames later."""
+    n = len(a)
+    return np.interp((np.arange(n) - frames) % n, np.arange(n + 1), np.append(a, a[0]))
+
+
+def spring(a, hz=2.6, damp=0.35, hold=0):
+    """Where a weight on a spring goes when what holds it moves like a: it comes
+    late and swings past. hold adds still frames first, for a move that doesn't loop."""
+    a = np.concatenate([np.full(hold, a[0]), a])
+    w, w0 = TAU * np.fft.rfftfreq(len(a), 1 / FPS), TAU * hz
+    return np.fft.irfft(np.fft.rfft(a) * w0 ** 2 / (w0 ** 2 - w ** 2 + 2j * damp * w0 * w), len(a))[hold:]
+
+
+def jiggle(m, much=1.0, hz=3.2, damp=0.28):
+    """His tummy settles a beat late: it trails behind every move of his body."""
+    n = max(len(np.atleast_1d(v)) for v in m.values())
+    for way, k, most in (('x', 0.30, 0.020), ('y', 0.30, 0.020), ('z', 0.42, 0.026)):
+        a = np.broadcast_to(np.asarray(m.get(way, 0.0), float), n)
+        lag = (spring(a, hz, damp) - a) * k * much
+        m[f'belly.{way}'] = m.get(f'belly.{way}', 0.0) + most * np.tanh(lag / most)
+    return m
+
+
+def reach(out, ahead, up, elbow=(0.45, -0.60, -0.65)):
+    """An arm that puts the middle of his hand somewhere: metres out to its
+    side, ahead and up from his shoulder. elbow is the way the elbow points.
+    Too far away, and the arm stretches."""
+    a, b = UPPER_ARM, FOREARM + 0.060
+    to = np.stack(np.broadcast_arrays(*(np.asarray(v, float) for v in (out, ahead, up))))
+    far = np.linalg.norm(to, axis=0)
+    long_ = np.maximum(1.0, far / (0.985 * (a + b)))
+    a, b, way = a * long_, b * long_, to / far
+    e = np.stack(np.broadcast_arrays(*(np.asarray(v, float) for v in elbow), far)[:3])
+    e = e - way * (e * way).sum(0)
+    e /= np.linalg.norm(e, axis=0)
+    c = np.clip((a * a + far * far - b * b) / (2 * a * far), -1, 1)
+    d1 = way * c + e * np.sqrt(1 - c * c)
+    d2 = (to - d1 * a) / b
+    bend = np.arccos(np.clip((d1 * d2).sum(0), -1, 1))
+    b1 = (d2 - d1 * np.cos(bend)) / np.maximum(np.sin(bend), 1e-6)
+    lift, aim = np.arccos(np.clip(-d1[2], -1, 1)), np.arctan2(d1[1], d1[0])
+    fore = np.stack([-np.sin(aim), np.cos(aim), np.zeros_like(aim)])
+    high = np.stack([np.cos(aim) * np.cos(lift), np.sin(aim) * np.cos(lift), np.sin(lift)])
+    sway = np.arctan2((b1 * high).sum(0), (b1 * fore).sum(0))
+    return {'lift': np.degrees(lift), 'aim': np.degrees(aim), 'bend': np.degrees(bend), 'sway': np.degrees(sway), 'long': long_}
+
+
+def part(name, **channels):
+    """Channels of one limb: part('arm.L', lift=90) is {'arm.L.lift': 90}."""
+    return {f'{name}.{k}': v for k, v in channels.items()}
+
+
+def move_splat(n):
+    """He hits the glass face first, spreads, wobbles like jelly and stays there."""
+    f = np.arange(n, dtype=float)
+    fade = np.exp(-np.maximum(f - 2, 0) / 3.2)
+    ring = fade * np.cos(TAU * (f - 2) / 5.0)                    # 1 at the hardest squash, frame 2, then in and out
+    side = fade * np.sin(TAU * (f - 2) / 4.4) * (f > 2)           # and a wobble from side to side
+    press = np.interp(f, (0, 1, 2), (0.30, 0.80, 1.0))
+    squash = press * (0.76 + 0.24 * ring)
+    late_ = np.interp(f - 1.1, f, press * (0.80 + 0.30 * ring), left=0.05)                  # his limbs arrive late
+    m = dict(y=0.03, x=0.012 * side, z=0.060 - 0.050 * squash, flat=1 - 0.50 * squash, sq=1.045 - 0.105 * press - 0.095 * ring * (f > 0),
+             glass=np.clip(0.46 + 0.48 * squash, 0, 1), cock=4 * side, tilt=2.5 * side,
+             eyes_squeeze=1.0, mouth_oh=np.clip(0.62 + 0.38 * ring, 0.45, 1.0))
+    for s, t in (('L', 1), ('R', -1)):
+        m.update(part(f'arm.{s}', lift=mix(84, 126, late_) + 7 * side * t, aim=mix(-24, 9, np.minimum(late_, 1)), bend=mix(38, 14, late_), sway=80,
+                      curl=mix(24, -8, late_), long=1 + 0.05 * late_))
+        m.update(part(f'shrug.{s}', y=0.02))
+        m.update(part(f'leg.{s}', x=mix(0.02, 0.285, late_) + 0.012 * side * t, y=0.02, z=mix(0.05, 0.105, late_), pitch=-58, roll=mix(10, 58, late_),
+                      turn=mix(6, 34, late_)))
+        m.update(part(f'hip.{s}', x=0.07 * late_))
+    return m
+
+
+def stride(n, keys, start=0.0):
+    """One foot's path: keys are (part of the cycle, forward, up, toes up)."""
+    keys = [((k[0] * n + start) % n, *k[1:]) for k in keys]
+    return {name: loop(n, *((k[0], k[i]) for k in keys)) for i, name in ((1, 'y'), (2, 'z'), (3, 'pitch'))}
+
+
+def move_run(n):
+    """Runs on the spot: heavy, bouncy steps with his arms pumping."""
+    step = n // 2
+    m = dict(yaw=60.0, z=0.022 + np.tile(loop(step, (0, .010), (1.8, -.030), (4.6, .045), (6.2, .072)), 2),
+             sq=np.tile(loop(step, (0, 1.02), (2.0, .925), (4.8, 1.045), (6.4, 1.03)), 2),
+             lean=np.tile(loop(step, (0, 9), (2.4, 13), (6, 8.5)), 2), lean1=2, nod=np.tile(loop(step, (0.6, -8), (3.2, -2), (6.8, -9)), 2),
+             turn=-17, look_x=-0.35, mouth_smile=1)
+    beat = swell(n, 1, -4)                                       # 1 when his left foot lands, -1 when his right does
+    m.update(x=0.020 * late(beat, 2), tilt=3.5 * late(beat, 2.5), twist=8 * beat, twist2=-14 * late(beat, 0.6), cock=-2.5 * late(beat, 4))
+    foot = ((0, .215, 0, 16), (.11, .130, 0, 0), (.36, -.170, .012, -34), (.52, -.225, .150, -70), (.70, -.020, .175, -34), (.88, .215, .085, 14))
+    for s, start in (('L', 0), ('R', step)):
+        m.update(part(f'leg.{s}', x=-0.040, turn=2, **stride(n, foot, start)))
+        a = -late(beat, start + 0.4)                              # 1 with this hand ahead, -1 behind: against the leg on its side
+        m.update(part(f'arm.{s}', **reach(0.235 - 0.045 * a, 0.075 + 0.225 * a, -0.090 + 0.095 * a + 0.045 * a * a), curl=14, thumb=-15))
+        m.update(part(f'shrug.{s}', x=0.030, y=0.030 * a, z=0.012 * np.tile(loop(step, (2, -1), (6, 1)), 2)))
+    return jiggle(m, 1.0)
+
+
+def step_out(n, m, foot, wide, ahead, amount, curl):
+    """The legs and arms of a walk: each foot follows foot, and each hand
+    swings wide metres out, ahead metres either way, against the leg on its side."""
+    beat = swell(n, 1, -n / 4)                                   # 1 when his left foot lands, -1 when his right does
+    for s, start in (('L', 0), ('R', n // 2)):
+        a = -late(beat, start + 1.0)
+        m.update(part(f'leg.{s}', x=-0.030, turn=5, **stride(n, foot, start)))
+        m.update(part(f'arm.{s}', **reach(wide - 0.030 * a, 0.060 + ahead * a, -0.275 + 0.050 * a + 0.050 * a * a, elbow=(0.55, -0.70, -0.30)),
+                      curl=curl + 9 * amount * late(a, 2), thumb=-8))
+        m.update(part(f'shrug.{s}', x=0.018, y=0.018 * a))
+    return m
+
+
+WALK = ((0, .165, 0, 16), (.09, .115, 0, 0), (.48, -.135, 0, -3), (.58, -.175, .020, -34), (.73, -.060, .085, -28), (.88, .110, .065, 6))
+
+
+def move_walk(n):
+    """Walks on the spot with a round one's roll from foot to foot."""
+    step, over = n // 2, swell(n, 1, 0.5)                         # over: 1 while he stands on his left foot
+    m = dict(yaw=35.0, x=0.032 * over, tilt=4.2 * late(over, 1), tilt2=-1.6 * late(over, 3), cock=-2.6 * late(over, 4),
+             z=np.tile(loop(step, (1.8, -.014), (7, .016)), 2), sq=np.tile(loop(step, (2.2, .972), (7.5, 1.014)), 2),
+             lean=2.0, twist=6 * swell(n, 1, -6), twist2=-9 * swell(n, 1, -5), nod=np.tile(loop(step, (3, 1.2), (9, -2.2)), 2),
+             turn=-11, look_x=-0.2, mouth_smile=0.9)
+    return jiggle(step_out(n, m, WALK, 0.275, 0.150, 1.0, 8))
+
+
+def move_break(n):
+    """Strolls off to the camera's right in his sunglasses: chin up, loose arms, no hurry."""
+    step, over = n // 2, swell(n, 1, 0.5)
+    m = dict(yaw=58.0, x=0.042 * over, tilt=5.6 * late(over, 1), tilt2=-2.4 * late(over, 3), cock=-4.0 * late(over, 4.5),
+             z=np.tile(loop(step, (1.8, -.016), (7, .024)), 2), sq=np.tile(loop(step, (2.2, .965), (7.5, 1.020)), 2),
+             lean=-3.5, lean2=-1.5, twist=8 * swell(n, 1, -6), twist2=-12 * swell(n, 1, -5), nod=np.tile(loop(step, (3, -4), (9, -8)), 2),
+             turn=-16, mouth_smile=1, gear_sunglasses=1)
+    return jiggle(step_out(n, m, WALK, 0.290, 0.165, 1.8, 16))
+
+
+def blinks(n, *at):
+    """Quick blinks that are shut at these frames."""
+    return np.max([loop(n, (0, 0) if 3 < f < n - 4 else (n // 2, 0), (f - 2, 0), (f, 1), (f + 1, 1), (f + 4, 0)) for f in at], axis=0)
+
+
+def move_idle(n):
+    """Breathes, sways a little and blinks once."""
+    breath, sway = swell(n), swell(n, 1, 14)
+    m = dict(sq=1 + 0.011 * breath, z=0.004 * breath, x=0.013 * sway, tilt=1.5 * sway, tilt2=-0.7 * late(sway, 3), cock=1.6 * late(sway, 6),
+             twist=1.5 * swell(n, 1, 20), nod=-1.2 * late(breath, 3), mouth_smile=0.62, blink=blinks(n, 31))
+    m['belly.y'] = 0.009 * late(breath, 1)
+    for s, t in (('L', 1), ('R', -1)):
+        m.update(part(f'arm.{s}', lift=ARM_LIFT + 3 + 2.4 * late(breath, 4) - 1.6 * t * late(sway, 4), bend=ARM_BEND - 3 + 3 * late(breath, 6), curl=1 + 4 * late(breath, 7)))
+        m.update(part(f'shrug.{s}', z=0.007 * late(breath, 2)))
+    return m
+
+
+def move_wave(n):
+    """A big hello with his right arm. The wave runs up the arm like a rope."""
+    w, sway = swell(n, 3), swell(n, 1, 3)
+    m = dict(x=0.028 + 0.012 * sway, z=-0.006 + 0.012 * swell(n, 3, 5), sq=1 + 0.012 * swell(n, 3, 6), tilt=3.4 + 1.8 * sway, tilt2=1.5 * late(sway, 2),
+             cock=3.5 + 2.5 * late(sway, 5), twist=-4 - 2.0 * late(w, 1), nod=-2.5 + 1.2 * swell(n, 3, 7), yaw=-4,
+             mouth_laugh=loop(n, (0, .92), (15, .92), (21, .3), (27, .3), (33, .92)), mouth_smile=loop(n, (0, .08), (15, .08), (21, .7), (27, .7), (33, .08)),
+             eyes_happy=loop(n, (0, 0), (15, 0), (18, 1), (28, 1), (31, 0)))
+    m.update(part('arm.R', lift=118 + 7 * late(w, -1.5), aim=8, bend=30 + 30 * w, sway=88, curl=4 + 20 * late(w, 1.8), thumb=0))
+    m.update(part('shrug.R', x=0.004, z=0.018 + 0.008 * w))
+    m.update(part('arm.L', lift=47 + 3.5 * late(sway, 3), aim=14, bend=12 + 3 * late(w, 3), curl=3))
+    m.update(part('leg.R', x=0.005, turn=6))
+    m.update(part('leg.L', turn=4))
+    return jiggle(m, 1.2)
+
+
+def move_talk(n):
+    """Explains something: tells you, shows it off to the side, and hands it back to you."""
+    aside = loop(n, (0, 0), (22, 0), (28, 1), (42, 1), (48, 0))           # 1 while he looks to the side
+    push = loop(n, (0, .5), (5, 1), (11, .15), (16, 1), (22, .1), (30, 0), (46, 0), (53, 1), (60, .55), (66, .75))      # both hands, toward us
+    show = loop(n, (22, 0), (29, 1), (34, .72), (39, 1), (47, 0))                                                # his right hand, to the side
+    m = dict(z=-0.010 * push + 0.006 * show, sq=1 - 0.018 * late(push, 1), lean=2.2 * push - 0.8 * aside, twist=-7 * aside, tilt=-3.0 * aside + 1.0 * swell(n, 1, 50),
+             x=-0.012 * aside, turn=-10 * late(aside, -1.5) + 2 * swell(n, 1, 48), nod=2.0 * late(push, 1.5) - 2.5, cock=-3.0 * late(aside, 2) + 1.5 * swell(n, 1, 54),
+             look_x=-0.85 * late(aside, -2.5), look_y=0.15 * aside,
+             mouth_laugh=loop(n, (0, .15), (3, .75), (6, .2), (9, .8), (12, .25), (15, 0), (19, 0), (22, .6), (25, .1), (29, .7), (32, .2), (35, .75), (38, .1),
+                              (41, 0), (46, 0), (49, .6), (52, .2), (55, .85), (59, .2), (62, 0)),
+             mouth_oh=loop(n, (12, 0), (16, .75), (19, 0), (38, 0), (42, .7), (46, 0)),
+             mouth_smile=loop(n, (0, .55), (3, .1), (6, .5), (9, .1), (13, .1), (19, .1), (25, .5), (29, .1), (33, .5), (38, .3), (43, 0), (49, .1), (52, .5), (55, .1), (60, .8), (66, .9)),
+             blink=blinks(n, 25, 47))
+    for s, own in (('L', 0), ('R', 1)):
+        p, k = late(push, 1.5 * own), show * own
+        rest = 0.55 * aside * (1 - own)
+        m.update(part(f'arm.{s}', **reach(0.265 + 0.045 * p + 0.110 * k - 0.010 * rest, 0.170 + 0.075 * p - 0.050 * k - 0.040 * rest,
+                                          -0.170 + 0.125 * p + 0.245 * k - 0.040 * rest), curl=8 - 30 * late(p, 2) * 0.6 - 22 * late(k, 2), thumb=18))
+        m.update(part(f'shrug.{s}', x=0.022, y=0.035 + 0.015 * p, z=0.010 * p + 0.012 * k))
+    return jiggle(m, 1.1)
+
+
+def blend(a, b, k):
+    """From pose a to pose b: k is 0 at a and 1 at b, one value a frame. Gear
+    and anything else that's the same in both stays a plain number."""
+    return {c: a[c] if a[c] == b[c] else a[c] + (b[c] - a[c]) * np.asarray(k) for c in REST if a[c] != REST[c] or b[c] != REST[c]}
+
+
+def move_workout(n):
+    """Curls the dumbbell: a hard pull up, a tremble at the top, a slow way down."""
+    top = SHEET['workout']['pose']
+    low = {**top, **part('arm.L', lift=47, aim=30, bend=13, sway=60, curl=6, thumb=-20, long=1.03), **part('shrug.L', x=0.040, y=0.070, z=-0.030)}
+    up = loop(n, (0, 0), (3, 0), (10, .42), (17, 1), (25, 1), (33, .5), (42, 0))                 # the curl: 1 is the sheet's pose
+    pull = loop(n, (0, 0), (3, .35), (9, 1), (15, .8), (20, .25), (26, .1), (34, .3), (42, 0))      # how hard he works
+    shake = 0.9 * np.sin(TAU * np.arange(n) / 3) * loop(n, (0, 0), (11, 0), (17, 1), (22, 1), (26, 0))
+    m = blend(low, top, up)
+    for c in ('lift', 'bend'):
+        m[f'arm.L.{c}'] = m[f'arm.L.{c}'] + shake
+    drag = late(up, 1.5)
+    m.update(x=-0.018 * pull, z=-0.016 * loop(n, (0, .6), (4, 1), (13, 0), (22, .1), (40, .8)), sq=1 + 0.018 * loop(n, (0, -.6), (4, -1), (14, 1), (24, .3), (40, -.8)),
+             lean=-3.2 * pull, tilt=-3.4 * pull - 0.6, tilt2=1.2 * late(pull, 2), nod=1 - 2.2 * pull + 1.5 * late(pull, 3), cock=-1.1 - 2.0 * late(pull, 1.5), twist=3 * pull - 1.5 * up,
+             brows_firm=loop(n, (0, 0), (3, .2), (6, 1), (16, 1), (21, 0)), eyes_squeeze=0.0,
+             mouth_oh=loop(n, (0, .1), (4, 0), (22, 0), (27, .6), (35, .5), (42, .1)),
+             blink=blinks(n, 44), sweat=np.interp(np.arange(n), (0, 4, 44), (0, .06, 1.2)), look_x=0.3 * loop(n, (0, 0), (8, 1), (20, 1), (28, 0)))
+    m.update(part('arm.R', lift=44 + 3 * pull - 2 * late(up, 3), aim=5 - 6 * pull, bend=19.7 + 8 * pull, curl=22 + 14 * pull, thumb=75))
+    return jiggle(m, 1.1)
+
+
+def move_happy(n):
+    """Crouches, jumps with both arms up, lands and settles."""
+    f = np.arange(n, dtype=float)
+    air = SHEET['happy']['pose']
+    off, on = 11.0, 21.0                                                   # he leaves the ground, and lands
+    fly = np.clip(1 - ((2 * f - off - on) / (on - off)) ** 2, 0, None)       # his arc through the air
+    ground = loop(n, (0, .004), (5.5, -.082), (8, -.090), (11, .030), (21, .030), (23.6, -.078), (27.2, .020), (31, -.004), (34, .004))
+    kick = loop(n, (0, 0), (10.6, 0), (15, 1), (17.5, 1), (21, 0))
+    arms = loop(n, (0, .70), (5.5, .02), (8, -.04), (13, 1.02), (17, 1.10), (22, 1.0), (25.5, .70), (29, .84), (33, .78))
+    m = {k: v for k, v in blend({**air, **{c: 0.0 for c in ('z', 'lean', 'tilt', 'nod', 'cock', 'turn', 'yaw')}}, air, kick).items() if not k.startswith('leg')}
+    m.update(yaw=6.4, z=ground + 0.150 * fly, sq=loop(n, (0, 1.005), (6, .885), (8, .875), (11.4, 1.075), (16, 1.015), (20.6, 1.045), (23.8, .868), (27.4, 1.035), (31, .992)),
+             lean=loop(n, (0, 0), (7, 7), (11, -4), (16, -6.8), (21, -2), (24, 5), (28, -1)), nod=loop(n, (0, -3), (7, 5), (12, -6), (18, -2), (24, 6), (28, -4)),
+             eyes_happy=loop(n, (0, 1), (3, 1), (5, 0), (10, 0), (12, 1)), look_y=loop(n, (0, 0), (4, 0), (7, .9), (11, .9), (13, 0)),
+             mouth_laugh=loop(n, (0, 1), (3, .7), (7, .1), (10, .3), (13, 1)), mouth_smile=loop(n, (0, 0), (3, .3), (7, .9), (10, .5), (13, 0)))
+    for s, t in (('L', 0.0), ('R', 0.6)):
+        k = late(arms, t)
+        for c, low in dict(lift=47, aim=-20, bend=14, sway=12, curl=4).items():
+            m[f'arm.{s}.{c}'] = mix(low, air[f'arm.{s}.{c}'], k)
+        for c in 'xyz':
+            m[f'shrug.{s}.{c}'] = air[f'shrug.{s}.{c}'] * np.clip(k, 0, 1)
+        m.update({f'leg.{s}.{c}': air[f'leg.{s}.{c}'] * kick for c in ('x', 'y', 'pitch', 'roll', 'turn')})
+        m[f'leg.{s}.z'] = 0.150 * fly + (air[f'leg.{s}.z'] - air['z']) * kick
+    return jiggle(m, 1.3)
+
+
+def move_dance(n):
+    """Rocks from foot to foot to his music, one arm up and then the other."""
+    d, half, beat = SHEET['dance']['pose'], n // 2, n // 4
+    a = loop(n, (2, 1), (11, .92), (26, -1), (35, -.92))                    # 1 on his right foot with his left arm up, -1 the other way
+    bob = np.tile(loop(beat, (0, 1), (6, -1)), 4)                             # down on every beat
+    m = dict(z=-0.012 - 0.018 * bob, sq=1 - 0.022 * late(bob, 0.8), x=d['x'] * a, yaw=d['yaw'] * a, tilt=(d['tilt'] - 1) * a, tilt1=-0.8 * a, tilt2=2.2 * late(a, 2.5),
+             lean=-2.7 + 1.5 * bob, nod=-1.9 + 3.0 * late(bob, 1), cock=-4.4 * late(a, 3), turn=-2.3 * a, twist2=5 * late(a, 1), gear_headphones=1,
+             mouth_laugh=loop(n, (0, .92), (14, .9), (20, .25), (24, .25), (29, .95), (40, .9), (44, .4)), mouth_smile=loop(n, (0, 0), (14, 0), (20, .75), (24, .75), (29, 0), (40, 0), (44, .6)),
+             eyes_happy=loop(n, (0, 0), (24, 0), (27, 1), (38, 1), (41, 0)), look_x=0.35 * late(a, 1))
+    raised, low, kicked = ({c: d[f'{k}.{c}'] for c in chans} for k, chans in
+                           (('arm.L', ('lift', 'aim', 'bend', 'sway', 'curl', 'thumb')), ('arm.R', ('lift', 'aim', 'bend', 'sway', 'curl', 'thumb')), ('leg.L', ('x', 'y', 'z', 'pitch', 'roll', 'turn'))))
+    lift = loop(n, (0, 1), (10, 1), (16, 0), (42, 0), (47, .97))              # his left foot, off the floor
+    for s, start in (('L', 0), ('R', half)):
+        k = np.roll(late((a + 1) / 2, 1.2), start)
+        w = np.roll(late(bob, 2) * (a + 1) / 2, start)
+        for c in raised:
+            m[f'arm.{s}.{c}'] = mix(low[c], raised[c], k) + {'lift': 5, 'bend': 9, 'curl': 10}.get(c, 0) * w
+        for c in 'xz':
+            m[f'shrug.{s}.{c}'] = mix(d[f'shrug.R.{c}'], d[f'shrug.L.{c}'], k)
+        up = np.roll(lift, start)
+        for c in kicked:
+            m[f'leg.{s}.{c}'] = kicked[c] * up
+        m[f'leg.{s}.x'] = kicked['x'] * up - 0.042 * (1 - up)
+        m[f'leg.{s}.z'] = (kicked['z'] - 0.012 * bob) * up
+    return jiggle(m, 1.2)
+
+
+def move_sad(n):
+    """Sits slumped with his towel. A tear rolls, and he sniffs once."""
+    d = SHEET['sad']['pose']
+    breath = loop(n, (0, 0), (12, 1), (30, 0), (38, .1), (41, 1), (43, .75), (46, 1.25), (60, -.25), (68, 0))      # a sigh, then two short sniffs in
+    sniff = loop(n, (0, 0), (36, 0), (41, .8), (43, .5), (46, 1), (56, 0))
+    m = {k: v for k, v in d.items() if v != REST[k]}
+    m.update(z=d['z'] + 0.003 * breath, sq1=d['sq1'] + 0.010 * breath, sq2=d['sq2'] + 0.004 * breath, lean2=d['lean2'] - 1.6 * breath, nod=d['nod'] - 4.5 * sniff + 1.2 * swell(n, 1, 50),
+             cock=d['cock'] + 1.4 * swell(n, 1, 20), blink=np.maximum(blinks(n, 44), 0.12 * loop(n, (0, 1), (34, 1), (48, 0), (58, 1))), look_y=-0.45 + 0.3 * sniff,
+             mouth_sad=1.0, tear=np.interp(np.arange(n), (0, 3, 12, 34, 52, 62, 62.5), (0, 0, .15, .60, 1.0, 1.2, 0)))
+    for s in 'LR':
+        m[f'shrug.{s}.z'] = d[f'shrug.{s}.z'] + 0.004 * breath + 0.007 * sniff
+    return m
+
+
+def move_sleep(n):
+    """Sits asleep. His head sinks, he catches it, and it settles again."""
+    d = SHEET['sad']['pose']
+    drop = loop(n, (0, .12), (14, .22), (30, .55), (45, 1), (48, .97), (53, .0), (57, .16), (63, .10))          # his head: slowly down, quickly up
+    breath = loop(n, (0, 0), (15, 1), (33, 0), (48, .9), (56, .7), (66, 0))
+    m = dict(z=-0.12, yaw=25.0, lean=2.5, lean1=6.0 + 1.5 * drop, lean2=5.0 + 6.0 * drop - 1.2 * breath, nod=2.0 + 13.0 * drop, cock=3.0 + 6.0 * late(drop, 1), tilt2=2.0 * drop,
+             sq=0.972, sq1=0.970 + 0.012 * breath, sq2=1.035 - 0.020 * drop, sit=1.0, eyes_shut=1.0, mouth_oh=0.18 + 0.26 * breath)
+    for s in 'LR':
+        m.update({f'arm.{s}.{c}': d[f'arm.R.{c}'] for c in ('lift', 'aim', 'bend', 'sway', 'curl', 'thumb', 'long')})
+        m.update(part(f'shrug.{s}', x=0.012, y=0.080, z=-0.030 + 0.007 * breath))
+        m.update(part(f'leg.{s}', x=0.165, y=0.410, z=0.042, pitch=88, turn=11))
+        m.update(part(f'hip.{s}', x=0.04, y=0.10, z=-0.02))
+    return m
+
+
+# name: (frames, the move, its rest frame, whether it loops, whether he stands on the ground)
+MOVES = {
+    'idle': (48, move_idle, 0, True, True),
+    'wave': (36, move_wave, 1, True, True),
+    'talk': (72, move_talk, 66, True, True),
+    'workout': (48, move_workout, 21, True, True),
+    'happy': (36, move_happy, 33, True, True),
+    'dance': (48, move_dance, 6, True, True),
+    'sad': (72, move_sad, 34, True, True),
+    'sleep': (72, move_sleep, 20, True, True),
+    'walk': (24, move_walk, 5, True, True),
+    'run': (16, move_run, 2, True, True),
+    'splat': (12, move_splat, 11, False, False),
+    'break': (24, move_break, 5, True, True),
+}
+
+
+def frames_of(name):
+    """A move as a list of poses, one a frame."""
+    n, make, _, _, _ = MOVES[name]
+    m = {k: np.broadcast_to(np.asarray(v, float), n) for k, v in make(n).items()}
+    unknown = set(m) - set(REST)
+    if unknown:
+        raise KeyError(f'{name}: {sorted(unknown)}')
+    return [{**REST, **{k: float(v[i]) for k, v in m.items()}} for i in range(n)]
+
+
+def make_action(rig, poser, name):
+    """A move as the action 'josh.<name>': a key on every frame from 1, and for
+    a loop one more at the end that's the same as the first."""
+    n, _, _, loops, _ = MOVES[name]
+    poses = [poser.solve(p)[0] for p in frames_of(name)]
+    values = [[p[c] for p in frames_of(name)] for c in CONTROLS]
+    act = bpy.data.actions.new(f'josh.{name}')
+    act.use_fake_user = True
+    slot = act.slots.new(id_type='OBJECT', name=rig.name)
+    bag = act.layers.new('Move').strips.new(type='KEYFRAME').channelbag(slot, ensure=True)
+
+    def curve(path, index, v):
+        v = np.asarray(v, float)
+        if loops:
+            v = np.append(v, v[0])
+        at = np.arange(1, len(v) + 1)
+        if np.ptp(v) < 1e-7:
+            at, v = at[:1], v[:1]
+        fc = bag.fcurves.new(path, index=index)
+        fc.keyframe_points.add(len(v))
+        fc.keyframe_points.foreach_set('co', np.column_stack([at, v]).ravel())
+        for k in fc.keyframe_points:
+            k.interpolation = 'LINEAR'
+        if loops and len(v) > 1:
+            fc.modifiers.new('CYCLES')
+        fc.update()
+
+    for bone in rig.pose.bones:
+        if bone.name.split('.')[0] in ('foot', 'towel'):
+            continue                                              # these follow their controls
+        loc, rot, size = zip(*(p[bone.name].decompose() for p in poses))
+        rot = np.array([tuple(q) for q in rot])
+        for i in range(1, len(rot)):
+            if rot[i] @ rot[i - 1] < 0:
+                rot[i] = -rot[i]
+        path = f'pose.bones["{bone.name}"].'
+        for channel, v in (('location', np.array(loc)), ('rotation_quaternion', rot), ('scale', np.array(size))):
+            for i in range(v.shape[1]):
+                curve(path + channel, i, v[:, i])
+    for c, v in zip(CONTROLS, values):
+        curve(f'["{c}"]', 0, v)
+    act.use_frame_range = True
+    act.frame_start, act.frame_end = 1, n + 1 if loops else n
+    act.use_cyclic = loops
+    return act
+
+
+def play(rig, act):
+    rig.animation_data_create()
+    rig.animation_data.action = act
+    rig.animation_data.action_slot = act.slots[0]
+
+
+# --------------------------------------------------------------------------
 # Pictures
 
 SHADOW_ALPHA = 0.30
@@ -1929,8 +2338,9 @@ def with_shadow(josh, shade, at=(0.5, GROUND_PX / CANVAS)):
     the edges of the picture. at is where the ground under him is, as in
     frame(). Takes the two renders, returns one RGBA picture."""
     a = np.asarray(Image.open(josh).convert('RGBA'), float) / 255
-    s = np.asarray(Image.open(shade).convert('RGBA'), float)[..., 3] / 255
-    h, w = s.shape
+    h, w = a.shape[:2]
+    s = Image.fromarray(np.asarray(Image.open(shade).convert('RGBA'), np.float32)[..., 3])
+    s = np.asarray(s.resize((w, h), Image.BICUBIC), float) / 255
     x, y = (np.arange(w) + 0.5) / w - at[0], 1 - at[1] - (np.arange(h) + 0.5) / h
     x = np.where(x < 0, -x / at[0], x / (1 - at[0]))                         # 0 under him, 1 at the edge
     y = np.maximum(-y, 0) / at[1]
@@ -1995,11 +2405,109 @@ def lay_out_match(cell=640):
     page.save(OUT / 'match.png', optimize=True)
 
 
+# The still the app draws live eyes on.
+FRONT, FRONT_SCALE, FRONT_GROUND = 1280, 783, 80       # its size, how many pixels make a metre, his ground line
+
+
+def in_picture(scene, points, size):
+    """Where points in his space are in a square picture: pixels from its top left corner."""
+    seen = [world_to_camera_view(scene, scene.camera, Vector(p)) for p in np.asarray(points, float)]
+    return np.array([(q.x * size, (1 - q.y) * size) for q in seen])
+
+
+def make_front(samples, threads=0):
+    """front.png: facing us, arms relaxed, with no eyes and no mouth, and
+    front.json: where the app should draw them."""
+    scene, rig = make_scene()
+    render_settings(scene, samples, FRONT, threads)
+    set_pose(rig, Poser(rig), pose())
+    at = (0.5, FRONT_GROUND / FRONT)
+    frame(scene, FRONT / FRONT_SCALE, at)
+    skin = bpy.data.objects['Josh_skin'].modifiers['Skin']
+    away = mouth_outline('line') + (0, 0, 10)
+    nothing = bpy.data.objects.new('No mouth', new_mesh('No mouth', away, [tuple(range(len(away)))], smooth=False))
+    getattr(skin.properties.inputs, input_id(skin, 'Mouth')).value = nothing
+    for side in 'LR':
+        eye = bpy.data.objects[f'Josh_eye.{side}']
+        eye.driver_remove('hide_render')
+        eye.hide_render = True
+    bpy.context.view_layer.update()
+    raw = BUILD / 'front'
+    raw.mkdir(parents=True, exist_ok=True)
+    still = freeze(scene)
+    for layer in ('Josh', 'Shadow'):
+        render_layer(scene, layer, raw / f'{layer.lower()}.png')
+    thaw(still)
+    with_shadow(raw / 'josh.png', raw / 'shadow.png', at).save(OUT / 'front.png', optimize=True)
+
+    def box(points):
+        q = in_picture(scene, points, FRONT)
+        lo, hi = q.min(0), q.max(0)
+        return dict(zip(('x', 'y', 'width', 'height'), (round(float(v), 1) for v in (*(lo + hi) / 2, *(hi - lo)))))
+
+    def ring(s, wide, high, dx=0.0, dy=0.0):
+        a = np.linspace(0, TAU, 73)
+        u, v = np.cos(a) * wide / 2 + dx, np.sin(a) * high / 2 + dy
+        return face_point(s * EYE_X + u, BIG_Z + v, white_dome(u, v) + 0.004)
+
+    rim = math.sqrt(1 - (0.006 / 0.026) ** 2)                 # where the white comes out of his skin
+    eyes = [box(ring(s, BIG_W * rim, BIG_H * rim)) for s in (-1, 1)]
+    pupils = [box(ring(s, PUPIL_W, PUPIL_H)) for s in (-1, 1)]
+    aside = box(ring(1, PUPIL_W, PUPIL_H, GAZE_X, GAZE_Y))
+    smile = mouth_outline('smile')
+    info = {'image': 'front.png', 'width': FRONT, 'height': FRONT, 'ground': FRONT_GROUND,
+            'units': "pixels from the picture's top left corner; x and y are the middle of each shape",
+            'eyes': eyes, 'pupils': pupils,
+            'gaze': {'x': round(aside['x'] - pupils[1]['x'], 1), 'y': round(pupils[1]['y'] - aside['y'], 1)},
+            'mouth': box(face_point(smile[:, 0], smile[:, 2]))}
+    (OUT / 'front.json').write_text(json.dumps(info, indent=2) + '\n')
+
+
+CLIPS = OUT / 'clips'
+
+
+def make_clips(names, samples, share=(0, 1), threads=0):
+    """The frames of the moves: design/duo3d/josh/clips/<move>/NNN.webp. Frames
+    that are already there are kept, so it can stop and go on. share (i, k)
+    does every k-th frame from the i-th, so several can run side by side."""
+    todo = [(m, f) for m in names for f in range(MOVES[m][0])][share[0]::share[1]]
+    todo = [(m, f) for m, f in todo if not (CLIPS / m / f'{f:03d}.webp').exists()]
+    if not todo:
+        return
+    scene, rig = make_scene()
+    render_settings(scene, samples, CANVAS, threads)
+    poser = Poser(rig)
+    raw = BUILD / 'clips'
+    raw.mkdir(parents=True, exist_ok=True)
+    now = None
+    for move, f in todo:
+        if move != now:
+            play(rig, make_action(rig, poser, move))
+            now = move
+        begun = time.time()
+        bpy.data.objects['Josh_skin'].modifiers['Skin'].show_viewport = False      # freeze() works it out, once
+        scene.frame_set(f + 1)
+        still = freeze(scene)
+        files = {}
+        for layer in ('Josh', 'Shadow') if MOVES[move][4] else ('Josh',):
+            files[layer] = raw / f'{move}_{f:03d}_{layer.lower()}.png'
+            render_layer(scene, layer, files[layer])
+        thaw(still)
+        picture = with_shadow(files['Josh'], files['Shadow']) if 'Shadow' in files else Image.open(files['Josh']).convert('RGBA')
+        out = CLIPS / move / f'{f:03d}.webp'
+        out.parent.mkdir(parents=True, exist_ok=True)
+        part_ = out.with_suffix('.part')
+        picture.save(part_, 'WEBP', quality=80, alpha_quality=90, method=6)
+        part_.rename(out)                                          # so a stop never leaves half a frame
+        print(f'{move} {f:03d} {time.time() - begun:.1f} s', flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('step', choices=('match',))
-    ap.add_argument('--only', nargs='*', help='only these poses')
-    ap.add_argument('--samples', type=int, default=96)
+    ap.add_argument('step', choices=('match', 'front', 'clips'))
+    ap.add_argument('--only', nargs='*', help='only these poses or moves')
+    ap.add_argument('--share', default='1/1', help='the frames this run renders: 1/4 to 4/4 for four side by side')
+    ap.add_argument('--samples', type=int, help='how clean a picture is: 32 for clips and 96 for stills, unless you say otherwise')
     ap.add_argument('--size', type=int, default=TILE)
     ap.add_argument('--layout', action='store_true', help='only put the pictures together')
     ap.add_argument('--threads', type=int, default=0, help='how many threads a render uses (0: all)')
@@ -2007,9 +2515,14 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     if a.step == 'match':
         if not a.layout:
-            make_match(a.only or list(SHEET), a.samples, a.size, a.threads)
+            make_match(a.only or list(SHEET), a.samples or 96, a.size, a.threads)
         if not a.only:
             lay_out_match()
+    elif a.step == 'front':
+        make_front(a.samples or 96, a.threads)
+    elif a.step == 'clips':
+        i, k = (int(v) for v in a.share.split('/'))
+        make_clips(a.only or list(MOVES), a.samples or 32, (i - 1, k), a.threads)
 
 
 if __name__ == '__main__':

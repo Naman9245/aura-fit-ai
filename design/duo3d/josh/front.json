@@ -1,0 +1,45 @@
+{
+  "image": "front.png",
+  "width": 1280,
+  "height": 1280,
+  "ground": 80,
+  "units": "pixels from the picture's top left corner; x and y are the middle of each shape",
+  "eyes": [
+    {
+      "x": 517.7,
+      "y": 370.5,
+      "width": 78.5,
+      "height": 101.6
+    },
+    {
+      "x": 762.3,
+      "y": 370.5,
+      "width": 78.5,
+      "height": 101.6
+    }
+  ],
+  "pupils": [
+    {
+      "x": 511.9,
+      "y": 365.9,
+      "width": 46.7,
+      "height": 55.4
+    },
+    {
+      "x": 768.1,
+      "y": 365.9,
+      "width": 46.7,
+      "height": 55.4
+    }
+  ],
+  "gaze": {
+    "x": 11.7,
+    "y": 16.7
+  },
+  "mouth": {
+    "x": 640.0,
+    "y": 423.6,
+    "width": 83.4,
+    "height": 31.9
+  }
+}
