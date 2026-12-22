@@ -10,9 +10,10 @@ design/duo3d/reference/jeet.webp is the design.
     python app/tool/duo3d/jeet.py                       # everything
     python app/tool/duo3d/jeet.py --blend               # jeet.blend only
     python app/tool/duo3d/jeet.py --match               # match.png, his four poses beside the sheet
-    python app/tool/duo3d/jeet.py --moves idle,wave     # those moves: frames, then the sheets
-    python app/tool/duo3d/jeet.py --keys                # a few small frames of each move, to look at
-    python app/tool/duo3d/jeet.py --post                # only the manifest, sheets and preview
+    python app/tool/duo3d/jeet.py --front               # front.png, without a face, and where it goes in front.json
+    python app/tool/duo3d/jeet.py --moves idle,wave     # the clips of those moves
+    python app/tool/duo3d/jeet.py --keys idle,wave      # eight small frames of each, to look at before a full render
+    python app/tool/duo3d/jeet.py --post                # only the clips, manifest, sheet and preview, from the raw renders
     python app/tool/duo3d/jeet.py --check               # the spec's checks
 
 Raw renders go to app/build/duo3d/jeet/, which git ignores. A render that was
@@ -31,10 +32,14 @@ How to move him
   volume. ik_hand and ik_foot place the hands and feet, and turn them. The
   limb between is a noodle: it bulges toward pole_hand or pole_foot, and
   stretches when the target is out of reach, thinning as it does. shoulder and
-  hip slide where a limb leaves the body. The face, the drops and the gear are
-  custom properties on Jeet_rig, all from 0 to 1 but look_x and look_y (-1 to
-  1). A drop's whole life is 0 to 1: it wells up, rolls and is gone again.
-  sit flattens him where he touches the ground.
+  hip turn toward the hand and foot by themselves, and slide the root of the
+  limb round his body, so the join stays soft; turn them too for a shrug. The
+  face, the drops and the gear are custom properties on Jeet_rig, all from 0 to
+  1 but look_x and look_y (-1 to 1). A drop's whole life is 0 to 1: it wells
+  up, rolls and is gone again. sit flattens him where he touches the ground.
+  Every move is an action on a muted track of Jeet_rig, so appending the
+  collection Jeet brings them all. walk and run stay on the spot: their
+  metres_per_second is how fast to move him, or the floor, so no foot slides.
 """
 
 import argparse
@@ -2062,8 +2067,8 @@ def sleep(n, sole):
         dict(y=SEATED, yaw=18, hz=-.128 + .002 * snore, q=.962 + .009 * snore, tummy=.075 + .026 * shift(snore, 1.5), hp=-17, sit=1, fold=9, eyes_shut=1,
              mouth_oh=np.clip(.22 + .24 * shift(snore, 2), 0, 1), ap=9 + 2 * shift(sink, -2), bp=7 + 9 * shift(sink, -1), cp=4 + 27 * sink, cs=-1 - 5 * shift(sink, 2),
              bs=-1 - 2.5 * sink, ct=-4 * sink, Rsh=2 * snore - 3 * sink, Lsh=2 * snore - 3 * sink),
-        hanging('R', (42, 29, 13), (16 + 5 * sink, 14 + 5 * shift(sink, 1.5), 10 + 5 * shift(sink, 3)), long=1.06),
-        hanging('L', (42, 29, 13), (16 + 5 * sink, 14 + 5 * shift(sink, 1.5), 10 + 5 * shift(sink, 3)), long=1.06))
+        hanging('R', (39.5, 23, 10), (20 + 5 * sink, 20 + 5 * shift(sink, 1.5), 10 + 5 * shift(sink, 3)), long=1.06),
+        hanging('L', (39.5, 23, 10), (20 + 5 * sink, 20 + 5 * shift(sink, 1.5), 10 + 5 * shift(sink, 3)), long=1.06))
 
 
 MOVES = {                    # frames, and the one to hold as a still
@@ -2296,6 +2301,30 @@ def make_front(samples=128, fresh=False):
     print(json.dumps(note, indent=1))
 
 
+def make_keys(names, count=8, scale=.42):
+    """A strip of a few small frames of each move, to look at before the full render."""
+    from PIL import Image
+    folder = BUILD / 'keys'
+    folder.mkdir(parents=True, exist_ok=True)
+    scene, rig, shape, _ = build(.014)
+    render_settings(scene, 8)
+    Frame().aim(scene, scale)
+    actions = bake_all(rig, shape, names)
+    for m in names:
+        act(rig, actions, m)
+        strip = []
+        for k in range(count):
+            scene.frame_set(round(k * MOVES[m][0] / count))
+            render(scene, folder, 'key', 8, 6)
+            strip.append(on(picture(folder, 'key'), '#FFFFFF'))
+        w, h = strip[0].size
+        page = Image.new('RGB', (w * count, h), 'white')
+        for k, pic in enumerate(strip):
+            page.paste(pic, (w * k, 0))
+        page.save(folder / f'{m}.png')
+        print(f'{folder / m}.png', flush=True)
+
+
 # --------------------------------------------------------------------------
 # The clips
 
@@ -2353,7 +2382,10 @@ def pack(name):
         if int(old.stem) >= MOVES[name][0]:
             old.unlink()
     for i in range(MOVES[name][0]):
-        cutout(picture(raw(name, i).parent, f'{i:03d}')).save(out / f'{i:03d}.webp', quality=80, alpha_quality=90, method=6)
+        frame, made = raw(name, i), out / f'{i:03d}.webp'
+        if made.exists() and made.stat().st_mtime > frame.stat().st_mtime:
+            continue
+        cutout(picture(frame.parent, f'{i:03d}')).save(made, quality=80, alpha_quality=90, method=6)
 
 
 def clip_frame(name, i):
@@ -2413,15 +2445,12 @@ def make_preview(limit=3_000_000):
             break
 
 
-def post(names=None):
-    """Everything made from the raw renders."""
-    for m in names or MOVES:
+def make_clips(names):
+    """The clips of these moves, from the raw renders, and the note of what there is."""
+    for m in names:
         if done(m):
             pack(m)
     write_manifest()
-    if packed():
-        make_sheet()
-        make_preview()
 
 
 def save_blend():
@@ -2595,20 +2624,23 @@ def main():
     ap.add_argument('--blend', action='store_true', help='jeet.blend only')
     ap.add_argument('--match', action='store_true', help='match.png only')
     ap.add_argument('--front', action='store_true', help='front.png, front.webp and front.json only')
-    ap.add_argument('--moves', default='', help='only these moves, such as idle,wave')
+    ap.add_argument('--moves', default='', help='only the clips of these moves, such as idle,wave')
+    ap.add_argument('--keys', nargs='?', const='all', default='', help='eight small frames of these moves, to look at')
     ap.add_argument('--post', action='store_true', help='only the clips, manifest, sheet and preview, from what is rendered')
     ap.add_argument('--check', action='store_true', help="only the spec's checks")
     ap.add_argument('--fresh', action='store_true', help='throw the old raw renders away first')
     ap.add_argument('--workers', type=int, default=os.cpu_count() or 4, help='how many processes render')
     ap.add_argument('--part', default='', help=argparse.SUPPRESS)
     a = ap.parse_args()
-    names = [m for m in a.moves.split(',') if m] or list(MOVES)
+    names = [m for m in (a.keys.replace('all', '') or a.moves).split(',') if m] or list(MOVES)
     for m in names:
         if m not in MOVES:
             ap.error(f'{m} is not one of his moves: {", ".join(MOVES)}')
     if a.part:
         k, n = map(int, a.part.split('/'))
         return render_moves(names, k, n)
+    if a.keys:
+        return make_keys(names)
     if a.check:
         good = [check_moves(names), check_frames(), check_append()]
         sys.exit(0 if all(good) else 'Some checks need a look.')
@@ -2625,8 +2657,11 @@ def main():
         make_front(fresh=a.fresh)
     if a.moves or every:
         render_all(names, a.workers)
-    if a.moves or a.post or every:
-        post(names)
+        make_clips(names)
+    if a.post or every:
+        make_clips(MOVES)
+        make_sheet()
+        make_preview()
 
 
 if __name__ == '__main__':
