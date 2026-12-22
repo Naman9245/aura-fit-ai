@@ -2279,18 +2279,16 @@ def make_front(samples=128, fresh=False):
                 {v for f in me.polygons if f.material_index == 1 for v in f.vertices})
         p = frame.project(np.array([tuple(me.vertices[i].co) for i in used]))
         lo, hi = p[:, :2].min(0), p[:, :2].max(0)
-        return dict(zip(('x', 'y', 'w', 'h'), (round(float(v), 1) for v in (*(lo + hi) / 2, *(hi - lo)))))
+        return dict(zip(('x', 'y', 'width', 'height'), (round(float(v), 1) for v in (*(lo + hi) / 2, *(hi - lo)))))
 
     big = dict(eyes_big=1)
     slide = [box(0, **big, look_x=x, look_y=y) for x, y in ((0, 0), (1, 0), (0, 1))]
-    note = dict(
-        image='front.webp', width=FRONT['width'], height=FRONT['height'], px_per_m=FRONT['px'], ground=FRONT['ground'],
-        about='Pixels from the top left. x and y are the middle; w and h the whole width and height. '
-              'screen_left is the eye on the left of the picture.',
-        eyes=dict(screen_left=box(3, **big), screen_right=box(2, **big)),
-        pupils=dict(screen_left=box(1, **big), screen_right=box(0, **big),
-                    look=dict(x=round(slide[1]['x'] - slide[0]['x'], 1), y=round(slide[0]['y'] - slide[2]['y'], 1),
-                              about='how far a pupil slides at look_x = 1 and look_y = 1')),
+    note = dict(                                # laid out like Josh's, so the app reads both the same way
+        image='front.png', width=FRONT['width'], height=FRONT['height'], ground=FRONT['ground'], px_per_m=FRONT['px'],
+        units="pixels from the picture's top left corner; x and y are the middle of each shape, and the left eye of the picture is first",
+        eyes=[box(3, **big), box(2, **big)],
+        pupils=[box(1, **big), box(0, **big)],
+        gaze=dict(x=round(slide[1]['x'] - slide[0]['x'], 1), y=round(slide[0]['y'] - slide[2]['y'], 1)),       # how far a pupil slides at look_x = 1 and look_y = 1
         mouth=box(MOUTH))
     pic = picture(folder, 'front')
     image = cutout(pic)
