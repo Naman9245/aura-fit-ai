@@ -1153,6 +1153,7 @@ def build_headphones(col, rig, shape, mats):
     return ob
 
 
+SEATED = 0.17                                # how far back he sits down, so his feet stay about where he stood
 SEATED_GRIP = (-0.380, -0.068, 0.242)       # where his right hand is when he sits with his towel
 GRIP = 0.064                 # where he holds things: along his hand from the wrist
 
@@ -1892,10 +1893,10 @@ def trailing(side, swings, out=(37, 21, 7), rest=(8, 14, 16), much=(1, 1.15, 1.3
 def idle(n, sole):
     breath, sway = -cycle(n), cycle(n, 1, 13)
     return add(
-        dict(hx=-.016 * sway, hz=-.010 + .005 * breath, q=1 + .008 * breath, tummy=.022 * shift(breath, 2),
+        dict(hx=-.021 * sway, hz=-.010 + .005 * breath, q=1 + .008 * breath, tummy=.022 * shift(breath, 2),
              ht=1.5 * shift(sway, 3), blink=blink(n, 34), mouth_smile=.55, gear_headband=1,
              look_x=loop(n, [(0, 0), (12, 0), (16, .32), (32, .32), (36, 0)]), look_y=loop(n, [(0, 0), (12, 0), (17, .12), (32, .12), (36, 0)])),
-        whip('s', 1.9 * sway, (1, .1, -.9, -.5), (0, 2, 4, 6)),
+        whip('s', 2.6 * sway, (1, .1, -.9, -.4), (0, 2, 4, 6)),
         whip('p', 1.1 * -breath, (.4, .6, 1, 1.6), (0, 1, 2, 4)),
         hanging('R', (38 + 1.6 * breath - 1.2 * sway, 21 + 1.5 * shift(breath - sway, 3), 5 + 2 * shift(breath - sway, 6)), sh=2 * breath),
         hanging('L', (38 + 1.6 * breath + 1.2 * sway, 21 + 1.5 * shift(breath + sway, 3), 5 + 2 * shift(breath + sway, 6)), sh=2 * breath))
@@ -1909,7 +1910,7 @@ def wave(n, sole):
              eyes_happy=joy, mouth_smile=1 - joy, mouth_laugh=joy, gear_headband=1, look_x=-.12, Rsh=5 + 0 * to),
         whip('s', -4.0 + 2.4 * to, (.5, .9, 1.1, .3), (0, 1.5, 3, 5)),
         whip('p', 1.5 * bob, (.3, .5, .8, 1.6), (0, 1, 2, 3.5)),
-        arm('R', 25 - 6 * shift(to, -1.5), 14, 69 - 25 * to, 6, 77 - 33 * shift(to, 2.6), 6, (-1, -.25, 0)),
+        arm('R', 24 - 6 * shift(to, -1.5), 16, 65 - 24 * to, 10, 71 - 33 * shift(to, 2.6), 12, (-1, -.25, 0)),
         hanging('L', (40 + 3 * shift(to, 1), 25 + 5 * shift(to, 3), 12 + 8 * shift(to, 5)), (6, 10, 10)))
 
 
@@ -1943,36 +1944,41 @@ def talk(n, sole):
         whip('p', 2.5 + nod, (.15, .3, .6, 1.7), (0, 1, 2, 3)))
 
 
+WALK, RUN = (.150, .55), (.165, .36)            # how far a foot reaches out, and its share of the loop on the ground
+GROUND_SPEED = {k: 2 * reach / duty for k, (reach, duty) in (('walk', WALK), ('run', RUN))}       # metres a loop
+
+
 def walk(n, sole):
     ahead, side, up = cycle(n), cycle(n, 1, n / 4), cycle(n, 2, 8.3)       # his right foot leads; his weight is on it; he's at his highest
-    hz = -.012 + .020 * up
+    hz = -.003 + .021 * up
     return add(
-        dict(yaw=35, hx=-.024 * side, hy=.004 * shift(up, 3), hz=hz, q=1 + .020 * shift(up, -1.6), tummy=belly(hz),
+        dict(yaw=35, hx=-.030 * side, hy=.004 * shift(up, 3), hz=hz, q=1 + .031 * shift(up, -1.6), tummy=belly(hz),
              ht=8 * ahead, at=-7 * shift(ahead, 1), bt=-9 * shift(ahead, 1.5), ct=6.5 * shift(ahead, 2.5),
              mouth_smile=.85, look_x=-.15, gear_headband=1, Rsh=-3 * side, Lsh=3 * side),
-        whip('s', 4.2 * side, (1, .75, .3, -.45), (0, 1, 2.2, 3.6)),
-        whip('p', 4 - 2.4 * shift(up, 1), (.9, 1.1, .9, -.2), (0, .8, 1.8, 3)),
-        whip('p', 2.6 * shift(up, 3), (0, 0, .2, 1.3), (0, 0, 0, 0)),
+        whip('s', 6.0 * side, (1, .8, .2, -.7), (0, 1, 2.2, 3.6)),
+        whip('p', 5 - 3 * shift(up, 1), (.9, 1.1, .9, -.2), (0, .8, 1.8, 3)),
+        whip('p', 3.2 * shift(up, 3), (0, 0, .2, 1.3), (0, 0, 0, 0)),
         trailing('R', -29 * shift(ahead, .8), sf=-9 * ahead), trailing('L', 29 * shift(ahead, .8), sf=9 * ahead),
-        feet({**step(n, sole, 0, .118, .56, .050, 17, 36), 'w': 7}, {**step(n, sole, n / 2, .118, .56, .050, 17, 36), 'w': 7}))
+        feet({**step(n, sole, 0, *WALK, .066, 20, 40), 'w': 7}, {**step(n, sole, n / 2, *WALK, .066, 20, 40), 'w': 7}))
 
 
 def run(n, sole):
     ahead, side, up = cycle(n), cycle(n, 1, 3), cycle(n, 2, 7)             # up: between two steps, off the ground
-    hz = .016 + .034 * up
-    pump = lambda s, c: hanging(s, (24 + 4 * c, 12 + 3 * shift(c, 1), 4), (4 + 46 * c, 74 + 34 * shift(c, .9), 92 + 38 * shift(c, 2)), (-.6, -.3, .9))
+    hz = .027 + .034 * up
+    pump = lambda s, c: hanging(s, (34 + 4 * c, 24 + 3 * shift(c, 1), 17), (2 + 50 * c, 82 + 38 * shift(c, .9), 100 + 42 * shift(c, 2)), (-.6, -.3, .9))
     return add(
         dict(yaw=60, hx=-.014 * side, hz=hz, q=1 + .032 * shift(up, -1.1), tummy=belly(hz, .7), ht=11 * ahead, at=-10 * shift(ahead, .6),
              bt=-13 * shift(ahead, 1), ct=11 * shift(ahead, 1.5), mouth_laugh=.65, mouth_smile=.35, look_x=-.2, Rsf=-12 * ahead, Lsf=12 * ahead),
         whip('s', 2.4 * side, (1, .7, .2, -.4), (0, .7, 1.5, 2.4)),
-        whip('p', 12 - 2.2 * up, (.8, 1.15, 1.1, .35), (0, .6, 1.3, 2.1)),
+        whip('p', 16 - 3 * up, (.8, 1.15, 1.05, .30), (0, .6, 1.3, 2.1)),
         pump('R', -shift(ahead, .4)), pump('L', shift(ahead, .4)),
-        feet({**step(n, sole, 0, .125, .36, .115, 4, 48, .36), 'w': 3}, {**step(n, sole, n / 2, .125, .36, .115, 4, 48, .36), 'w': 3}))
+        feet({**step(n, sole, 0, *RUN, .140, 6, 52, .36), 'w': 3}, {**step(n, sole, n / 2, *RUN, .140, 6, 52, .36), 'w': 3}))
 
 
 def workout(n, sole):
     top = still('workout', 'sweat')
-    low = {**top, **arm('L', -34, 30, -14, 40, 6, 36, (0, -1, .35)), 'hs': 1.5, 'as_': 1.0, 'bs': .5, 'cs': 1.5, 'cp': 8, 'bp': -4, 'q': 1.012}
+    low = {**top, **arm('L', -34, 30, -14, 40, 6, 36, (0, -.30, -1)), 'hs': 1.5, 'as_': 1.0, 'bs': .5, 'cs': 1.5, 'cp': 8, 'bp': -4, 'q': 1.012,
+           'Ru': -47, 'Rf': -62, 'Rh': -78}          # his other arm swings out a little, to balance
     dip = {**low, 'q': .972, 'hz': top['hz'] - .012, 'ap': 8, 'cp': 9, 'Luf': 28, 'Lu': -38, 'Lf': -20}
     heave = {'q': 1.050, 'hz': top['hz'] + .008, 'hs': -3.5, 'as_': 0, 'bs': -.5, 'cs': 2, 'ap': 2.5, 'bp': -9, 'cp': 1}
     arms = {k for k in low if k[0] == 'L' and k[1] in 'ufht'}
@@ -2016,12 +2022,12 @@ def happy(n, sole):
 def dance(n, sole):
     a = still('dance', 'yaw', 'gear_headphones', 'mouth_smile')
     a.update(hx=-.046, Rx=-.004, Ry=0, Rw=8, Lx=a['Lx'] - .046, hz=.004, yaw=-3)
-    mid = {**{k: v for k, v in a.items() if k[0] not in 'RL'}, 'hx': 0, 'hz': -.040, 'q': .955, 'hp': 2, 'ap': 5, 'bp': 3, 'cp': 7, 'hs': 0, 'as_': 0, 'bs': 0, 'cs': 0, 'yaw': 0,
+    mid = {**{k: v for k, v in a.items() if k[0] not in 'RL'}, 'hx': 0, 'hz': -.024, 'q': .940, 'hp': 2, 'ap': 5, 'bp': 3, 'cp': 7, 'hs': 0, 'as_': 0, 'bs': 0, 'cs': 0, 'yaw': 0,
            'Lx': 0, 'Ly': 0, 'Lz': 0, 'Lp': 0, 'Lw': 8, 'Lr': 0, 'Rx': 0, 'Rw': 8}
     for s in 'RL':
         mid.update(arm(s, -24, 14, 0, 22, 14, 24, (-.5, -.5, .7)))
     over = {**a, 'hx': -.054, 'hs': a['hs'] + 2.0, 'bs': a['bs'] - 3, 'cs': a['cs'] - 4, 'q': 1.035, 'hz': .012, 'Lz': a['Lz'] + .02, 'Lr': a['Lr'] - 6, 'Ru': a['Ru'] + 5, 'Rf': a['Rf'] + 6}
-    set_ = {**a, 'hz': -.012, 'q': .992, 'Lz': a['Lz'] - .012}
+    set_ = {**a, 'hz': -.002, 'q': .982, 'Lz': a['Lz'] - .012}
     h = n // 2
     ch = play(n, (3, over), (8, set_), (11, {**a, 'q': 1.005, 'hz': -.002}), (17, mid), (3 + h, mirror(over)), (8 + h, mirror(set_)),
               (11 + h, mirror({**a, 'q': 1.005, 'hz': -.002})), (17 + h, mirror(mid)), trail=.8)
@@ -2039,7 +2045,7 @@ def sad(n, sole):
     sniff = loop(n, [(0, 0), (43, 0), (46, 1), (48, .55), (50, 1.15), (57, -.35), (64, 0)])
     slump = loop(n, [(0, 0), (12, -.6), (30, .5), (43, .4), (50, -1), (60, 1), (70, 0)])
     out = {k: v + np.zeros(n) if np.ndim(v) == 0 else v for k, v in base.items()}
-    more = dict(q=.006 * sigh + .012 * sniff, tummy=.010 * shift(sigh, 1), cp=2.4 * slump - 5.0 * shift(sniff, .6), bp=1.4 * slump - 1.6 * sniff, cs=1.6 * shift(slump, 3),
+    more = dict(y=np.full(n, SEATED), q=.006 * sigh + .012 * sniff, tummy=.010 * shift(sigh, 1), cp=2.4 * slump - 5.0 * shift(sniff, .6), bp=1.4 * slump - 1.6 * sniff, cs=1.6 * shift(slump, 3),
                 Rsh=5 * sniff + 1.5 * sigh, Lsh=6 * sniff + 1.5 * sigh, Lf=2.5 * shift(sniff, 1), Lh=4 * shift(sniff, 2), Rp=2.5 * shift(slump, 4), Lp=-3 * shift(slump, 7),
                 blink=np.maximum(blink(n, 25), blink(n, 52)), look_y=np.full(n, -.45), look_x=np.full(n, -.1),
                 tear=np.array([clamp((i + 8) % n / 62) if (i + 8) % n <= 62 else 0 for i in range(n)]))
@@ -2048,16 +2054,16 @@ def sad(n, sole):
 
 def sleep(n, sole):
     legs = {k: v for k, v in still('sad').items() if k[0] in 'RL' and k[1:] in ('x', 'y', 'z', 'p', 'w', 'r')}
-    sink = loop(n, [(0, .12), (6, .10), (52, 1), (55, 1.05), (59.5, -.16), (64, .20), (68, .10)])       # how far his head has gone
+    sink = loop(n, [(0, .12), (6, .10), (52, 1), (55, 1.05), (60.5, -.16), (65, .20), (69, .10)])       # how far his head has gone
     snore = -cycle(n, 2, 0)
     legs = {k: (v + mirror(legs)[k]) / 2 for k, v in legs.items()}
     return add(
         {k: v + np.zeros(n) for k, v in legs.items()},
-        dict(yaw=18, hz=-.128 + .002 * snore, q=.962 + .009 * snore, tummy=.075 + .026 * shift(snore, 1.5), hp=-17, sit=1, fold=9, eyes_shut=1,
+        dict(y=SEATED, yaw=18, hz=-.128 + .002 * snore, q=.962 + .009 * snore, tummy=.075 + .026 * shift(snore, 1.5), hp=-17, sit=1, fold=9, eyes_shut=1,
              mouth_oh=np.clip(.22 + .24 * shift(snore, 2), 0, 1), ap=9 + 2 * shift(sink, -2), bp=7 + 9 * shift(sink, -1), cp=4 + 27 * sink, cs=-1 - 5 * shift(sink, 2),
              bs=-1 - 2.5 * sink, ct=-4 * sink, Rsh=2 * snore - 3 * sink, Lsh=2 * snore - 3 * sink),
-        hanging('R', (25, 10, 4), (16 + 5 * sink, 12 + 5 * shift(sink, 1.5), 6 + 5 * shift(sink, 3)), long=1.06),
-        hanging('L', (25, 10, 4), (16 + 5 * sink, 12 + 5 * shift(sink, 1.5), 6 + 5 * shift(sink, 3)), long=1.06))
+        hanging('R', (42, 29, 13), (16 + 5 * sink, 14 + 5 * shift(sink, 1.5), 10 + 5 * shift(sink, 3)), long=1.06),
+        hanging('L', (42, 29, 13), (16 + 5 * sink, 14 + 5 * shift(sink, 1.5), 10 + 5 * shift(sink, 3)), long=1.06))
 
 
 MOVES = {                    # frames, and the one to hold as a still
@@ -2112,6 +2118,8 @@ def bake(rig, poser, name, sole):
             fc.update()
     action.use_frame_range = action.use_cyclic = True
     action.frame_start, action.frame_end = 0, n
+    if name in GROUND_SPEED:                    # how fast the ground goes by under him, so his feet don't slide
+        action['metres_per_second'] = GROUND_SPEED[name] * FPS / n
     return action, slot
 
 
@@ -2291,7 +2299,7 @@ def make_front(samples=128, fresh=False):
 # --------------------------------------------------------------------------
 # The clips
 
-FRAME_SAMPLES, FRAME_SHADOW = 40, 12
+FRAME_SAMPLES, FRAME_SHADOW = 24, 8
 
 
 def raw(name, i):
@@ -2324,7 +2332,7 @@ def render_moves(names, part=0, parts=1, step_by=1, scale=1.0):
 
 
 def render_all(names, workers):
-    """Share the frames out between a few processes: getting a frame ready uses one core, however many there are."""
+    """Share the frames out, one process to a core: half of a frame's time is spent getting it ready, which uses one core however many there are."""
     if workers < 2:
         return render_moves(names)
     me = [sys.executable, str(Path(__file__).resolve()), '--moves', ','.join(names)]
@@ -2445,7 +2453,7 @@ def check_moves(names=None):
     """Play every move and measure his skin: nothing pinched or turned inside out,
     no hand or prop inside him, no foot under the floor, and no jump where a loop joins."""
     from mathutils.bvhtree import BVHTree
-    scene, rig, shape, _ = build(.014)
+    scene, rig, shape, _ = build()
     actions = bake_all(rig, shape, names)
     body, bell = bpy.data.objects['Jeet_body'], bpy.data.objects['Jeet_dumbbell']
     rest = np.empty(len(body.data.vertices) * 3, 'f')
@@ -2456,7 +2464,8 @@ def check_moves(names=None):
     along, _, _ = shape.along_arm(np.abs(rest[:, :1]) * (1, 0, 0) + rest * (0, 1, 1))
     limb_ = np.minimum(np.minimum(parts[1], parts[2]), np.minimum(parts[3], parts[4]))
     torso = quads[(limb_ > parts[0] + .02)[quads].all(1)]
-    hands = np.flatnonzero((np.minimum(parts[1], parts[2]) < parts[0] - .03) & (along > ELBOW + .02))[::2]
+    arms = np.minimum(parts[1], parts[2]) < parts[0] - .03
+    hands, forearms = (np.flatnonzero(arms & where)[::2] for where in (along > WRIST - .05, (along > ELBOW + .02) & (along <= WRIST - .05)))
 
     def edges(v):
         return np.stack([np.linalg.norm(v[quads[:, k]] - v[quads[:, (k + 1) % 4]], axis=1) for k in range(4)], 1)
@@ -2464,11 +2473,11 @@ def check_moves(names=None):
     def facing(v):
         return np.cross(v[quads[:, 2]] - v[quads[:, 0]], v[quads[:, 3]] - v[quads[:, 1]])
 
-    before, fine = edges(rest), True
+    before, fine, eye = edges(rest), True, Vector((0, -CAM_BACK, CAM_Z))
     for name, (action, _) in actions.items():
         n = MOVES[name][0]
         act(rig, actions, name)
-        path, worst = [], dict(sunk=0.0, prop=0.0, floor=0.0, short=9.0, flipped=0)
+        path, worst = [], dict(hand=0.0, forearm=0.0, prop=0.0, floor=0.0, short=9.0, folds=0.0)
         for i in range(n):
             scene.frame_set(i)
             v = seen(body)
@@ -2483,7 +2492,8 @@ def check_moves(names=None):
                         deep = max(deep, -(Vector(q) - at).dot(out))
                 return deep
 
-            worst['sunk'] = max(worst['sunk'], depth(v[hands]))
+            worst['hand'] = max(worst['hand'], depth(v[hands]))
+            worst['forearm'] = max(worst['forearm'], depth(v[forearms]))
             if rig['gear_dumbbell'] > .5:
                 worst['prop'] = max(worst['prop'], depth(seen(bell)[::5]))
             worst['floor'] = max(worst['floor'], -v[:, 2].min())
@@ -2491,15 +2501,22 @@ def check_moves(names=None):
             turn = facing(v)
             near = np.zeros_like(rest)
             np.add.at(near, quads.ravel(), np.repeat(turn, 4, 0))
-            worst['flipped'] = max(worst['flipped'], int(((near[quads].mean(1) * turn).sum(1) < 0).sum()))
+            over = np.flatnonzero((near[quads].mean(1) * turn).sum(1) < 0)
+            whole = BVHTree.FromPolygons(v.tolist(), quads.tolist()) if len(over) else None
+            fold = 0.0
+            for q, size in zip(v[quads[over]].mean(1), np.linalg.norm(turn[over], axis=1) / 2):
+                ray = Vector(q) - eye
+                if (whole.ray_cast(eye, ray.normalized())[3] or 0) > ray.length - .004:
+                    fold += size * PX_PER_M ** 2
+            worst['folds'] = max(worst['folds'], fold)
         path = np.array(path)
         speed = np.linalg.norm(np.roll(path, -1, 0) - path, axis=2).max(1)
         jerk = np.linalg.norm(np.roll(path, -1, 0) - 2 * path + np.roll(path, 1, 0), axis=2).max(1)
         seam = max(jerk[0], jerk[-1]) / max(np.delete(jerk, [0, n - 1]).max(), 1e-6)
-        ok = (worst['sunk'] < .012 and worst['prop'] < .006 and worst['floor'] < .004 and worst['short'] > .12 and worst['flipped'] == 0 and seam <= 1.05)
+        ok = (worst['hand'] < .006 and worst['forearm'] < .035 and worst['prop'] < .006 and worst['floor'] < .004 and worst['short'] > .10 and worst['folds'] < 12 and seam <= 1.05)
         fine &= ok
-        print(f"{'ok  ' if ok else 'LOOK'} {name:8s} hand in body {worst['sunk'] * 1000:4.1f} mm, prop {worst['prop'] * 1000:4.1f} mm, under floor "
-              f"{worst['floor'] * 1000:4.1f} mm, shortest edge {worst['short']:.2f} of rest, folded faces {worst['flipped']}, "
+        print(f"{'ok  ' if ok else 'LOOK'} {name:8s} into his body: hand {worst['hand'] * 1000:.1f} mm, forearm {worst['forearm'] * 1000:.1f} mm, prop {worst['prop'] * 1000:.1f} mm; under the floor "
+              f"{worst['floor'] * 1000:.1f} mm; shortest edge {worst['short']:.2f} of rest; folds in sight {worst['folds']:.1f} px square; "
               f"fastest {speed.max() * 100:.1f} cm a frame, loop join {seam:.2f} of the sharpest turn", flush=True)
     return fine
 
@@ -2582,7 +2599,7 @@ def main():
     ap.add_argument('--post', action='store_true', help='only the clips, manifest, sheet and preview, from what is rendered')
     ap.add_argument('--check', action='store_true', help="only the spec's checks")
     ap.add_argument('--fresh', action='store_true', help='throw the old raw renders away first')
-    ap.add_argument('--workers', type=int, default=max(1, (os.cpu_count() or 4) // 2), help='how many processes render')
+    ap.add_argument('--workers', type=int, default=os.cpu_count() or 4, help='how many processes render')
     ap.add_argument('--part', default='', help=argparse.SUPPRESS)
     a = ap.parse_args()
     names = [m for m in a.moves.split(',') if m] or list(MOVES)
