@@ -38,6 +38,9 @@ TUMMY = 0.045        # how far his tummy sits forward
 EYE_Z, EYE_X = 1.06, 0.140
 EYE_W, EYE_H = 0.065, 0.080
 MOUTH_Z = 1.015
+BIG_W, BIG_H, BIG_Z = 0.094, 0.120, 1.070    # the big white eyes: 1.5 times as tall as the black ones
+PUPIL_W, PUPIL_H = 0.052, 0.064
+GAZE_X, GAZE_Y = 0.016, 0.021                # how far a pupil slides in its white, at look 1
 
 SHOULDER = (0.320, 0.0, 0.815)       # the arm turns about here, inside the body
 UPPER_ARM, FOREARM, HAND = 0.185, 0.165, 0.155   # to the tip of his mitten
@@ -47,15 +50,16 @@ ANKLE_Z = 0.078
 LEG_R = 0.143
 FOOT = (0.27, 0.30, 0.122)           # width, length, height
 
-SKIN = '#2450E4'       # the spec's #2F4BE0, adjusted until he reads like the sheet once lit
-SHEEN = 0.26
+SKIN = '#184BDC'       # the spec's #2F4BE0, adjusted until he reads like the sheet once lit
+GLOW = '#0A2CFF'        # the light that bleeds through his skin
+SHEEN = 0.22
 MOUTH = '#1B2FB0'       # how the inside of his mouth reads
 EYE = '#0B0C14'
 HANDLE = '#33384E'
 PAD = '#9FA2F4'        # reads as the spec's #8E8FF2 in the shade and paler in the light, like the sheet
 WATER = '#CFE0FF'
-SKY = '#DDE3F5'
-SHADOW = '#3A49B8'
+SKY = '#E4E4E6'        # neutral, like the app's white pages, so his white gear stays white
+SHADOW = '#2D2D30'
 
 CANVAS, PX_PER_M, GROUND_PX = 480, 273, 40
 LENS, SENSOR = 70.0, 36.0
@@ -472,6 +476,15 @@ def add_nodes(ob, name, tree, **values):
     return mod
 
 
+def drive_input(mod, name, rig, control):
+    """Let one of his controls set a node modifier's input."""
+    drive(getattr(mod.properties.inputs, input_id(mod, name)), 'value', rig, control, control)
+
+
+def input_id(mod, name):
+    return next(i.identifier for i in mod.node_group.interface.items_tree if i.name == name and i.in_out == 'INPUT')
+
+
 def set_weights(ob, weights, start=0):
     """Vertex groups from arrays: {bone: one weight a vertex, from vertex start}."""
     for bone, w in weights.items():
@@ -578,6 +591,8 @@ def skin_nodes():
         s.default_value, s.description = value, text
     s = face.new_socket('Sit', in_out='INPUT', socket_type='NodeSocketFloat')
     s.description = 'At 1, whatever would sink below the ground settles flat on it'
+    s = face.new_socket('Glass', in_out='INPUT', socket_type='NodeSocketFloat')
+    s.description = 'Presses his front flat against a pane, which comes closer up to 1'
     face.new_socket('Mouth', in_out='INPUT', socket_type='NodeSocketObject')
     face.new_socket('Material', in_out='INPUT', socket_type='NodeSocketMaterial')
     g = Graph(tree)
@@ -624,10 +639,39 @@ def skin_nodes():
     lift = g.math('SQRT', g.math('MULTIPLY_ADD', low, low, 0.018 ** 2))
     lift = g.math('MULTIPLY', g.math('SUBTRACT', lift, low), g.math('MULTIPLY', inp['Sit'], 0.5))
     skin = g.add('GeometryNodeSetPosition', {'Geometry': skin, 'Offset': g.add('ShaderNodeCombineXYZ', {'Z': lift})})
+    skin = g.add('GeometryNodeSetPosition', {'Geometry': skin, 'Offset': against_glass(g, inp['Glass'])})
     skin = press_mouth(g, skin, meshes[0], inp['Mouth'])
     skin = g.add('GeometryNodeSetShadeSmooth', {'Geometry': skin, 'Shade Smooth': True})
     skin = g.add('GeometryNodeSetMaterial', {'Geometry': skin, 'Material': inp['Material']})
     g.add('NodeGroupOutput', {0: skin}, out=None)
+    return tree
+
+
+GLASS_FAR, GLASS_NEAR = 0.62, 0.17     # how far the pane is in front of his middle, at glass 0 and 1
+
+
+def against_glass(g, glass, proud=0.0):
+    """How far to move a point back so it stays behind the pane of glass."""
+    past = g.math('ADD', g.add('ShaderNodeSeparateXYZ', {0: g.add('GeometryNodeInputPosition')}, out='Y'),
+                  g.math('MULTIPLY_ADD', glass, GLASS_NEAR - GLASS_FAR, GLASS_FAR))
+    back = g.math('SUBTRACT', g.math('SQRT', g.math('MULTIPLY_ADD', past, past, 0.035 ** 2)), past)
+    back = g.math('MULTIPLY_ADD', back, 0.5, -proud)
+    return g.add('ShaderNodeCombineXYZ', {'Y': g.math('MULTIPLY', back, g.math('MULTIPLY', glass, 10.0, clamp=True))})
+
+
+def glass_nodes():
+    """The same press for his eyes and what he wears, kept just proud of his skin."""
+    tree = bpy.data.node_groups.get('Josh glass')
+    if not tree:
+        tree = bpy.data.node_groups.new('Josh glass', 'GeometryNodeTree')
+        tree.is_modifier = True
+        tree.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry')
+        tree.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')
+        tree.interface.new_socket('Glass', in_out='INPUT', socket_type='NodeSocketFloat')
+        g = Graph(tree)
+        inp = g.add('NodeGroupInput', out=None).outputs
+        g.add('NodeGroupOutput', {0: g.add('GeometryNodeSetPosition', {'Geometry': inp['Geometry'],
+              'Offset': against_glass(g, inp['Glass'], 0.004)})}, out=None)
     return tree
 
 
@@ -698,8 +742,8 @@ def build_skin(col, rig, material, mouth):
     ob.parent = rig
     ob.modifiers.new('Skeleton', 'ARMATURE').object = rig
     mod = add_nodes(ob, 'Skin', skin_nodes(), Material=material, Mouth=mouth)
-    sit = next(i.identifier for i in mod.node_group.interface.items_tree if i.name == 'Sit')
-    drive(getattr(mod.properties.inputs, sit), 'value', rig, 'sit', 'sit')
+    drive_input(mod, 'Sit', rig, 'sit')
+    drive_input(mod, 'Glass', rig, 'glass')
     return ob
 
 
@@ -711,13 +755,16 @@ CONTROL_NOTES = {
     'look_y': 'Eyes slide up (1) or down (-1)',
     'blink': 'Eyes close', 'eyes_happy': 'Thick arches', 'eyes_shut': 'Asleep',
     'eyes_squeeze': '> <', 'eyes_wide': 'Alarmed',
+    'eyes_big': 'Extra: large white eyes with a black pupil that follows look_x and look_y',
     'mouth_smile': 'A smile', 'mouth_laugh': 'An open laugh', 'mouth_sad': 'Turned down', 'mouth_oh': 'Round',
     'brows_sad': 'Sad upper lids', 'brows_firm': 'Determined upper lids',
     'tear': '0 is no tear; it wells up, then rolls down his cheek to 1. Past 1 it dries up, gone by 1.2',
     'sweat': '0 is no drop; it swells at his temple, then rolls down to 1. Past 1 it dries up, gone by 1.2',
     'gear_headband': 'Show the headband', 'gear_headphones': 'Show the headphones',
     'sit': 'Extra, for sitting: his tummy rounds out, his seat spreads and his skin settles flat on the ground',
+    'glass': 'Extra: presses his front flat against a pane of glass, 17 cm in front of his middle at 1',
     'gear_dumbbell': 'Show the dumbbell in his left hand', 'gear_towel': 'Show the towel in his left hand (sitting)',
+    'gear_sunglasses': 'Extra: show the sunglasses',
 }
 
 
@@ -823,29 +870,70 @@ def eye_looks(p):
     return looks
 
 
-def build_eyes(col, rig, material):
+SHUT = ('eyes_happy', 'eyes_shut', 'eyes_squeeze', 'blink')
+OPEN = f"max(0, 1 - ({' + '.join(SHUT)}))"        # 1 with his eyes open, 0 when anything closes them
+
+
+def build_eyes(col, rig, mats):
+    """His small black eyes. With eyes_big they turn into the pupils of large white ones."""
     p, faces = ball(36, 32)
     looks = eye_looks(p)
     for side, s in (('L', 1), ('R', -1)):
         def place(q, dx=0.0, dy=0.0):
             return face_point(s * (EYE_X + q[:, 0]) + dx, EYE_Z + q[:, 1] + dy, q[:, 2])
 
+        def on_white(q, dx=0.0, dy=0.0):
+            """Points on the big white: across and up from its middle, and how proud of it."""
+            u, v = q[:, 0] + dx, q[:, 1] + dy
+            return face_point(s * EYE_X + u, BIG_Z + v, white_dome(u, v) + q[:, 2])
+
         rest = place(looks['open'])
-        ob = skinned(col, rig, f'Josh_eye.{side}', rest, faces, material, body_weights(rest[:, 2]))
+        ob = skinned(col, rig, f'Josh_eye.{side}', rest, faces, mats['eye'], body_weights(rest[:, 2]))
         keys = {k: place(v) for k, v in looks.items() if k != 'open'}
         keys['look_x'] = place(looks['open'], dx=0.022)
         keys['look_y'] = place(looks['open'], dy=0.018)
+        pupil = p * (s * PUPIL_W / 2, PUPIL_H / 2, 0.0045)
+        keys.update(big=on_white(pupil), big_x=on_white(pupil, dx=GAZE_X), big_y=on_white(pupil, dy=GAZE_Y))
         add_keys(ob, keys)
         k = ob.data.shape_keys.key_blocks
-        shut = ('eyes_happy', 'eyes_shut', 'eyes_squeeze', 'blink')
-        total = ' + '.join(shut)
         for key, control in (('happy', 'eyes_happy'), ('shut', 'eyes_shut'), ('squeeze', 'eyes_squeeze'), ('blink', 'blink')):
-            drive(k[key], 'value', rig, f'{control} / max(1, {total})', *shut)
+            drive(k[key], 'value', rig, f"{control} / max(1, {' + '.join(SHUT)})", *SHUT)
         for key, control in (('wide', 'eyes_wide'), ('sad', 'brows_sad'), ('firm', 'brows_firm')):
-            drive(k[key], 'value', rig, f'{control} * max(0, 1 - ({total}))', control, *shut)
-        for key in ('look_x', 'look_y'):
-            k[key].slider_min = -1
-            drive(k[key], 'value', rig, key, key)
+            drive(k[key], 'value', rig, f'{control} * (1 - eyes_big) * {OPEN}', control, 'eyes_big', *SHUT)
+        drive(k['big'], 'value', rig, f'eyes_big * {OPEN}', 'eyes_big', *SHUT)
+        for way in 'xy':
+            k[f'look_{way}'].slider_min = k[f'big_{way}'].slider_min = -1
+            k[f'big_{way}'].relative_key = k['big']
+            drive(k[f'look_{way}'], 'value', rig, f'look_{way} * (1 - eyes_big)', f'look_{way}', 'eyes_big')
+            drive(k[f'big_{way}'], 'value', rig, f'look_{way} * eyes_big * {OPEN}', f'look_{way}', 'eyes_big', *SHUT)
+        ob['big'] = 0.0                                   # the material turns its own soft highlight off with this
+        drive(ob, '["big"]', rig, 'eyes_big', 'eyes_big')
+
+        # The white, and the one highlight that sits on the pupil.
+        full = on_white(np.column_stack([p[:, 0] * BIG_W / 2, p[:, 1] * BIG_H / 2, np.where(p[:, 2] < 0, p[:, 2] * 0.010, 0)]))
+        tiny = face_point(s * EYE_X + p[:, 0] * .004, BIG_Z + p[:, 1] * .004, p[:, 2] * .002 - .012)
+        line = face_point(s * EYE_X + p[:, 0] * BIG_W * .4, EYE_Z + p[:, 1] * .004, p[:, 2] * .002 - .012)
+        white = skinned(col, rig, f'Josh_white.{side}', full, faces, mats['eye white'], body_weights(full[:, 2]))
+        add_keys(white, {'gone': tiny, 'closed': line})
+        k = white.data.shape_keys.key_blocks
+        drive(k['gone'], 'value', rig, '1 - eyes_big', 'eyes_big')
+        drive(k['closed'], 'value', rig, f'eyes_big * (1 - {OPEN})', 'eyes_big', *SHUT)
+        dot = np.column_stack([p[:, 0] * .0078 + .0095, p[:, 1] * .0092 + .0140, p[:, 2] * .0022 + .0040])
+        glint = skinned(col, rig, f'Josh_glint.{side}', on_white(dot), faces, mats['glint'], body_weights(full[:, 2]))
+        add_keys(glint, {'gone': tiny, 'big_x': on_white(dot, dx=GAZE_X), 'big_y': on_white(dot, dy=GAZE_Y)})
+        k = glint.data.shape_keys.key_blocks
+        drive(k['gone'], 'value', rig, f'1 - eyes_big * {OPEN}', 'eyes_big', *SHUT)
+        for way in 'xy':
+            k[f'big_{way}'].slider_min = -1
+            drive(k[f'big_{way}'], 'value', rig, f'look_{way} * eyes_big * {OPEN}', f'look_{way}', 'eyes_big', *SHUT)
+        for part in (white, glint):
+            for path in ('hide_render', 'hide_viewport'):
+                drive(part, path, rig, 'eyes_big < 0.005', 'eyes_big')
+
+
+def white_dome(u, v):
+    """How far a big white eye stands proud of his face, u across and v up from its middle."""
+    return 0.026 * np.sqrt(np.maximum(1 - (2 * u / BIG_W) ** 2 - (2 * v / BIG_H) ** 2, 0)) - 0.006
 
 
 def skinned(col, rig, name, verts, faces, material, weights):
@@ -863,6 +951,7 @@ def skinned(col, rig, name, verts, faces, material, weights):
     set_weights(ob, weights)
     ob.parent = rig
     ob.modifiers.new('Skeleton', 'ARMATURE').object = rig
+    drive_input(add_nodes(ob, 'Glass', glass_nodes()), 'Glass', rig, 'glass')
     return ob
 
 
@@ -1185,11 +1274,80 @@ def build_towel(col, rig, material):
     show_when(ob, rig, 'gear_towel')
 
 
+def build_sunglasses(col, rig, mats):
+    """Big rounded dark glasses. Their arms run back along the sides of his head."""
+    wide, high, x0, z0 = 0.222, 0.116, 0.148, 1.092
+    around, power = 72, 2.7
+    t = np.arange(around) * TAU / around
+    c = np.sign(np.cos(t)) * np.abs(np.cos(t)) ** (2 / power)
+    k = np.sign(np.sin(t)) * np.abs(np.sin(t)) ** (2 / power)
+    c = c * (1 + 0.06 * k)                                          # a little wider on top
+
+    def face(s, u, v, out):
+        """A point of the glasses: s the side, u away from his nose, v up."""
+        x = x0 + u
+        flat = face_point(0.16, z0 + 0 * v, 0.0)[..., 1]                # they're flatter than his face
+        q = face_point(s * x, z0 + v)
+        q[..., 1] = mix(q[..., 1], flat, 0.45)
+        return q + np.stack([np.zeros_like(u), -out, np.zeros_like(u)], -1)
+
+    rims, lenses = [], []
+    for s in (1, -1):
+        # The lens: a shallow dome that fills the rim.
+        r = np.linspace(0.06, 1, 12)
+        u, v = (r[:, None] * c[None] * (wide / 2 - 0.006)).ravel(), (r[:, None] * k[None] * (high / 2 - 0.006)).ravel()
+        dome = np.repeat(0.030 + 0.007 * (1 - r ** 2), around)
+        p = np.concatenate([face(s, u, v, dome), face(s, np.zeros(1), np.zeros(1), np.full(1, 0.037))])
+        f = [(i * around + j, i * around + (j + 1) % around, (i + 1) * around + (j + 1) % around, (i + 1) * around + j)
+             for i in range(len(r) - 1) for j in range(around)] + [(len(p) - 1, (j + 1) % around, j) for j in range(around)]
+        lenses.append((p, f if s < 0 else [q[::-1] for q in f]))
+        # The rim: a round bar along the lens's edge.
+        m = 14
+        a = np.arange(m) * TAU / m
+        ring = []
+        for q in a:
+            grow = 0.0085 * math.cos(q)
+            ring.append(face(s, c * (wide / 2 + grow), k * (high / 2 + grow), np.full(around, 0.0265 + 0.0125 * math.sin(q))))
+        p = np.stack(ring, 1).reshape(-1, 3)
+        rims.append(outward(p, [(i * m + j, i * m + (j + 1) % m, ((i + 1) % around) * m + (j + 1) % m, ((i + 1) % around) * m + j)
+                                for i in range(around) for j in range(m)]))
+        # The arm: from the rim's outer corner back round his head, sinking in at the end.
+        start = face(s, np.array([wide / 2 - 0.004]), np.array([0.026]), np.array([0.026]))[0]
+        turn = np.linspace(math.asin(min(1.0, (x0 + wide / 2) / math.sqrt(float(width2(z0 + 0.026))))), 1.95, 40)
+        path = skin_point(s * turn, z0 + 0.026 + 0.004 * np.cos(turn), np.interp(turn, (turn[0], 1.0, 1.6, 1.95), (0.020, 0.012, 0.010, -0.016)))
+        path[:6] = mix(start, path[:6], np_smooth(0, 1, np.arange(6) / 6)[:, None])
+        d = np.gradient(path, axis=0)
+        d /= np.linalg.norm(d, axis=1, keepdims=True)
+        up = np.tile((0.0, 0.0, 1.0), (len(path), 1))
+        side = np.cross(d, up)
+        rims.append(outward(*sweep(path, up, side, np.full(len(path), 0.0095), np.full(len(path), 0.0070), 2.6, 20)))
+    # The bridge.
+    x = np.linspace(-(x0 - wide / 2) - 0.004, x0 - wide / 2 + 0.004, 24)
+    path = np.column_stack([x, np.interp(np.abs(x), (0, 0.05), (0, 0)) + face(1, np.full(24, -wide / 2), np.full(24, 0.02), np.full(24, 0.0265))[:, 1] - 0.004,
+                            z0 + 0.026 + 0.010 * np.cos(x / 0.045 * np.pi / 2)])
+    d = np.gradient(path, axis=0)
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    back = np.tile((0.0, 1.0, 0.0), (24, 1))
+    rims.append(outward(*sweep(path, back, np.cross(d, back), np.full(24, 0.0100), np.full(24, 0.0090), 2.2, 20)))
+    for side in 'LR':                              # nobody sees his eyes behind them
+        for path in ('hide_render', 'hide_viewport'):
+            drive(bpy.data.objects[f'Josh_eye.{side}'], path, rig, 'gear_sunglasses > 0.5', 'gear_sunglasses')
+    for name, parts, mat in (('Josh_sunglasses', rims, mats['shades']), ('Josh_lenses', lenses, mats['lens'])):
+        v, f = joined(parts)
+        ob = bpy.data.objects.new(name, new_mesh(name, v, f, [mat]))
+        col.objects.link(ob)
+        set_weights(ob, {'head': np.ones(len(v))})
+        ob.parent = rig
+        ob.modifiers.new('Skeleton', 'ARMATURE').object = rig
+        show_when(ob, rig, 'gear_sunglasses')
+
+
 def build_gear(col, rig, mats):
     build_headband(col, rig, mats['towel'])
     build_headphones(col, rig, mats)
     build_dumbbell(col, rig, mats)
     build_towel(col, rig, mats['towel'])
+    build_sunglasses(col, rig, mats)
 
 
 def build_still_props(scene):
@@ -1234,7 +1392,7 @@ def build_still_props(scene):
     weave(towel, v)
     lit = white.copy()                             # it lies in his shade, but the sheet has it bright
     bsdf = next(n for n in lit.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-    bsdf.inputs['Emission Color'].default_value, bsdf.inputs['Emission Strength'].default_value = lin('#F4F5FC'), 0.17
+    bsdf.inputs['Emission Color'].default_value, bsdf.inputs['Emission Strength'].default_value = lin('#F6F6F6'), 0.17
     towel.data.materials[0] = lit
     towel.location, towel.rotation_euler = (-0.615, -0.150, 0.0), (0, 0, math.radians(36))
     return col
@@ -1262,34 +1420,48 @@ def sky_way(side, up):
 
 
 def make_materials():
-    # Whites are darker and warmer than the spec's #F6F7FC, so that's how they read under the lights.
-    skin, g, bsdf = principled('Josh skin', SKIN, Roughness=0.45, Specular_IOR_Level=0.75, Subsurface_Weight=0.18,
+    skin, g, bsdf = principled('Josh skin', SKIN, Roughness=0.45, Specular_IOR_Level=0.90, Subsurface_Weight=0.18,
                                Subsurface_Radius=(0.45, 0.55, 1.0), Subsurface_Scale=0.03,
                                Sheen_Weight=SHEEN, Sheen_Roughness=0.30)     # the pale, soft-touch edge
     # 'mouth' is how far inside his mouth a point is, in metres.
     inside = g.add('ShaderNodeAttribute', attribute_name='mouth', out='Fac')
     inside = g.smooth(inside, 0.0004, 0.0016)
-    g.tree.links.new(g.add('ShaderNodeMix', {0: inside, 6: lin(SKIN), 7: lin('#16249A')}, out=2, data_type='RGBA'),
-                     bsdf.inputs['Base Color'])
+    color = g.add('ShaderNodeMix', {0: inside, 6: lin(SKIN), 7: lin('#16249A')}, out=2, data_type='RGBA')
+    # The light that bounces off him is grey, or his white gear would turn blue beside him.
+    bounced = g.add('ShaderNodeLightPath', out='Is Diffuse Ray')
+    color = g.add('ShaderNodeMix', {0: bounced, 6: color, 7: lin('#E2E2E4')}, out=2, data_type='RGBA')
+    g.tree.links.new(color, bsdf.inputs['Base Color'])
+    # Light bleeding through him: his shade stays a clear blue. The gear doesn't see it either.
+    bsdf.inputs['Emission Color'].default_value = lin(GLOW)
+    glow = g.math('MULTIPLY', g.math('SUBTRACT', 1.0, bounced), g.math('MULTIPLY_ADD', inside, -0.10, 0.13))
+    g.tree.links.new(glow, bsdf.inputs['Emission Strength'])
     g.tree.links.new(g.math('MULTIPLY_ADD', inside, -SHEEN, SHEEN), bsdf.inputs['Sheen Weight'])
 
-    eye, g, bsdf = principled('Josh eye', EYE, Roughness=0.30, Specular_IOR_Level=0.22, Emission_Color=lin('#EEF1FF'))
+    eye, g, bsdf = principled('Josh eye', EYE, Roughness=0.30, Specular_IOR_Level=0.22, Emission_Color=lin('#F4F4F6'))
     # One soft highlight, up and to the camera's right, where the key light would be mirrored.
     mirrored = g.vec('DOT_PRODUCT', g.add('ShaderNodeTexCoord', out='Reflection'), sky_way(42, 36))
     glow = g.smooth(mirrored, 0.70, 1.04)
-    g.tree.links.new(g.math('MULTIPLY', g.math('MULTIPLY', glow, glow), 0.27), bsdf.inputs['Emission Strength'])
+    small = g.add('ShaderNodeAttribute', attribute_type='OBJECT', attribute_name='big', out='Fac')
+    small = g.math('MULTIPLY_ADD', small, -0.27, 0.27)       # the pupils of his big eyes have a bright dot instead
+    g.tree.links.new(g.math('MULTIPLY', g.math('MULTIPLY', glow, glow), small), bsdf.inputs['Emission Strength'])
+    ball_, _, _ = principled('Josh eye white', '#F4F4F4', Roughness=0.30, Specular_IOR_Level=0.35,
+                             Emission_Color=lin('#FFFFFF'), Emission_Strength=0.12)
+    glint, _, _ = principled('Josh glint', '#FFFFFF', Roughness=0.30, Emission_Color=lin('#FFFFFF'), Emission_Strength=0.75)
 
     drop, _, _ = principled('Josh drop', WATER, Roughness=0.10, Transmission_Weight=0.50, IOR=1.33,
                             Emission_Color=lin(WATER), Emission_Strength=0.20)
-    white, _, _ = principled('Josh white', '#EDEBE7', Roughness=0.5, Subsurface_Weight=0.1, Subsurface_Scale=0.02)
+    white, _, _ = principled('Josh white', '#EBEBEB', Roughness=0.5, Subsurface_Weight=0.1, Subsurface_Scale=0.02)
     dark, _, _ = principled('Josh handle', HANDLE, Roughness=0.42)
     pad, _, _ = principled('Josh pad', PAD, Roughness=0.6, Sheen_Weight=0.2)
-    return dict(skin=skin, eye=eye, drop=drop, white=white, dark=dark, pad=pad, towel=towelling())
+    shades, _, _ = principled('Josh sunglasses', '#131417', Roughness=0.42, Specular_IOR_Level=0.45)
+    lens, _, _ = principled('Josh lens', '#0D0E11', Roughness=0.24, Specular_IOR_Level=0.55)
+    return {'skin': skin, 'eye': eye, 'eye white': ball_, 'glint': glint, 'drop': drop, 'white': white, 'dark': dark,
+            'pad': pad, 'towel': towelling(), 'shades': shades, 'lens': lens}
 
 
 def towelling():
     """White towelling: tiny loops, as bumps. weave() says where they go."""
-    m, g, bsdf = principled('Josh towel', '#EDEBE6', Roughness=0.95, Sheen_Weight=0.25, Subsurface_Weight=0.15, Subsurface_Scale=0.01)
+    m, g, bsdf = principled('Josh towel', '#EBEBEA', Roughness=0.95, Sheen_Weight=0.25, Subsurface_Weight=0.15, Subsurface_Scale=0.01)
     at = g.add('ShaderNodeAttribute', attribute_name='weave', out='Vector')
     loops = g.add('ShaderNodeTexVoronoi', {'Vector': at, 'Scale': 150.0, 'Randomness': 0.7}, out='Distance')
     tufts = g.add('ShaderNodeTexNoise', {'Vector': at, 'Scale': 45.0, 'Detail': 2.0}, out=0)
@@ -1369,9 +1541,9 @@ def build_stage(scene):
     # The sky and the floor light him softly but barely mirror in him, or they would grey his shade.
     g = Graph(world.node_tree)
     mirrored = g.add('ShaderNodeLightPath', out='Is Glossy Ray')
-    world.node_tree.links.new(g.math('MULTIPLY_ADD', mirrored, -0.35, 0.50), bg.inputs['Strength'])
+    world.node_tree.links.new(g.math('MULTIPLY_ADD', mirrored, -0.44, 0.54), bg.inputs['Strength'])
 
-    white, _, _ = principled('Floor', '#CBD1EC', Roughness=0.9)
+    white, _, _ = principled('Floor', '#D4D4D6', Roughness=0.9)
     floors = []
     for name in ('Floor', 'Shadow floor'):
         sub = link_collection(scene, name, stage)
@@ -1483,7 +1655,7 @@ def make_scene():
     rig = build_rig(col)
     add_controls(rig)
     build_skin(col, rig, mats['skin'], build_mouth(col, rig))
-    build_eyes(col, rig, mats['eye'])
+    build_eyes(col, rig, mats)
     build_drops(col, rig, mats['drop'])
     build_gear(col, rig, mats)
     build_stage(scene)
@@ -1521,9 +1693,7 @@ for _s in 'LR':
     REST.update({f'leg.{_s}.{k}': 0.0 for k in ('x', 'y', 'z', 'pitch', 'roll', 'turn')})
     REST.update({f'hip.{_s}.{k}': 0.0 for k in 'xyz'})
 
-CONTROLS = ('look_x', 'look_y', 'blink', 'eyes_happy', 'eyes_shut', 'eyes_squeeze', 'eyes_wide',
-            'mouth_smile', 'mouth_laugh', 'mouth_sad', 'mouth_oh', 'brows_sad', 'brows_firm',
-            'tear', 'sweat', 'sit', 'gear_headband', 'gear_headphones', 'gear_dumbbell', 'gear_towel')
+CONTROLS = tuple(CONTROL_NOTES)
 REST.update({k: 0.0 for k in CONTROLS})
 
 
@@ -1751,11 +1921,11 @@ SHEET = {
 # --------------------------------------------------------------------------
 # Pictures
 
-SHADOW_ALPHA = 0.46
+SHADOW_ALPHA = 0.30
 
 
 def with_shadow(josh, shade, at=(0.5, GROUND_PX / CANVAS)):
-    """His render over his shadow, which is tinted blue and fades out before
+    """His render over his shadow, a soft neutral grey that fades out before
     the edges of the picture. at is where the ground under him is, as in
     frame(). Takes the two renders, returns one RGBA picture."""
     a = np.asarray(Image.open(josh).convert('RGBA'), float) / 255
@@ -1814,9 +1984,8 @@ def lay_out_match(cell=640):
     for i, name in enumerate(SHEET):
         x, y = SHEET[name]['tile']
         tile = sheet.crop((x, y, x + TILE, y + TILE))
-        back = tuple(int(v) for v in np.median(np.asarray(tile)[60:300, 60:140].reshape(-1, 3), 0))
         mine = Image.open(BUILD / 'match' / f'{name}.png')
-        paper = Image.new('RGBA', mine.size, back + (255,))
+        paper = Image.new('RGBA', mine.size, '#FFFFFF')
         paper.alpha_composite(mine)
         for j, im in enumerate((tile, paper.convert('RGB'))):
             at = (gap + (2 * (i % 2) + j) * (cell + gap), top + gap + (i // 2) * (cell + gap))
