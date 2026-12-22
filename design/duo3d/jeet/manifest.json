@@ -1,0 +1,14 @@
+{
+  "fps": 24,
+  "px_per_m": 273,
+  "canvas": 560,
+  "ground": 40,
+  "clips": [
+    {
+      "move": "walk",
+      "frames": 24,
+      "seconds": 1.0,
+      "rest": 8
+    }
+  ]
+}

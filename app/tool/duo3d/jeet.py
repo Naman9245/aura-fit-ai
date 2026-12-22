@@ -2549,8 +2549,8 @@ def check_moves(names=None):
 
 
 def check_frames():
-    """Look at every finished frame: all there, nothing cut off, and no pale or
-    dark rim on the app's white or its grey."""
+    """Look at every finished frame: all there, nothing cut off, no pale or dark
+    rim on the app's white or its grey, and the last one flows into the first."""
     fine = True
     for name in MOVES:
         n = MOVES[name][0]
@@ -2559,29 +2559,29 @@ def check_frames():
             print(f'LOOK {name}: {len(files)} of {n} frames')
             fine = False
             continue
-        rim = cut = 0.0
-        for i in range(0, n, 3):
-            pic = clip_frame(name, i)
+        rim, cut, changes = 0.0, 0.0, []
+        first = before = clip_frame(name, 0)
+        for i in range(n):
+            pic = first if i == 0 else clip_frame(name, i)
+            if i:
+                changes.append(np.abs(pic - before).mean())
+            before = pic
             a = pic[..., 3]
             cut = max(cut, a[0].max(), a[:, 0].max(), a[:, -1].max(), a[-1].max())
+            # Where his skin ends, the colour of the last soft pixel against the skin three pixels in.
             him = a > .985
-            blue = pic[..., 2] - pic[..., 0]
-            edge = np.zeros_like(him)
+            blue = him & (pic[..., 2] - pic[..., 0] > .2)
+            colour = pic[..., :3] @ (.2126, .7152, .0722) / np.maximum(a, 1e-3)
             for axis in (0, 1):
                 for d in (-1, 1):
-                    edge |= np.roll(him, d, axis)
-            edge &= ~him
-            inside = [np.roll(him & (blue > .2), d, axis) for axis in (0, 1) for d in (-3, 3)]
-            colour = pic[..., :3] / np.maximum(a, 1e-3)[..., None]
-            for d, axis, ok_ in ((-3, 0, inside[0]), (3, 0, inside[1]), (-3, 1, inside[2]), (3, 1, inside[3])):
-                k = edge & ok_ & (a > .35)
-                if k.sum() > 20:
-                    ref = np.roll(colour, d, axis)[k]
-                    light = lambda c: c @ (.2126, .7152, .0722)
-                    rim = max(rim, float(np.abs(np.median(light(colour[k]) - light(ref)))))
-        ok = rim < .06 and cut < .02
+                    edge = ~him & (a > .35) & np.roll(him, d, axis) & np.roll(blue, 3 * d, axis)
+                    if edge.sum() > 20:
+                        rim = max(rim, abs(float(np.median(colour[edge] - np.roll(colour, 3 * d, axis)[edge]))))
+        loop_ = float(np.abs(first - before).mean() / max(changes))
+        ok = rim < .06 and cut < .02 and loop_ < 1.15
         fine &= ok
-        print(f"{'ok  ' if ok else 'LOOK'} {name:8s} {n} frames, rim against the skin beside it {rim:.3f}, at the canvas edge {cut:.3f}", flush=True)
+        print(f"{'ok  ' if ok else 'LOOK'} {name:8s} {n} frames, rim against the skin beside it {rim:.3f}, at the canvas edge {cut:.3f}, "
+              f"last to first {loop_:.2f} of the biggest change inside", flush=True)
     return fine
 
 
