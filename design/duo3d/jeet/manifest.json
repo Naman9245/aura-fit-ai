@@ -5,6 +5,12 @@
   "ground": 40,
   "clips": [
     {
+      "move": "idle",
+      "frames": 48,
+      "seconds": 2.0,
+      "rest": 0
+    },
+    {
       "move": "talk",
       "frames": 72,
       "seconds": 3.0,
