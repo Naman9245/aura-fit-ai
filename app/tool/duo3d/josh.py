@@ -1,11 +1,28 @@
-"""Josh, the round one of AURA FIT AI's two mascots, built in Blender from code."""
+"""Josh, the round one of AURA FIT AI's two mascots, built in Blender from code.
+
+He follows design/duo3d/SPEC.md and the owner's sheet, design/duo3d/reference/josh.webp.
+Everything this makes is in design/duo3d/josh:
+
+    pip install bpy==5.3.0 Pillow
+    python app/tool/duo3d/josh.py match    # match.png: the sheet's four poses, each beside its tile
+    python app/tool/duo3d/josh.py front    # front.png with no eyes or mouth, and front.json: where they go
+    python app/tool/duo3d/josh.py clips    # clips/<move>/NNN.webp: every frame of every move
+    python app/tool/duo3d/josh.py files    # josh.blend, manifest.json, sheet.png and preview.gif
+
+The clips take a couple of hours on 4 cores. They can stop and go on: frames
+that are already there are kept, so delete a move's folder to render it again.
+On a machine with several cores it's quicker to run a few side by side:
+
+    for i in 1 2 3 4; do python app/tool/duo3d/josh.py clips --share $i/4 --threads 1 & done; wait
+
+preview.gif needs ffmpeg.
+"""
 
 import argparse
 import json
 import math
 import shutil
 import subprocess
-import sys
 import time
 from pathlib import Path
 
@@ -60,7 +77,7 @@ HANDLE = '#33384E'
 PAD = '#9FA2F4'        # reads as the spec's #8E8FF2 in the shade and paler in the light, like the sheet
 WATER = '#CFE0FF'
 SKY = '#E4E4E6'        # neutral, like the app's white pages, so his white gear stays white
-SHADOW = '#2D2D30'
+SHADOW = '#3A3A3A'
 
 CANVAS, PX_PER_M, GROUND_PX = 480, 273, 40
 LENS, SENSOR = 70.0, 36.0
@@ -1071,7 +1088,7 @@ def build_drops(col, rig, material):
                             for s, q in ((1, p), (-1, p))])
     ob = skinned(col, rig, 'Josh_wells', small, all_faces, material, body_weights(full[:, 2]))
     add_keys(ob, {'full': full})
-    drive(ob.data.shape_keys.key_blocks['full'], 'value', rig, 'max(0, min(1, tear / 0.12, (1.2 - tear) / 0.2))', 'tear')
+    drive(ob.data.shape_keys.key_blocks['full'], 'value', rig, 'max(0, min(1, tear / 0.12, (1.2 - tear) / 0.2)) * (1 - blink)', 'tear', 'blink')
     for path in ('hide_render', 'hide_viewport'):
         drive(ob, path, rig, 'tear < 0.005', 'tear')
 
@@ -1674,7 +1691,7 @@ def make_scene():
 # volume; flat squashes him from front to back and spreads him a little. lean, tilt and twist turn it from the hips; lean1/2, tilt1/2 and
 # twist1/2 bend his spine; nod, cock and turn move his head. Positive is
 # forward, toward the camera's right, and turning that way. belly.x/y/z shifts
-# his tummy alone. yaw turns all of him.
+# his tummy alone. yaw turns all of him, and go.x/y moves all of him, feet too.
 #
 # Arms: lift (0 hanging, 90 level, 180 up), aim (0 out to the side, 90
 # forward), bend at the elbow, sway (which way the elbow bends: 0 forward, 90
@@ -1686,7 +1703,7 @@ def make_scene():
 # pitch (toes up), roll (sole outward) and turn (toes out), and hip.x/y/z to
 # slide the hip.
 
-REST = {k: 0.0 for k in ('x', 'y', 'z', 'yaw', 'lean', 'tilt', 'twist', 'lean1', 'tilt1', 'twist1',
+REST = {k: 0.0 for k in ('go.x', 'go.y', 'x', 'y', 'z', 'yaw', 'lean', 'tilt', 'twist', 'lean1', 'tilt1', 'twist1',
                          'lean2', 'tilt2', 'twist2', 'nod', 'cock', 'turn', 'belly.x', 'belly.y', 'belly.z')}
 REST.update({'sq': 1.0, 'sq1': 1.0, 'sq2': 1.0, 'sqh': 1.0, 'flat': 1.0})
 for _s in 'LR':
@@ -1759,7 +1776,7 @@ class Poser:
             """Pose a bone at a matrix in the rig's space."""
             put(name, frame(name).inverted() @ matrix)
 
-        put('root', spine_basis(0, 0, p['yaw']))
+        put('root', spine_basis(0, 0, p['yaw'], (p['go.x'], p['go.y'], 0)))
         put('towel', Matrix())                         # its constraint does the rest
         q = p['sq']
         put('hips', spine_basis(p['lean'], p['tilt'], p['twist'], (p['x'], p['y'], p['z']), q, p['flat']))
@@ -1893,7 +1910,7 @@ TILE = 889
 SHEET = {
     'workout': dict(tile=(74, 74), at=(421.9, 706), scale=392, pose=pose(
                   yaw=25.7, nod=1, cock=-1.1, turn=3.6,
-                  arm_L_lift=60.9, arm_L_aim=33.1, arm_L_bend=68.7, arm_L_sway=68.4, arm_L_curl=35.4, arm_L_thumb=-34, arm_L_long=1.094, shrug_L_x=0.046, shrug_L_y=0.095, shrug_L_z=-0.018,
+                  arm_L_lift=60.9, arm_L_aim=33.1, arm_L_bend=62.5, arm_L_sway=68.4, arm_L_curl=35.4, arm_L_thumb=-34, arm_L_long=1.094, shrug_L_x=0.076, shrug_L_y=0.095, shrug_L_z=-0.018,
                   arm_R_lift=44, arm_R_aim=5, arm_R_bend=19.7, arm_R_curl=22, arm_R_thumb=75,
                   leg_L_turn=8,
                   leg_R_turn=8,
@@ -2017,8 +2034,8 @@ def move_splat(n):
              glass=np.clip(0.46 + 0.48 * squash, 0, 1), cock=4 * side, tilt=2.5 * side,
              eyes_squeeze=1.0, mouth_oh=np.clip(0.62 + 0.38 * ring, 0.45, 1.0))
     for s, t in (('L', 1), ('R', -1)):
-        m.update(part(f'arm.{s}', lift=mix(84, 126, late_) + 7 * side * t, aim=mix(-24, 9, np.minimum(late_, 1)), bend=mix(38, 14, late_), sway=80,
-                      curl=mix(24, -8, late_), long=1 + 0.05 * late_))
+        m.update(part(f'arm.{s}', lift=mix(88, 134, late_) + 6 * side * t, aim=mix(-24, 9, np.minimum(late_, 1)), bend=mix(38, 16, late_), sway=80,
+                      curl=mix(24, -8, late_)))
         m.update(part(f'shrug.{s}', y=0.02))
         m.update(part(f'leg.{s}', x=mix(0.02, 0.285, late_) + 0.012 * side * t, y=0.02, z=mix(0.05, 0.105, late_), pitch=-58, roll=mix(10, 58, late_),
                       turn=mix(6, 34, late_)))
@@ -2098,7 +2115,7 @@ def move_idle(n):
              twist=1.5 * swell(n, 1, 20), nod=-1.2 * late(breath, 3), mouth_smile=0.62, blink=blinks(n, 31))
     m['belly.y'] = 0.009 * late(breath, 1)
     for s, t in (('L', 1), ('R', -1)):
-        m.update(part(f'arm.{s}', lift=ARM_LIFT + 3 + 2.4 * late(breath, 4) - 1.6 * t * late(sway, 4), bend=ARM_BEND - 3 + 3 * late(breath, 6), curl=1 + 4 * late(breath, 7)))
+        m.update(part(f'arm.{s}', lift=ARM_LIFT + 5 + 2.4 * late(breath, 4) - 1.6 * t * late(sway, 4), bend=ARM_BEND - 3 + 3 * late(breath, 6), curl=1 + 4 * late(breath, 7)))
         m.update(part(f'shrug.{s}', z=0.007 * late(breath, 2)))
     return m
 
@@ -2121,7 +2138,8 @@ def move_wave(n):
 def move_talk(n):
     """Explains something: tells you, shows it off to the side, and hands it back to you."""
     aside = loop(n, (0, 0), (22, 0), (28, 1), (42, 1), (48, 0))           # 1 while he looks to the side
-    push = loop(n, (0, .5), (5, 1), (11, .15), (16, 1), (22, .1), (30, 0), (46, 0), (53, 1), (60, .55), (66, .75))      # both hands, toward us
+    push = loop(n, (0, .45), (5, 1), (11, .05), (17, .95), (22, .1), (30, 0), (46, 0), (53, 1), (60, .5), (66, .7))       # his left hand, toward us
+    other = loop(n, (0, .6), (4, .15), (10, 1), (16, .25), (20, .5), (25, 0), (46, .1), (55, 1), (61, .6), (67, .75))      # and his right, in between
     show = loop(n, (22, 0), (29, 1), (34, .72), (39, 1), (47, 0))                                                # his right hand, to the side
     m = dict(z=-0.010 * push + 0.006 * show, sq=1 - 0.018 * late(push, 1), lean=2.2 * push - 0.8 * aside, twist=-7 * aside, tilt=-3.0 * aside + 1.0 * swell(n, 1, 50),
              x=-0.012 * aside, turn=-10 * late(aside, -1.5) + 2 * swell(n, 1, 48), nod=2.0 * late(push, 1.5) - 2.5, cock=-3.0 * late(aside, 2) + 1.5 * swell(n, 1, 54),
@@ -2131,12 +2149,12 @@ def move_talk(n):
              mouth_oh=loop(n, (12, 0), (16, .75), (19, 0), (38, 0), (42, .7), (46, 0)),
              mouth_smile=loop(n, (0, .55), (3, .1), (6, .5), (9, .1), (13, .1), (19, .1), (25, .5), (29, .1), (33, .5), (38, .3), (43, 0), (49, .1), (52, .5), (55, .1), (60, .8), (66, .9)),
              blink=blinks(n, 25, 47))
-    for s, own in (('L', 0), ('R', 1)):
-        p, k = late(push, 1.5 * own), show * own
-        rest = 0.55 * aside * (1 - own)
-        m.update(part(f'arm.{s}', **reach(0.265 + 0.045 * p + 0.110 * k - 0.010 * rest, 0.170 + 0.075 * p - 0.050 * k - 0.040 * rest,
-                                          -0.170 + 0.125 * p + 0.245 * k - 0.040 * rest), curl=8 - 30 * late(p, 2) * 0.6 - 22 * late(k, 2), thumb=18))
-        m.update(part(f'shrug.{s}', x=0.022, y=0.035 + 0.015 * p, z=0.010 * p + 0.012 * k))
+    for s, p, k in (('L', push, 0 * show), ('R', other, show)):
+        rest = 0.6 * aside * (1 - k)
+        m.update(part(f'arm.{s}', **reach(0.262 - 0.012 * p + 0.095 * k, 0.185 + 0.130 * p - 0.050 * k - 0.040 * rest,
+                                          -0.215 + 0.185 * p + 0.290 * k - 0.030 * rest, elbow=(0.60, -0.45, -0.75)),
+                      curl=10 - 24 * late(p, 2) - 24 * late(k, 2), thumb=25))
+        m.update(part(f'shrug.{s}', x=0.020, y=0.040 + 0.025 * p, z=0.012 * p + 0.012 * k))
     return jiggle(m, 1.1)
 
 
@@ -2149,7 +2167,7 @@ def blend(a, b, k):
 def move_workout(n):
     """Curls the dumbbell: a hard pull up, a tremble at the top, a slow way down."""
     top = SHEET['workout']['pose']
-    low = {**top, **part('arm.L', lift=47, aim=30, bend=13, sway=60, curl=6, thumb=-20, long=1.03), **part('shrug.L', x=0.040, y=0.070, z=-0.030)}
+    low = {**top, **part('arm.L', lift=43, aim=40, bend=14, sway=60, curl=6, thumb=-20, long=1.03), **part('shrug.L', x=0.035, y=0.085, z=-0.030)}
     up = loop(n, (0, 0), (3, 0), (10, .42), (17, 1), (25, 1), (33, .5), (42, 0))                 # the curl: 1 is the sheet's pose
     pull = loop(n, (0, 0), (3, .35), (9, 1), (15, .8), (20, .25), (26, .1), (34, .3), (42, 0))      # how hard he works
     shake = 0.9 * np.sin(TAU * np.arange(n) / 3) * loop(n, (0, 0), (11, 0), (17, 1), (22, 1), (26, 0))
@@ -2157,12 +2175,13 @@ def move_workout(n):
     for c in ('lift', 'bend'):
         m[f'arm.L.{c}'] = m[f'arm.L.{c}'] + shake
     drag = late(up, 1.5)
+    m['go.x'] = -0.10                                                     # so the dumbbell stays in the picture
     m.update(x=-0.018 * pull, z=-0.016 * loop(n, (0, .6), (4, 1), (13, 0), (22, .1), (40, .8)), sq=1 + 0.018 * loop(n, (0, -.6), (4, -1), (14, 1), (24, .3), (40, -.8)),
              lean=-3.2 * pull, tilt=-3.4 * pull - 0.6, tilt2=1.2 * late(pull, 2), nod=1 - 2.2 * pull + 1.5 * late(pull, 3), cock=-1.1 - 2.0 * late(pull, 1.5), twist=3 * pull - 1.5 * up,
              brows_firm=loop(n, (0, 0), (3, .2), (6, 1), (16, 1), (21, 0)), eyes_squeeze=0.0,
              mouth_oh=loop(n, (0, .1), (4, 0), (22, 0), (27, .6), (35, .5), (42, .1)),
              blink=blinks(n, 44), sweat=np.interp(np.arange(n), (0, 4, 44), (0, .06, 1.2)), look_x=0.3 * loop(n, (0, 0), (8, 1), (20, 1), (28, 0)))
-    m.update(part('arm.R', lift=44 + 3 * pull - 2 * late(up, 3), aim=5 - 6 * pull, bend=19.7 + 8 * pull, curl=22 + 14 * pull, thumb=75))
+    m.update(part('arm.R', lift=47 + 3 * pull - 2 * late(up, 3), aim=5 - 6 * pull, bend=19.7 + 8 * pull, curl=22 + 14 * pull, thumb=75))
     return jiggle(m, 1.1)
 
 
@@ -2172,7 +2191,7 @@ def move_happy(n):
     air = SHEET['happy']['pose']
     off, on = 11.0, 21.0                                                   # he leaves the ground, and lands
     fly = np.clip(1 - ((2 * f - off - on) / (on - off)) ** 2, 0, None)       # his arc through the air
-    ground = loop(n, (0, .004), (5.5, -.082), (8, -.090), (11, .030), (21, .030), (23.6, -.078), (27.2, .020), (31, -.004), (34, .004))
+    ground = loop(n, (0, .004), (5.5, -.066), (8, -.074), (11, .030), (21, .030), (23.6, -.078), (27.2, .020), (31, -.004), (34, .004))
     kick = loop(n, (0, 0), (10.6, 0), (15, 1), (17.5, 1), (21, 0))
     arms = loop(n, (0, .70), (5.5, .02), (8, -.04), (13, 1.02), (17, 1.10), (22, 1.0), (25.5, .70), (29, .84), (33, .78))
     m = {k: v for k, v in blend({**air, **{c: 0.0 for c in ('z', 'lean', 'tilt', 'nod', 'cock', 'turn', 'yaw')}}, air, kick).items() if not k.startswith('leg')}
@@ -2207,7 +2226,7 @@ def move_dance(n):
         k = np.roll(late((a + 1) / 2, 1.2), start)
         w = np.roll(late(bob, 2) * (a + 1) / 2, start)
         for c in raised:
-            m[f'arm.{s}.{c}'] = mix(low[c], raised[c], k) + {'lift': 5, 'bend': 9, 'curl': 10}.get(c, 0) * w
+            m[f'arm.{s}.{c}'] = mix(low[c], raised[c], k) + {'lift': 5, 'bend': 9, 'curl': 10}.get(c, 0) * w - {'lift': 95}.get(c, 0) * k * (1 - k)
         for c in 'xz':
             m[f'shrug.{s}.{c}'] = mix(d[f'shrug.R.{c}'], d[f'shrug.L.{c}'], k)
         up = np.roll(lift, start)
@@ -2224,6 +2243,7 @@ def move_sad(n):
     breath = loop(n, (0, 0), (12, 1), (30, 0), (38, .1), (41, 1), (43, .75), (46, 1.25), (60, -.25), (68, 0))      # a sigh, then two short sniffs in
     sniff = loop(n, (0, 0), (36, 0), (41, .8), (43, .5), (46, 1), (56, 0))
     m = {k: v for k, v in d.items() if v != REST[k]}
+    m.update({'go.x': -0.09, 'go.y': -0.26})      # back a little, so his towel stays in the picture
     m.update(z=d['z'] + 0.003 * breath, sq1=d['sq1'] + 0.010 * breath, sq2=d['sq2'] + 0.004 * breath, lean2=d['lean2'] - 1.6 * breath, nod=d['nod'] - 4.5 * sniff + 1.2 * swell(n, 1, 50),
              cock=d['cock'] + 1.4 * swell(n, 1, 20), blink=np.maximum(blinks(n, 44), 0.12 * loop(n, (0, 1), (34, 1), (48, 0), (58, 1))), look_y=-0.45 + 0.3 * sniff,
              mouth_sad=1.0, tear=np.interp(np.arange(n), (0, 3, 12, 34, 52, 62, 62.5), (0, 0, .15, .60, 1.0, 1.2, 0)))
@@ -2237,11 +2257,12 @@ def move_sleep(n):
     d = SHEET['sad']['pose']
     drop = loop(n, (0, .12), (14, .22), (30, .55), (45, 1), (48, .97), (53, .0), (57, .16), (63, .10))          # his head: slowly down, quickly up
     breath = loop(n, (0, 0), (15, 1), (33, 0), (48, .9), (56, .7), (66, 0))
-    m = dict(z=-0.12, yaw=25.0, lean=2.5, lean1=6.0 + 1.5 * drop, lean2=5.0 + 6.0 * drop - 1.2 * breath, nod=2.0 + 13.0 * drop, cock=3.0 + 6.0 * late(drop, 1), tilt2=2.0 * drop,
+    m = {'go.x': -0.08, 'go.y': -0.26}
+    m.update(z=-0.12, yaw=20.0, lean=2.5, lean1=6.0 + 1.5 * drop, lean2=5.0 + 6.0 * drop - 1.2 * breath, nod=2.0 + 13.0 * drop, cock=3.0 + 6.0 * late(drop, 1), tilt2=2.0 * drop,
              sq=0.972, sq1=0.970 + 0.012 * breath, sq2=1.035 - 0.020 * drop, sit=1.0, eyes_shut=1.0, mouth_oh=0.18 + 0.26 * breath)
     for s in 'LR':
-        m.update({f'arm.{s}.{c}': d[f'arm.R.{c}'] for c in ('lift', 'aim', 'bend', 'sway', 'curl', 'thumb', 'long')})
-        m.update(part(f'shrug.{s}', x=0.012, y=0.080, z=-0.030 + 0.007 * breath))
+        m.update(part(f'arm.{s}', **reach(-0.060, 0.514, -0.030, elbow=(0.75, -0.25, -0.60)), curl=100, thumb=-125))     # his hands rest on his tummy
+        m.update(part(f'shrug.{s}', x=0.015, y=0.090 + 0.004 * breath, z=-0.030 + 0.007 * breath))
         m.update(part(f'leg.{s}', x=0.165, y=0.410, z=0.042, pitch=88, turn=11))
         m.update(part(f'hip.{s}', x=0.04, y=0.10, z=-0.02))
     return m
@@ -2330,7 +2351,7 @@ def play(rig, act):
 # --------------------------------------------------------------------------
 # Pictures
 
-SHADOW_ALPHA = 0.30
+SHADOW_DEPTH, SHADOW_CURVE = 0.42, 1.25      # the same as Jeet's
 
 
 def with_shadow(josh, shade, at=(0.5, GROUND_PX / CANVAS)):
@@ -2345,7 +2366,7 @@ def with_shadow(josh, shade, at=(0.5, GROUND_PX / CANVAS)):
     x = np.where(x < 0, -x / at[0], x / (1 - at[0]))                         # 0 under him, 1 at the edge
     y = np.maximum(-y, 0) / at[1]
     far = [1 - np_smooth(0.45, 0.98, x), 1 - np_smooth(0.45, 0.98, y)]
-    s = s * SHADOW_ALPHA * far[1][:, None] * far[0][None]
+    s = SHADOW_DEPTH * np.clip(s, 0, 1) ** SHADOW_CURVE * far[1][:, None] * far[0][None]
     him = a[..., 3]
     behind = s * (1 - him)
     alpha = him + behind
@@ -2438,7 +2459,9 @@ def make_front(samples, threads=0):
     for layer in ('Josh', 'Shadow'):
         render_layer(scene, layer, raw / f'{layer.lower()}.png')
     thaw(still)
-    with_shadow(raw / 'josh.png', raw / 'shadow.png', at).save(OUT / 'front.png', optimize=True)
+    front = with_shadow(raw / 'josh.png', raw / 'shadow.png', at)
+    front.save(OUT / 'front.png', optimize=True)
+    front.save(OUT / 'front.webp', quality=90, alpha_quality=95, method=6)
 
     def box(points):
         q = in_picture(scene, points, FRONT)
@@ -2455,8 +2478,8 @@ def make_front(samples, threads=0):
     pupils = [box(ring(s, PUPIL_W, PUPIL_H)) for s in (-1, 1)]
     aside = box(ring(1, PUPIL_W, PUPIL_H, GAZE_X, GAZE_Y))
     smile = mouth_outline('smile')
-    info = {'image': 'front.png', 'width': FRONT, 'height': FRONT, 'ground': FRONT_GROUND,
-            'units': "pixels from the picture's top left corner; x and y are the middle of each shape",
+    info = {'image': 'front.png', 'width': FRONT, 'height': FRONT, 'ground': FRONT_GROUND, 'px_per_m': FRONT_SCALE,
+            'units': "pixels from the picture's top left corner; x and y are the middle of each shape, and the left eye of the picture is first",
             'eyes': eyes, 'pupils': pupils,
             'gaze': {'x': round(aside['x'] - pupils[1]['x'], 1), 'y': round(pupils[1]['y'] - aside['y'], 1)},
             'mouth': box(face_point(smile[:, 0], smile[:, 2]))}
@@ -2502,9 +2525,74 @@ def make_clips(names, samples, share=(0, 1), threads=0):
         print(f'{move} {f:03d} {time.time() - begun:.1f} s', flush=True)
 
 
+def make_blend(rig):
+    """josh.blend: him, with every move as an action. The actions also sit in
+    muted tracks on his skeleton, so they come along when another file appends
+    the 'Josh' collection."""
+    poser = Poser(rig)
+    acts = {name: make_action(rig, poser, name) for name in MOVES}
+    rig.animation_data_create()
+    for name, act in acts.items():
+        act.pose_markers.new('rest').frame = MOVES[name][2] + 1
+        track = rig.animation_data.nla_tracks.new()
+        track.name = act.name
+        strip = track.strips.new(act.name, 1, act)
+        strip.action_slot = act.slots[0]
+        track.mute = True
+    play(rig, acts['idle'])
+    scene = bpy.context.scene
+    scene.frame_start, scene.frame_end = 1, MOVES['idle'][0]
+    scene.frame_set(1)
+    bpy.ops.wm.save_as_mainfile(filepath=str(OUT / 'josh.blend'), compress=True)
+
+
+def picture(move, f, size, paper='#FFFFFF'):
+    """One rendered frame on plain paper."""
+    im = Image.open(CLIPS / move / f'{f:03d}.webp').convert('RGBA')
+    page = Image.new('RGBA', im.size, paper)
+    page.alpha_composite(im)
+    return page.convert('RGB').resize((size, size), Image.LANCZOS)
+
+
+def make_manifest():
+    clips = [{'move': name, 'frames': n, 'seconds': round(n / FPS, 4), 'rest': rest, 'loop': loops}
+             for name, (n, _, rest, loops, _) in MOVES.items()]
+    info = {'fps': FPS, 'px_per_m': PX_PER_M, 'canvas': CANVAS, 'ground': GROUND_PX, 'clips': clips}
+    (OUT / 'manifest.json').write_text(json.dumps(info, indent=2) + '\n')
+
+
+def make_sheet(cell=420, across=4, label=46):
+    """sheet.png: the rest frame of every move."""
+    rows = math.ceil(len(MOVES) / across)
+    page = Image.new('RGB', (across * cell, rows * (cell + label)), '#FFFFFF')
+    draw, font = ImageDraw.Draw(page), ImageFont.truetype(str(FONT), 24)
+    for i, (name, (_, _, rest, _, _)) in enumerate(MOVES.items()):
+        x, y = i % across * cell, i // across * (cell + label)
+        page.paste(picture(name, rest, cell), (x, y))
+        draw.text((x + cell / 2, y + cell + 12), name, '#1B2FB0', font, 'mm')
+    page.save(OUT / 'sheet.png', optimize=True)
+
+
+def make_preview(size=300, every=2):
+    """preview.gif: the moves one after another."""
+    shots = BUILD / 'preview'
+    shutil.rmtree(shots, ignore_errors=True)
+    shots.mkdir(parents=True)
+    font, k = ImageFont.truetype(str(FONT), 17), 0
+    for name, (n, _, _, loops, _) in MOVES.items():
+        for f in list(range(0, n, every)) + ([] if loops else [n - 1] * 8):
+            im = picture(name, f, size)
+            ImageDraw.Draw(im).text((12, 10), name, '#1B2FB0', font)
+            im.save(shots / f'{k:04d}.png')
+            k += 1
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS / every), '-i', str(shots / '%04d.png'), '-filter_complex',
+                    'split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle',
+                    str(OUT / 'preview.gif')], check=True)
+
+
 def main():
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('step', choices=('match', 'front', 'clips'))
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('step', choices=('match', 'front', 'clips', 'files'))
     ap.add_argument('--only', nargs='*', help='only these poses or moves')
     ap.add_argument('--share', default='1/1', help='the frames this run renders: 1/4 to 4/4 for four side by side')
     ap.add_argument('--samples', type=int, help='how clean a picture is: 32 for clips and 96 for stills, unless you say otherwise')
@@ -2523,6 +2611,11 @@ def main():
     elif a.step == 'clips':
         i, k = (int(v) for v in a.share.split('/'))
         make_clips(a.only or list(MOVES), a.samples or 32, (i - 1, k), a.threads)
+    elif a.step == 'files':
+        make_blend(make_scene()[1])
+        make_manifest()
+        make_sheet()
+        make_preview()
 
 
 if __name__ == '__main__':
