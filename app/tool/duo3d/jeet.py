@@ -1268,7 +1268,6 @@ def ribbon(path, width, thick, edge=.018):
     pts = np.stack([np.repeat(path[:, None, 0], len(cut), 1) + normal[:, None, 0] * cut[None, :, 1],
                     np.broadcast_to(cut[None, :, 0], (len(path), len(cut))),
                     path[:, None, 1] + normal[:, None, 1] * cut[None, :, 1]], -1)
-    s = np.linspace(-1, 1, len(path))
     n, m = len(path), len(cut)
     faces = [(i * m + j, i * m + (j + 1) % m, (i + 1) * m + (j + 1) % m, (i + 1) * m + j) for i in range(n - 1) for j in range(m)]
     pts = pts.reshape(-1, 3)
@@ -1306,15 +1305,14 @@ def build_still_props(scene, mats):
     # the puddle
     th = np.linspace(0, 2 * math.pi, 120, endpoint=False)
     parts = []
-    for cx, cy, rx, ry, k in ((0, 0, .185, .085, 0), (.03, -.005, .0, .0, 1), (.155, .135, .034, .016, 2)):
-        if rx:
-            rr = 1 + (.10 * np.cos(3 * th + .6) + .08 * np.cos(5 * th + 2) + .05 * np.cos(2 * th)) * (k == 0)
-            rings = [np.stack([cx + rx * rr * q * np.cos(th), cy + ry * rr * q * np.sin(th), 0 * th + z], 1)
-                     for q, z in ((1, .0003), (.985, .0028), (.95, .0042), (.6, .0046))]
-            f = [(i * 120 + j, i * 120 + (j + 1) % 120, (i + 1) * 120 + (j + 1) % 120, (i + 1) * 120 + j) for i in range(3) for j in range(120)]
-            parts.append((np.concatenate(rings), f + [tuple(360 + j for j in range(120))], 0))
+    for cx, cy, rx, ry, k in ((0, 0, .185, .085, 0), (.155, .135, .034, .016, 2)):
+        rr = 1 + (.10 * np.cos(3 * th + .6) + .08 * np.cos(5 * th + 2) + .05 * np.cos(2 * th)) * (k == 0)
+        rings = [np.stack([cx + rx * rr * q * np.cos(th), cy + ry * rr * q * np.sin(th), 0 * th + z], 1)
+                 for q, z in ((1, .0003), (.985, .0028), (.95, .0042), (.6, .0046))]
+        f = [(i * 120 + j, i * 120 + (j + 1) % 120, (i + 1) * 120 + (j + 1) % 120, (i + 1) * 120 + j) for i in range(3) for j in range(120)]
+        parts.append((np.concatenate(rings), f + [tuple(360 + j for j in range(120))], 0))
     pts, faces, index = joined(*parts)
-    wet, b = principled('Puddle', '#D3DBFA', Roughness=0.10, Specular_IOR_Level=0.5, Alpha=0.55, Emission_Color=lin('#CBD5F8'), Emission_Strength=0.35)
+    wet, _ = principled('Puddle', '#D3DBFA', Roughness=0.10, Specular_IOR_Level=0.5, Alpha=0.55, Emission_Color=lin('#CBD5F8'), Emission_Strength=0.35)
     puddle = add_mesh(col, 'Puddle', pts, faces, [wet], index)
     puddle.location, puddle.rotation_euler = (.33, -.32, 0), (0, 0, R(4))
     return {'workout': (mat, towel), 'sad': (puddle,)}
@@ -1735,7 +1733,7 @@ def shift(x, late):
 
 def spring(x, hz, damping):
     """Something loose that follows x: it comes after, goes past and settles. Run round until it repeats."""
-    n, sub = len(x), 12
+    sub = 12
     fine = np.concatenate([shift(x, -k / sub)[:, None] for k in range(sub)], 1).ravel()
     w, dt = 2 * math.pi * hz, 1 / FPS / sub
     p, v, out = fine[0], 0.0, None
@@ -1847,7 +1845,7 @@ def step(n, sole, start, reach, duty, lift, heel, toe, high=.42):
             y[i], air = -reach + speed * u + float(roll(pitch)), 0
         else:
             s = (u - duty) / (1 - duty)
-            pitch = float(np.interp(0, [0], [0])) + (-toe * (1 - float(smooth(.0, .62, s))) + heel * float(smooth(.55, 1, s)))
+            pitch = -toe * (1 - float(smooth(0, .62, s))) + heel * float(smooth(.55, 1, s))
             v = speed * (1 - duty)              # leaves and lands at the ground's speed, so nothing jerks
             h = 2 * s ** 3 - 3 * s ** 2 + 1, s ** 3 - 2 * s ** 2 + s, 3 * s ** 2 - 2 * s ** 3, s ** 3 - s ** 2
             flat = h[0] * reach + h[1] * v - h[2] * reach + h[3] * v
@@ -1941,10 +1939,10 @@ def talk(n, sole):
     return add(
         hands, say,
         dict(hx=-.005 * lean, hz=-.012 + .010 * beat, q=1 + .013 * beat, tummy=belly(.010 * beat), yaw=-4 + 0 * beat,
-             ht=1.2 * lean * -1, bt=loop(n, [(0, 0), (22, 5), (33, 5), (46, -7), (55, -6), (66, 0)]),
+             ht=-1.2 * lean, bt=loop(n, [(0, 0), (22, 5), (33, 5), (46, -7), (55, -6), (66, 0)]),
              look_x=loop(n, [(0, .1), (17, .1), (20, -.75), (33, -.7), (37, .1), (44, .1), (47, .35), (56, .3), (60, .1)]),
              look_y=loop(n, [(0, 0), (17, 0), (20, .45), (33, .4), (37, 0)]), blink=np.maximum(blink(n, 18), blink(n, 59)),
-             brows_firm=0, gear_headband=1),
+             gear_headband=1),
         whip('s', lean, (.4, .8, 1.1, 1.5), (0, 1.5, 3, 4.5)),
         whip('p', 2.5 + nod, (.15, .3, .6, 1.7), (0, 1, 2, 3)))
 
@@ -1993,7 +1991,7 @@ def workout(n, sole):
     puff = loop(n, [(0, 0), (30, 0), (35, 0), (39, .7), (43, .55), (47, 0)])
     return add({k: v for k, v in ch.items() if k not in ('gear_headband', 'gear_dumbbell')},
                dict(gear_headband=1, gear_dumbbell=1, sweat=drop, mouth_oh=puff, tummy=belly(ch['hz'], 1.0),
-                    brows_firm=loop(n, [(0, .0), (22, 0), (27, 1), (38, 1), (44, 0)]), blink=np.maximum(blink(n, 12), 0),
+                    brows_firm=loop(n, [(0, 0), (22, 0), (27, 1), (38, 1), (44, 0)]), blink=blink(n, 12),
                     look_x=loop(n, [(0, .15), (20, .15), (26, .5), (38, .5), (44, .15)])))
 
 
@@ -2012,14 +2010,13 @@ def happy(n, sole):
     hz = legs + fly
     q = loop(n, [(0, 1), (3, 1), (9, .905), (13, 1.075), (18, .995), (23, 1.045), (27, .895), (31, 1.022), (34, .996)])
     tuck = loop(n, [(0, 0), (12.8, 0), (18.5, 1), (24, 0)])
-    air_ = (fly > 0).astype(float)
     toes = loop(n, [(0, 0), (9.5, 0), (12.6, -38), (18, -58), (23, -20), (25.5, 0)])
     foot = lambda more, y: dict(z=np.array([sole.lift(p) for p in toes]) + (fly + .030 * tuck) + more * tuck, p=toes - 6 * more / .03 * tuck,
                                 y=np.array([float(roll(p)) for p in toes]) * (1 - tuck) + y * tuck, w=8, r=0)
     return add(
         arms, feet(foot(.0, .085), foot(.028, .130)),
         dict(yaw=-10, hz=hz, q=q, tummy=belly(hz, .5), eyes_happy=1, mouth_laugh=loop(n, [(0, .85), (3, .85), (9, .45), (14, 1), (24, 1), (28, .7)]),
-             hx=.0, Lx=.020 * tuck),
+             Lx=.020 * tuck),
         whip('p', loop(n, [(0, -3), (3, -3), (9.5, 17), (14, -9), (19, -5), (24, 0), (27.5, 13), (32, -5)]), (.8, 1, 1, .6), (0, .7, 1.5, 2.3)),
         whip('s', loop(n, [(0, -2), (8, 0), (18, -7), (27, 0)]), (.2, .6, 1, 1.5), (0, 1, 2, 3)))
 
@@ -2427,7 +2424,7 @@ def make_preview(limit=3_000_000):
     """preview.gif: the moves one after another, as big and as smooth as fits."""
     work = BUILD / 'preview'
     names = packed()
-    for size, every in ((300, 2), (270, 2), (240, 2), (220, 2), (240, 3), (210, 3), (180, 3)):
+    for size, every in ((320, 2), (300, 2), (280, 2), (260, 2), (240, 2), (220, 2), (240, 3), (200, 3)):
         shutil.rmtree(work, ignore_errors=True)
         work.mkdir(parents=True)
         k = 0
@@ -2437,7 +2434,7 @@ def make_preview(limit=3_000_000):
                 on(scaled(clip_frame(m, i), (size, size)), '#FFFFFF').save(work / f'{k:04d}.png')
                 k += 1
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(FPS / every), '-i', str(work / '%04d.png'), '-vf',
-                        'split[a][b];[a]palettegen=max_colors=96:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle',
+                        'split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle',
                         str(OUT / 'preview.gif')], check=True)
         if (OUT / 'preview.gif').stat().st_size < limit:
             break
