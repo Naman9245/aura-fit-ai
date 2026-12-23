@@ -56,6 +56,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 
 ```bash
 flutter test                                # every test
+flutter test test/monkey_test.dart          # random taps through the whole app; MONKEY_SEEDS and MONKEY_STEPS for more
 flutter test tool/screenshots_test.dart     # screenshots to build/screenshots/
 flutter test tool/story_frames_test.dart    # the opening's frames to build/story/
 flutter test tool/render_buddies_test.dart  # Josh and Jeet to build/buddies/
