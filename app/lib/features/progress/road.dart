@@ -12,7 +12,9 @@ import 'package:aurafit/buddies/stages.dart';
 import 'package:aurafit/core/format.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
+import 'package:aurafit/features/progress/needs.dart';
 import 'package:aurafit/features/progress/streak.dart';
+import 'package:aurafit/services/streak.dart';
 import 'package:aurafit/widgets/buddy_host.dart';
 import 'package:aurafit/widgets/cards.dart';
 import 'package:aurafit/widgets/motion.dart';
@@ -24,7 +26,7 @@ import 'package:flutter/services.dart';
 /// The road's shape: along, up and round, along, up and round, along. Drawn
 /// for a card 388 wide, and stretched to the one it's on.
 class RoadShape {
-  RoadShape(this.width, this.who) {
+  RoadShape(this.width, {this.onward = false}) {
     final k = width / 388;
     final path = Path()
       ..moveTo(48, 500)
@@ -39,19 +41,19 @@ class RoadShape {
       ..lineTo(268, 260);
     this.path = path.transform(Matrix4.diagonal3Values(k, 1, 1).storage);
     metric = this.path.computeMetrics().first;
-    final marks = who == Who.josh ? joshRoad : jeetRoad;
+    final marks = onward ? onwardRoad : firstRoad;
     nodes = {
       for (final (i, day) in marks.indexed)
         day: Offset(_places[i].dx * k, _places[i].dy),
     };
-    final from = who == Who.josh ? 1 : jeetFromDay;
+    final from = onward ? jeetFromDay : 0;
     _keys = [
       (from.toDouble(), 0),
       for (final MapEntry(key: day, value: place) in nodes.entries)
         (day.toDouble(), near(place)),
     ];
     // Round the first bend the days go by evenly.
-    if (who == Who.josh) {
+    if (!onward) {
       _keys.insert(3, (14, near(Offset(232 * k, 380))));
     }
   }
@@ -63,7 +65,9 @@ class RoadShape {
   ];
 
   final double width;
-  final Who who;
+
+  /// The road on from day 60, not the one to it.
+  final bool onward;
   late final Path path;
   late final PathMetric metric;
 
@@ -120,7 +124,7 @@ class RoadShape {
 
 /// Josh or Jeet on the road, and Jeet waiting at the end of Josh's.
 class RoadStage extends BuddyStage {
-  RoadStage(super.who, {super.random}) {
+  RoadStage(super.who, {this.onward = false, super.random}) {
     buddy.follow = 1;
     ppm = (buddy.josh ? 104 : 118) / buddy.shape.top;
     if (who == Who.josh) {
@@ -134,9 +138,13 @@ class RoadStage extends BuddyStage {
     }
   }
 
+  final bool onward;
   late final double ppm;
   Buddy? waiting;
   RoadShape? road;
+
+  /// The day he's on, which is where he stands once the road's laid out.
+  int day = 0;
   double along = 0;
 
   Who get who => buddy.who;
@@ -158,12 +166,16 @@ class RoadStage extends BuddyStage {
 
   @override
   void resized(Size size) {
+    final first = road == null;
     super.resized(size);
-    final day = road?.dayAt(along);
-    road = RoadShape(size.width, who);
-    if (day != null) along = road!.alongFor(day);
-    stand(along);
-    final jeet = waiting;
+    road = RoadShape(size.width, onward: onward);
+    stand(road!.alongFor(day));
+    _place(waiting);
+    if (first && isUp) _arrive();
+  }
+
+  /// Jeet, where the road ends.
+  void _place(Buddy? jeet) {
     if (jeet == null) return;
     final end = road!.nodes[jeetFromDay]!;
     jeet
@@ -182,15 +194,21 @@ class RoadStage extends BuddyStage {
     this.along = along;
     final p = road!.at(along);
     final y = (RoadShape.height - p.dy + 7) / ppm;
-    buddy.floor = y;
-    buddy.sp.x.set(p.dx / ppm);
-    buddy.sp.y.set(y);
+    buddy
+      ..floor = y
+      ..place(p.dx / ppm, y);
   }
 
   @override
   void up() {
     if (isUp) return;
     isUp = true;
+    // Until the card is laid out there's no road to land on: he comes in
+    // with it.
+    if (road != null) _arrive();
+  }
+
+  void _arrive() {
     play
       ..stop()
       ..go(_enter());
@@ -230,6 +248,8 @@ class RoadStage extends BuddyStage {
     wake();
   }
 
+  bool get running => buddy.gait != null;
+
   /// He starts running along the road under a finger.
   void lift() {
     play.stop();
@@ -268,7 +288,7 @@ class RoadStage extends BuddyStage {
   }
 
   void cheer() {
-    if (!isUp || buddy.gait != null || buddy.air) return;
+    if (!isUp || running || buddy.air) return;
     play.go(_cheer(buddy));
     wake();
   }
@@ -312,20 +332,33 @@ class RoadStage extends BuddyStage {
   }
 }
 
-/// The road to day 60, or the new one Jeet is on: the streak in big
-/// numbers, and whoever's here on the day it's at. Hold him and walk him
-/// along to see what's coming.
+/// The road to day 60, or the one on from there: the streak in big numbers,
+/// whoever's here on the day it's at, and what today still needs to count.
+/// Hold him and walk him along to see what's coming.
 class RoadCard extends StatefulWidget {
   const RoadCard({
     super.key,
     required this.who,
-    required this.streak,
+    required this.diary,
     required this.today,
+    required this.onNeed,
   });
 
   final Who who;
-  final int streak;
+  final StreakDiary diary;
   final DateTime today;
+
+  /// Opens water, steps or weight, to log it for today.
+  final ValueChanged<StreakNeed> onNeed;
+
+  int get streak => diary.upTo(today);
+
+  /// Today is in the streak already.
+  bool get counted => diary.counts(today);
+
+  /// A streak past day 60. One that started again is on the first road,
+  /// whoever's here.
+  bool get onward => who == Who.jeet && streak >= jeetFromDay;
 
   @override
   State<RoadCard> createState() => _RoadCardState();
@@ -334,7 +367,10 @@ class RoadCard extends StatefulWidget {
 class _RoadCardState extends State<RoadCard>
     with SingleTickerProviderStateMixin
     implements StageGuest {
-  late RoadStage _stage = RoadStage(widget.who);
+  late RoadStage _stage = _make();
+
+  RoadStage _make() =>
+      RoadStage(widget.who, onward: widget.onward)..day = widget.streak;
 
   @override
   BuddyStage get stage => _stage;
@@ -347,6 +383,7 @@ class _RoadCardState extends State<RoadCard>
   void settle() {
     if (shown && !StageHand.isAway) {
       _stage.up();
+      _runOnSoon();
     } else if (shown) {
       _stage.down();
     } else {
@@ -374,6 +411,12 @@ class _RoadCardState extends State<RoadCard>
   double _from = 0;
   double _home = 0;
 
+  /// A day has just counted, and he has still to run on to it.
+  bool _won = false;
+
+  /// He's on his way there. The new number is up already.
+  bool _winning = false;
+
   /// The day under him while he's walked along.
   int? _under;
   String? _says;
@@ -391,13 +434,33 @@ class _RoadCardState extends State<RoadCard>
   @override
   void didUpdateWidget(RoadCard old) {
     super.didUpdateWidget(old);
-    if (old.who != widget.who) {
-      final before = _stage;
-      _stage = RoadStage(widget.who)..up();
-      WidgetsBinding.instance.addPostFrameCallback((_) => before.dispose());
-    } else if (old.streak != widget.streak && _under == null) {
-      _home = _stage.road?.alongFor(widget.streak) ?? 0;
-      if (_stage.road != null) _stage.stand(_home);
+    final streak = widget.streak;
+    // Today just counted: that's worth a jump. The diary only being read
+    // from the phone isn't.
+    final won =
+        widget.counted &&
+        !old.counted &&
+        streak > old.streak &&
+        !identical(old.diary, StreakDiary.empty);
+    if (won && shown) HapticFeedback.mediumImpact().ignore();
+    if (old.who != widget.who || old.onward != widget.onward) {
+      final gone = _stage;
+      _back.stop();
+      _under = null;
+      _won = won && !motionOff(context);
+      _stage = _make();
+      WidgetsBinding.instance.addPostFrameCallback((_) => gone.dispose());
+      settle();
+    } else if (streak != old.streak) {
+      _stage.day = streak;
+      // Under a finger, or on his way back from one, he goes there after.
+      if (_under != null || _stage.road == null) return;
+      _won = won && !motionOff(context);
+      if (_won) {
+        _runOnSoon();
+      } else {
+        _stage.stand(_stage.road!.alongFor(streak));
+      }
     }
   }
 
@@ -412,11 +475,57 @@ class _RoadCardState extends State<RoadCard>
   void _running() {
     final to = lerp(_from, _home, Curves.easeInOutCubic.transform(_back.value));
     _stage.walk(to);
-    setState(() => _under = _stage.road!.dayAt(to));
+    setState(() => _under = _winning ? null : _stage.road!.dayAt(to));
+  }
+
+  void _runOnSoon() {
+    if (_won) WidgetsBinding.instance.addPostFrameCallback((_) => _runOn());
+  }
+
+  /// He runs on to the day that has just counted, and jumps for it: now if
+  /// he's here, or as soon as he's back from a sheet or another tab.
+  Future<void> _runOn() async {
+    while (mounted && shown && _stage.isUp && _stage.buddy.air) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted || !_won || !_stage.isUp || _under != null) return;
+    _won = false;
+    _winning = true;
+    final there = await _runHome();
+    _winning = false;
+    if (there) _stage.cheer();
+  }
+
+  /// He runs from where he is to the day he's on. Whether he got there.
+  Future<bool> _runHome() async {
+    _from = _stage.along;
+    _home = _stage.road!.alongFor(widget.streak);
+    _stage.lift();
+    _back.value = 0;
+    await _back
+        .animateTo(
+          1,
+          duration: Duration(
+            milliseconds: ((_from - _home).abs() * 1.7).clamp(200, 900).round(),
+          ),
+        )
+        .orCancel
+        .then<void>((_) {}, onError: (Object _) {});
+    if (!mounted || _back.value < 1) return false;
+    _arrived();
+    return true;
+  }
+
+  void _arrived() {
+    _stage
+      ..stand(_stage.road!.alongFor(widget.streak))
+      ..rest();
+    setState(() => _under = null);
   }
 
   void _grab() {
     _back.stop();
+    _won = false;
     _moved = false;
   }
 
@@ -442,14 +551,12 @@ class _RoadCardState extends State<RoadCard>
   }
 
   Future<void> _drop() async {
-    if (!_moved) return _stage.cheer();
-    final road = _stage.road!;
-    _from = _stage.along;
-    _home = road.alongFor(widget.streak);
+    // Caught on the run and let go again, he still has to get there.
+    if (!_moved && !_stage.running) return _stage.cheer();
     final met =
         widget.who == Who.josh &&
         widget.streak < jeetFromDay &&
-        _from > road.length - 60;
+        _stage.along > _stage.road!.length - 60;
     if (met) {
       _stage
         ..rest()
@@ -459,62 +566,51 @@ class _RoadCardState extends State<RoadCard>
       if (!mounted) return;
       setState(() => _says = null);
     }
-    if (motionOff(context)) {
-      _stage
-        ..stand(_home)
-        ..rest();
-      setState(() => _under = null);
-      return;
-    }
-    _stage.lift();
-    await _back
-        .animateTo(
-          1,
-          duration: Duration(
-            milliseconds: ((_from - _home).abs() * 1.7).clamp(200, 900).round(),
-          ),
-        )
-        .orCancel
-        .then<void>((_) {}, onError: (Object _) {});
-    if (!mounted || _back.value < 1) return;
-    _back.value = 0;
-    _stage.rest();
-    setState(() {
-      _under = null;
-      _says = 'Back to today!';
-    });
+    if (motionOff(context)) return _arrived();
+    if (!await _runHome()) return;
+    setState(() => _says = 'Back to today!');
     await Future<void>.delayed(const Duration(milliseconds: 1800));
     if (mounted) setState(() => _says = null);
   }
+
+  static String _days(int n) => n == 1 ? '1 day' : '$n days';
 
   String get _line {
     final under = _under;
     final streak = widget.streak;
     if (under != null && under > streak) {
+      // Today is the next one, until it's in.
       final on = DateTime(
         widget.today.year,
         widget.today.month,
-        widget.today.day + under - streak,
+        widget.today.day + under - streak - (widget.counted ? 0 : 1),
       );
       return 'by ${formatDayMonth(on)}, if you log every day';
     }
-    if (widget.who == Who.jeet) {
+    if (widget.onward) {
       return 'Josh is on a break. A new road starts from here.';
     }
-    if (streak == 0) return 'Log a meal or a workout to start the road.';
+    final best = widget.diary.best(widget.today);
+    if (streak == 0) {
+      return best == 0
+          ? 'Log water, steps and weight to start.'
+          : 'Your best is ${_days(best)}. Start again today!';
+    }
+    if (widget.who == Who.jeet) {
+      return best > streak
+          ? 'Your best is ${_days(best)}. Let’s beat it!'
+          : 'Jeet is here to stay.';
+    }
     final left = jeetFromDay - streak;
-    if (left <= 0) return 'Josh’s last day. Jeet is here!';
-    return left == 1
-        ? '1 day until Jeet takes over'
-        : '$left days until Jeet takes over';
+    return left <= 0
+        ? 'Josh’s last day. Jeet is here!'
+        : '${_days(left)} until Jeet takes over';
   }
 
   @override
   Widget build(BuildContext context) {
     final day = _under ?? widget.streak;
-    // Nothing logged yet: it's the first day, not a nought.
-    final first = day == 0;
-    final number = first ? '1' : '$day';
+    final number = '$day';
     return AuraCard(
       radius: 36,
       padding: EdgeInsets.zero,
@@ -522,13 +618,10 @@ class _RoadCardState extends State<RoadCard>
         builder: (context, box) {
           final width = box.maxWidth;
           final size = Size(width, RoadShape.height);
-          if (_stage.size != size) {
-            _stage.resized(size);
-            _home = _stage.road!.alongFor(widget.streak);
-            _stage.stand(_home);
-          }
+          if (_stage.size != size) _stage.resized(size);
           final road = _stage.road!;
           final here = road.at(_stage.along);
+          final reached = road.dayAt(_stage.along);
           final k = width / 388;
           final numberSize = AuraType.fit(
             number,
@@ -536,16 +629,18 @@ class _RoadCardState extends State<RoadCard>
             width: 158 * k,
             max: 178,
           );
-          return SizedBox(
-            height: 578,
-            child: Stack(
-              children: [
-                Positioned(
-                  left: 18,
-                  top: 16,
-                  child: Semantics(
-                    label: first ? 'Day 1' : '$day-day streak',
-                    excludeSemantics: true,
+          final stage = Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: 18,
+                top: 16,
+                child: Semantics(
+                  label: '$day-day streak',
+                  excludeSemantics: true,
+                  child: _Pop(
+                    // It pops when the streak moves, not as he's walked.
+                    key: ValueKey(widget.streak),
                     child: Text(
                       number,
                       textScaler: TextScaler.noScaling,
@@ -557,123 +652,156 @@ class _RoadCardState extends State<RoadCard>
                     ),
                   ),
                 ),
-                Positioned(
-                  left: 184 * k,
-                  top: 22,
-                  width: 118 * k,
-                  child: MediaQuery.withClampedTextScaling(
-                    maxScaleFactor: 1.15,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ExcludeSemantics(
-                          child: Text(
-                            first ? 'day\none' : 'day\nstreak',
-                            style: AuraType.wide(15.5, height: 1.25),
-                          ),
+              ),
+              Positioned(
+                left: 184 * k,
+                top: 22,
+                width: 118 * k,
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.15,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: Text(
+                          'day\nstreak',
+                          style: AuraType.wide(15.5, height: 1.25),
                         ),
-                        const SizedBox(height: 9),
-                        Text(
-                          _line,
-                          style: AuraType.body(
-                            14,
-                            weight: FontWeight.w600,
-                            height: 1.35,
-                            color: AuraColors.soft,
-                          ),
+                      ),
+                      const SizedBox(height: 9),
+                      Text(
+                        _line,
+                        style: AuraType.body(
+                          14,
+                          weight: FontWeight.w600,
+                          height: 1.35,
+                          color: AuraColors.soft,
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-                Positioned.fill(
-                  bottom: 18,
-                  child: ExcludeSemantics(
-                    child: CustomPaint(
-                      painter: _RoadPainter(road, _stage.along),
-                    ),
-                  ),
+              ),
+              Positioned.fill(
+                child: ExcludeSemantics(
+                  child: CustomPaint(painter: _RoadPainter(road, _stage.along)),
                 ),
-                for (final MapEntry(key: mark, value: place)
-                    in road.nodes.entries)
-                  Positioned(
-                    left: place.dx - 19,
-                    top: place.dy - 19,
-                    child: _Node(day: mark, on: mark <= day),
-                  ),
+              ),
+              for (final MapEntry(key: mark, value: place)
+                  in road.nodes.entries)
                 Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  height: RoadShape.height,
-                  child: StageView(stage: _stage),
+                  left: place.dx - 19,
+                  top: place.dy - 19,
+                  child: _Node(day: mark, on: mark <= reached),
                 ),
-                Positioned(
-                  left: here.dx - 52,
-                  top: here.dy - 108,
-                  width: 104,
-                  height: 116,
-                  child: Semantics(
-                    button: true,
-                    label:
-                        '${widget.who.label}, on day $day. Drag him along '
-                        'to see what’s coming',
-                    child: RawGestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      gestures: {
-                        _HoldRecognizer:
-                            GestureRecognizerFactoryWithHandlers<
-                              _HoldRecognizer
-                            >(_HoldRecognizer.new, (hold) {
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                height: RoadShape.height,
+                child: StageView(stage: _stage),
+              ),
+              Positioned(
+                left: here.dx - 52,
+                top: here.dy - 108,
+                width: 104,
+                height: 116,
+                child: Semantics(
+                  container: true,
+                  button: true,
+                  label:
+                      '${widget.who.label}, on day $day. Drag him along '
+                      'to see what’s coming',
+                  onTap: _stage.cheer,
+                  child: RawGestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    gestures: {
+                      _HoldRecognizer:
+                          GestureRecognizerFactoryWithHandlers<_HoldRecognizer>(
+                            _HoldRecognizer.new,
+                            (hold) {
                               hold
                                 ..onTap = _stage.cheer
                                 ..onHold = _grab
                                 ..onMove = _dragTo
                                 ..onLet = _drop;
-                            }),
-                      },
-                    ),
+                            },
+                          ),
+                    },
                   ),
                 ),
-                if (_says != null)
-                  SaysBeside(
-                    text: _says!,
-                    x: _says!.startsWith('See') ? width * 0.86 : here.dx,
-                    reach: _stage.ppm * 0.66,
-                    bottom:
-                        578 - (_says!.startsWith('See') ? 178 : here.dy - 44),
-                    width: width,
-                    maxWidth: 150,
-                    color: AuraColors.white,
-                  ),
-                Positioned(
-                  left: 20,
-                  right: 20,
-                  bottom: 14,
-                  child: Text(
-                    widget.who == Who.jeet
-                        ? 'A missed day only pauses the road, and Jeet stays.'
-                        : 'A day counts when you log a meal or a workout. '
-                              'Missing one only pauses it.',
-                    style: AuraType.body(
-                      14,
-                      height: 1.35,
-                      color: AuraColors.soft,
-                    ),
+              ),
+              if (_says != null)
+                SaysBeside(
+                  text: _says!,
+                  x: _says!.startsWith('See') ? width * 0.86 : here.dx,
+                  reach: _stage.ppm * 0.66,
+                  bottom:
+                      _roadHeight -
+                      (_says!.startsWith('See') ? 178 : here.dy - 44),
+                  width: width,
+                  maxWidth: 150,
+                  color: AuraColors.white,
+                ),
+            ],
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(height: _roadHeight, child: stage),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: NeedsRow(
+                  has: widget.diary.on(widget.today),
+                  onTap: widget.onNeed,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 11, 20, 18),
+                child: Text(
+                  'A day counts once all three are in. Miss a day and the '
+                  'streak starts again.',
+                  style: AuraType.body(
+                    14,
+                    height: 1.35,
+                    color: AuraColors.soft,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           );
         },
       ),
     );
   }
 
+  /// From the card's top to under the road.
+  static const _roadHeight = 530.0;
+
   void _dragTo(Offset global) {
     final box = context.findRenderObject()! as RenderBox;
     _drag(box.globalToLocal(global));
   }
+}
+
+/// Springs up to its size when it's first built.
+class _Pop extends StatelessWidget {
+  const _Pop({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: motionOff(context) ? 1 : 0.7, end: 1),
+    duration: const Duration(milliseconds: 420),
+    curve: AuraCurves.spring,
+    builder: (context, scale, child) => Transform.scale(
+      scale: scale,
+      alignment: Alignment.bottomLeft,
+      child: child,
+    ),
+    child: child,
+  );
 }
 
 class _Node extends StatelessWidget {

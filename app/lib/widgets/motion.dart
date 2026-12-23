@@ -35,9 +35,9 @@ class _PressableState extends State<Pressable> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.enabled || motionOff(context)) return widget.child;
+    if (motionOff(context)) return widget.child;
     return Listener(
-      onPointerDown: (_) => _set(true),
+      onPointerDown: widget.enabled ? (_) => _set(true) : null,
       onPointerUp: (_) => _set(false),
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
@@ -122,12 +122,13 @@ class _EntranceState extends State<Entrance>
 
   @override
   Widget build(BuildContext context) {
+    // The same widgets once it's in: with them gone, everything inside would
+    // be built afresh, and count up, fill and arrive a second time.
     return AnimatedBuilder(
       animation: _t,
       child: widget.child,
       builder: (context, child) {
         final t = _t.value;
-        if (t >= 1) return child!;
         return Opacity(
           opacity: t.clamp(0.0, 1.0),
           child: Transform.translate(

@@ -11,6 +11,7 @@ import 'package:aurafit/buddies/shape.dart';
 import 'package:aurafit/buddies/stage.dart';
 import 'package:aurafit/buddies/stages.dart';
 import 'package:aurafit/features/opening/shutter.dart';
+import 'package:aurafit/features/progress/road.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -253,6 +254,49 @@ void main() {
         stage.dispose();
       });
 
+      // A page may show him before it knows its own size, or change it while
+      // he's there: put somewhere at once, all of him goes.
+      for (final (where, make) in <(String, BuddyStage Function())>[
+        ('along the bar', () => StandStage(who, random: math.Random(8))),
+        ('at an edge', () => LedgeStage(who, random: math.Random(8))),
+        ('on the road', () => RoadStage(who, random: math.Random(8))),
+        ('on his own', () => SoloStage(who, random: math.Random(8))),
+      ]) {
+        for (final early in [false, true]) {
+          test('${who.name} $where, ${early ? 'before' : 'after'} the page is '
+              'laid out: his legs never stretch', () {
+            final stage = make()..at = 0.9;
+            void look(String when) {
+              for (var t = 0.0; t < 1; t += 1 / 60) {
+                stage.advance(1 / 60, Offset.zero);
+                final him = stage.buddy;
+                for (final foot in him.feet) {
+                  expect(
+                    (foot.p.x - him.x).abs(),
+                    lessThan(0.6),
+                    reason: '$when, ${t.toStringAsFixed(2)} s in',
+                  );
+                }
+              }
+            }
+
+            if (early) {
+              stage
+                ..up()
+                ..advance(1 / 60, Offset.zero);
+            }
+            stage.resized(const Size(380, 560));
+            if (!early) stage.up();
+            look('coming in');
+            stage.resized(const Size(300, 560));
+            look('on a narrower page');
+            stage.resized(const Size(600, 560));
+            look('on a wider page');
+            stage.dispose();
+          });
+        }
+      }
+
       for (final act in SoloAct.values) {
         test('${who.name} on his own: ${act.name}', () {
           final stage = SoloStage(who, act: act, random: math.Random(7))
@@ -345,7 +389,10 @@ void main() {
   });
 
   group('the drawing code', () {
-    final code = File('shaders/buddy.glsl').readAsStringSync();
+    // Git may end the lines Windows' way on this computer.
+    String read(String name) =>
+        File('shaders/$name').readAsStringSync().replaceAll('\r\n', '\n');
+    final code = read('buddy.glsl');
 
     test('has the same measurements as BuddyShape', () {
       final start = code.indexOf('#ifdef JEET\nconst vec4');
@@ -395,9 +442,8 @@ void main() {
     test('has a version for each of them, with and without gear', () {
       for (final who in Who.values) {
         for (final gear in ['', '_gear']) {
-          final version = File('shaders/${who.name}$gear.frag');
           expect(
-            version.readAsStringSync(),
+            read('${who.name}$gear.frag'),
             allOf(
               contains('#define ${who.name.toUpperCase()}\n'),
               gear.isEmpty ? isNot(contains('GEAR')) : contains('#define GEAR'),

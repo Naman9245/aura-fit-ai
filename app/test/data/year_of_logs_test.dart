@@ -127,6 +127,12 @@ void main() {
       'today': () => logs.getDay(today),
       '7-day average': () => logs.watchSevenDayAverage(today).first,
       'days logged': () => logs.watchLoggedDays().first,
+      'streak': () async {
+        final diary = await logs.watchStreakDiary().first;
+        expect(diary.upTo(today), 365);
+        expect(diary.best(today), 365);
+        return diary;
+      },
       'weight trend': () => logs
           .watchWeighIns(from: today.subtract(const Duration(days: 84)))
           .first,

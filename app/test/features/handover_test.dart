@@ -2,7 +2,6 @@ import 'package:aurafit/buddies/shape.dart';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/db/app_database.dart';
-import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/features/opening/shutter.dart';
 import 'package:aurafit/features/progress/streak.dart';
@@ -16,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/app_harness.dart';
+import '../helpers/streak_days.dart';
 
 Future<void> _seed(ProfileRepository repo) => repo.saveProfile(
   ProfileAnswers(
@@ -29,25 +29,13 @@ Future<void> _seed(ProfileRepository repo) => repo.saveProfile(
   ),
 );
 
-/// A meal on each of the last [days] days, today's too.
-Future<void> Function(AppDatabase) _logged(int days) => (db) async {
-  final log = LogRepository(db);
-  for (var i = 0; i < days; i++) {
-    await log.logEntry(
-      NewMealEntry(
-        name: 'Toast',
-        meal: Meal.breakfast,
-        day: DateTime(testNow.year, testNow.month, testNow.day - i),
-        grams: 60,
-        kcal: 150,
-        proteinG: 6,
-        carbsG: 28,
-        fatG: 2,
-        source: EntrySource.search,
-      ),
+/// A streak of [days], today's too, or up to [ago] days ago.
+Future<void> Function(AppDatabase) _logged(int days, {int ago = 0}) =>
+    (db) => logStreak(
+      db,
+      last: DateTime(testNow.year, testNow.month, testNow.day - ago),
+      days: days,
     );
-  }
-};
 
 ProviderContainer _container(WidgetTester tester) =>
     ProviderScope.containerOf(tester.element(find.byType(AppShell)));
@@ -122,18 +110,20 @@ void main() {
     });
   });
 
-  for (final (days, letters, whose) in [
-    (59, AuraType.wideFamily, 'Josh’s'),
-    (61, AuraType.smallFamily, 'Jeet’s'),
+  for (final (days, ago, letters, whose) in [
+    (59, 0, AuraType.wideFamily, 'Josh’s'),
+    (61, 0, AuraType.smallFamily, 'Jeet’s'),
+    // The streak is long gone, and Jeet is still here.
+    (61, 5, AuraType.smallFamily, 'Jeet’s'),
   ]) {
-    testWidgets('on day $days every title is in $whose letters, on the pages '
-        'over the tabs too', (tester) async {
+    testWidgets('$ago days after day $days every title is in $whose letters, '
+        'on the pages over the tabs too', (tester) async {
       await withClock(Clock.fixed(testNow), () async {
         await pumpAura(
           tester,
           startAt: Routes.today,
           seed: _seed,
-          seedDb: _logged(days),
+          seedDb: _logged(days, ago: ago),
           prefs: {'handover_seen': days > 60},
         );
         String? of(String title) =>

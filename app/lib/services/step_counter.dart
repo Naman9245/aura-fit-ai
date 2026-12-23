@@ -83,8 +83,9 @@ final stepStatusProvider = FutureProvider<StepStatus>(
   (ref) => ref.watch(stepCounterProvider).status(),
 );
 
-/// Brings today's and yesterday's phone-counted steps into the diary. Never
-/// lowers steps typed in by hand. Does nothing until allowed.
+/// Brings today's and yesterday's phone-counted steps into the diary. It
+/// only adds to steps typed in by hand, and leaves alone a day they were
+/// taken off. Does nothing until allowed.
 Future<void> syncPhoneSteps(Ref ref) async {
   try {
     final counter = ref.read(stepCounterProvider);
@@ -96,12 +97,13 @@ Future<void> syncPhoneSteps(Ref ref) async {
     final yesterday = DateTime(today.year, today.month, today.day - 1);
     final log = ref.read(logRepositoryProvider);
     // Yesterday's count is final once today starts; then today's so far.
-    final before = await counter.stepsBetween(yesterday, today);
-    if (before != null) {
-      await log.savePhoneSteps(day: yesterday, steps: before);
+    for (final (day, end) in [(yesterday, today), (today, now)]) {
+      final from = await log.phoneStepsFrom(day);
+      if (from == null || !from.isBefore(end)) continue;
+      final steps = await counter.stepsBetween(from, end);
+      if (steps == null) continue;
+      await log.savePhoneSteps(day: day, from: from, steps: steps);
     }
-    final sofar = await counter.stepsBetween(today, now);
-    if (sofar != null) await log.savePhoneSteps(day: today, steps: sofar);
   } catch (error, stack) {
     reportAuraError(error, stack, where: 'steps.sync');
   }

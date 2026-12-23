@@ -21,6 +21,7 @@ import 'package:aurafit/services/coach_rules.dart';
 import 'package:aurafit/services/goals.dart';
 import 'package:aurafit/services/next_meal.dart';
 import 'package:aurafit/services/step_counter.dart';
+import 'package:aurafit/services/streak.dart';
 import 'package:aurafit/services/targets.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:aurafit/widgets/buddy_host.dart';
@@ -47,7 +48,7 @@ class TodayScreen extends ConsumerWidget {
       AsyncData(value: final e?) => _TodayBody(
         goal: e.goal,
         targets: e.targets,
-        day: viewedDay(yesterday: yesterday),
+        day: ref.watch(viewedDayProvider),
         isToday: !yesterday,
       ),
       AsyncData() => Center(
@@ -175,6 +176,9 @@ class _TodayBody extends ConsumerWidget {
                 isToday: isToday,
                 hour: now.hour,
                 meals: summary.entries.length,
+                left:
+                    ref.watch(streakDiaryProvider).value?.missing(day) ??
+                    const [],
               ),
               onLog: () => openMealLogger(
                 context,
@@ -211,7 +215,8 @@ class _TodayBody extends ConsumerWidget {
                       right: _StepsTile(
                         steps: summary.steps,
                         goal: goal.steps,
-                        counted:
+                        by: summary.stepsBy,
+                        counting:
                             ref.watch(stepStatusProvider).value?.counting ??
                             false,
                         onTap: () => showStepsSheet(
@@ -319,34 +324,67 @@ NextMealPlan? _planNextMeal(
   );
 }
 
-/// The streak, on a chip that opens the road to day 60.
+/// The streak, on a chip that opens the road to day 60. Its flame lights
+/// once today counts, and whoever's here jumps for it.
 class _StreakChip extends ConsumerWidget {
   const _StreakChip();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final days = ref.watch(streakProvider);
+    final lit = ref.watch(todayCountsProvider) ?? false;
+    ref.listen(todayCountsProvider, (before, now) {
+      // Only here, and only as it happens: Progress has its own.
+      if (before != false || now != true) return;
+      if (!TickerMode.valuesOf(context).enabled) return;
+      HapticFeedback.mediumImpact().ignore();
+      StageHand.cheer();
+    });
+    void open() => context.go(Routes.progress);
     return Pressable(
       child: Semantics(
+        // Its own stop for a screen reader, not the end of the title.
+        container: true,
         button: true,
-        label: days == 1 ? '1-day streak' : '$days-day streak',
+        label:
+            '$days-day streak, '
+            '${lit ? 'today counts' : 'today doesn’t count yet'}',
+        onTap: open,
         excludeSemantics: true,
         child: Material(
           color: AuraColors.ice,
           shape: const StadiumBorder(),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: () => context.go(Routes.progress),
+            onTap: open,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(10, 11, 14, 11),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const AuraIcon(AuraIcons.flame, size: 22),
+                  AnimatedSwitcher(
+                    duration: motionOff(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 420),
+                    reverseDuration: Duration.zero,
+                    switchInCurve: AuraCurves.spring,
+                    transitionBuilder: (child, t) =>
+                        ScaleTransition(scale: t, child: child),
+                    child: AuraIcon(
+                      lit ? AuraIcons.flameLit : AuraIcons.flame,
+                      key: ValueKey(lit),
+                      size: 22,
+                      color: lit ? AuraColors.volt : AuraColors.hint,
+                    ),
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     '$days',
-                    style: AuraType.tall(22, color: AuraColors.volt, height: 1),
+                    style: AuraType.tall(
+                      22,
+                      color: lit ? AuraColors.volt : AuraColors.soft,
+                      height: 1,
+                    ),
                   ),
                 ],
               ),
@@ -896,15 +934,17 @@ class _StepsTile extends StatelessWidget {
   const _StepsTile({
     required this.steps,
     required this.goal,
-    required this.counted,
+    required this.by,
+    required this.counting,
     required this.onTap,
   });
 
   final int steps;
   final int goal;
+  final StepsBy by;
 
   /// Whether the phone counts them.
-  final bool counted;
+  final bool counting;
   final VoidCallback onTap;
 
   @override
@@ -937,7 +977,13 @@ class _StepsTile extends StatelessWidget {
         Track(value: goal > 0 ? steps / goal : 0, height: 10),
         const Spacer(flex: 2),
         Text(
-          counted ? 'Counted by your phone' : 'Tap to add yours',
+          !counting
+              ? 'Tap to add yours'
+              : switch (by) {
+                  StepsBy.hand => 'Set by you',
+                  StepsBy.removed => 'Removed by you',
+                  _ => 'From your phone',
+                },
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: AuraType.body(12.5, height: 1.3, color: AuraColors.soft),
@@ -1117,6 +1163,7 @@ String buddyLine({
   required bool isToday,
   required int hour,
   required int meals,
+  List<StreakNeed> left = const [],
 }) {
   final done = goals.where((g) => g.done).length;
   if (!isToday) {
@@ -1126,6 +1173,10 @@ String buddyLine({
     return feedback.message.contains('over target')
         ? 'It’s okay. We go again!'
         : 'Did we miss a meal?';
+  }
+  // One thing short of a day that counts, and the evening to do it in.
+  if (left.length == 1 && hour >= 17) {
+    return 'Just your ${left.single.name} to go!';
   }
   if (done == goals.length) return 'All done today!';
   if (meals == 0) {

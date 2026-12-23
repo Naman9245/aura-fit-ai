@@ -290,6 +290,19 @@ class Buddy {
     solve();
   }
 
+  /// Puts him at [x], and at [y], at once, hands and feet and all: with only
+  /// his body moved, his legs would stretch back to where he was.
+  void place(double x, [double? y]) {
+    final by = V3(x - sp.x.x, y == null ? 0 : y - sp.y.x, 0);
+    sp.x.set(x);
+    if (y != null) sp.y.set(y);
+    for (final limb in [...hands, ...feet]) {
+      // A hand on something that stays put stays with it.
+      if (limb.world && limb.aim == null) continue;
+      limb.p = limb.p + by;
+    }
+  }
+
   void solve() {
     final ya = (sp.yaw.x + _addYaw) * rad;
     final pi = sp.pitch.x * rad;

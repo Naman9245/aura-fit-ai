@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/features/nutrition/log_meal_screen.dart';
+import 'package:aurafit/services/today.dart';
 import 'package:aurafit/widgets/buddy_host.dart';
 import 'package:aurafit/widgets/keys.dart';
-import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,16 +19,22 @@ final viewingYesterdayProvider = NotifierProvider<ViewingYesterday, bool>(
 
 class ViewingYesterday extends Notifier<bool> {
   @override
-  bool build() => false;
+  bool build() {
+    // A new day opens on Today.
+    ref.watch(todayProvider);
+    return false;
+  }
 
   void show({required bool yesterday}) => state = yesterday;
 }
 
-/// The diary day on show: today, or yesterday when [yesterday].
-DateTime viewedDay({required bool yesterday}) {
-  final today = diaryDay(clock.now());
-  return yesterday ? DateTime(today.year, today.month, today.day - 1) : today;
-}
+/// The diary day on show: today, or yesterday.
+final viewedDayProvider = Provider<DateTime>((ref) {
+  final today = ref.watch(todayProvider);
+  return ref.watch(viewingYesterdayProvider)
+      ? DateTime(today.year, today.month, today.day - 1)
+      : today;
+});
 
 /// Yesterday or Today, for Today and Food together.
 class DaySwitch extends ConsumerWidget {

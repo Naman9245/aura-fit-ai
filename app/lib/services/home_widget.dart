@@ -2,10 +2,9 @@ import 'dart:async';
 
 import 'package:aurafit/buddies/shape.dart';
 import 'package:aurafit/core/error_reporter.dart';
-import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/progress/streak.dart';
-import 'package:clock/clock.dart';
+import 'package:aurafit/services/today.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -139,28 +138,11 @@ final homeScreenWidgetProvider = Provider<HomeScreenWidget>((ref) {
   return widget;
 });
 
-/// Today's diary day, moved on when the app comes back after midnight.
-final _todayProvider = NotifierProvider<_Today, DateTime>(_Today.new);
-
-class _Today extends Notifier<DateTime> {
-  @override
-  DateTime build() {
-    final listener = AppLifecycleListener(
-      onResume: () {
-        final now = diaryDay(clock.now());
-        if (now != state) state = now;
-      },
-    );
-    ref.onDispose(listener.dispose);
-    return diaryDay(clock.now());
-  }
-}
-
 /// Keeps the home-screen widget showing today's numbers, for as long as
 /// the app runs.
 final homeWidgetSyncProvider = Provider<void>((ref) {
   final widget = ref.watch(homeScreenWidgetProvider);
-  final day = ref.watch(_todayProvider);
+  final day = ref.watch(todayProvider);
   final plan = ref.watch(explainedGoalProvider);
   final summary = ref.watch(daySummaryProvider(day));
   switch ((plan, summary)) {

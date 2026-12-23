@@ -21,6 +21,13 @@ import 'fake_sync_remote.dart';
 /// they run. Tests run inside `withClock(Clock.fixed(testNow), ...)`.
 final testNow = DateTime(2026, 11, 22, 9);
 
+/// Closes [db] once the test is over, and the app with it. One that failed
+/// leaves the app open and reading: closing would wait for it for over a
+/// minute.
+void closeAfter(AppDatabase db) => addTearDown(
+  () => db.close().timeout(const Duration(seconds: 2), onTimeout: () {}),
+);
+
 /// Starts the app on a phone-sized screen at [startAt], with an in-memory
 /// database holding what [seed] saves. With [accounts] and [remote], it
 /// signs in and syncs with those fakes; without them, it's a build with no
@@ -29,6 +36,9 @@ final testNow = DateTime(2026, 11, 22, 9);
 /// [still] is a phone set to remove animations. The opening's characters
 /// never stop moving otherwise, so tests that meet it need it to settle, or
 /// play it themselves with [settle] off.
+///
+/// [sharp] is how many pixels each point on the screen gets. With Josh and
+/// Jeet drawn, a test needs few: a frame takes seconds otherwise.
 ///
 /// Seed here rather than after start-up: writing from outside the test's
 /// fake time while the app's live queries are open deadlocks drift.
@@ -46,6 +56,7 @@ Future<AppDatabase> pumpAura(
   Map<String, Object> prefs = const {},
   bool still = false,
   bool settle = true,
+  double sharp = 2.625,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   if (still) {
@@ -54,8 +65,8 @@ Future<AppDatabase> pumpAura(
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   }
   tester.view
-    ..physicalSize = const Size(1080, 2400)
-    ..devicePixelRatio = 2.625;
+    ..physicalSize = const Size(1080, 2400) / 2.625 * sharp
+    ..devicePixelRatio = sharp;
   addTearDown(tester.view.reset);
 
   final db = AppDatabase(
@@ -64,9 +75,7 @@ Future<AppDatabase> pumpAura(
       closeStreamsSynchronously: true,
     ),
   );
-  // The test unmounts the app before tear-downs run, so nothing is still
-  // reading when this closes.
-  addTearDown(db.close);
+  closeAfter(db);
   if (seed != null) await tester.runAsync(() => seed(ProfileRepository(db)));
   if (seedDb != null) await tester.runAsync(() => seedDb(db));
   await tester.pumpWidget(

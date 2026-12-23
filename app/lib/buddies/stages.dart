@@ -122,7 +122,7 @@ class StandStage extends BuddyStage {
   @override
   void resized(Size size) {
     super.resized(size);
-    buddy.sp.x.set(x / ppm);
+    buddy.place(x / ppm);
   }
 
   Job? _walk;
@@ -133,7 +133,7 @@ class StandStage extends BuddyStage {
     if (size.isEmpty) return;
     final place = x / ppm;
     if (now || !isUp) {
-      buddy.sp.x.set(place);
+      buddy.place(place);
     } else if ((place - buddy.sp.x.t).abs() > 0.05) {
       play.end(_walk);
       _walk = play.go(_walkTo(place));
@@ -335,8 +335,8 @@ class LedgeStage extends BuddyStage {
   @override
   void resized(Size size) {
     super.resized(size);
-    buddy.sp.x.set(x / ppm);
-    guest?.sp.x.set(xOf(1.02) / ppm + 0.02);
+    buddy.place(x / ppm);
+    guest?.place(xOf(1.02) / ppm + 0.02);
   }
 
   void to(double at, {bool now = false}) {
@@ -347,7 +347,7 @@ class LedgeStage extends BuddyStage {
       if (now && isUp) {
         buddy.sp.x.to(place, 40, 1);
       } else {
-        buddy.sp.x.set(place);
+        buddy.place(place);
       }
     } else if ((place - buddy.sp.x.t).abs() > 0.06) {
       play.go(_hopTo(place));

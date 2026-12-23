@@ -17,26 +17,10 @@ WeightLogRow _weighIn(DateTime day, double kg) => WeightLogRow(
 );
 
 void main() {
-  final today = DateTime(2026, 11, 22);
-
-  test('the streak counts days logged, never days to come', () {
-    expect(streakDays({}, today), 0);
-    expect(
-      streakDays({
-        DateTime(2026, 11, 1),
-        DateTime(2026, 11, 20),
-        today,
-        // A meal logged ahead, for tomorrow, doesn't count yet.
-        DateTime(2026, 11, 23),
-      }, today),
-      3,
-    );
-  });
-
   group('who\'s here', () {
-    ProviderContainer container(int days) {
+    ProviderContainer container(int best) {
       final container = ProviderContainer(
-        overrides: [streakProvider.overrideWithValue(days)],
+        overrides: [bestStreakProvider.overrideWithValue(best)],
       );
       addTearDown(container.dispose);
       return container;
@@ -64,8 +48,21 @@ void main() {
         await pumpEventQueue();
         expect(later.read(whoProvider), Who.jeet);
         expect(later.read(handoverDueProvider), isFalse);
+
+        // And a glass of water taken back on the day itself doesn't fetch
+        // Josh again.
+        final back = container(59)..listen(whoProvider, (_, _) {});
+        await pumpEventQueue();
+        expect(back.read(whoProvider), Who.jeet);
       },
     );
+
+    test('someone new on a phone where Jeet was gets Josh', () async {
+      SharedPreferences.setMockInitialValues({'handover_seen': true});
+      final other = container(0)..listen(whoProvider, (_, _) {});
+      await pumpEventQueue();
+      expect(other.read(whoProvider), Who.josh);
+    });
 
     test('the streak you go for is kept', () async {
       SharedPreferences.setMockInitialValues({});
@@ -81,14 +78,14 @@ void main() {
   });
 
   test('the road goes through every mark, there and back', () {
-    for (final who in Who.values) {
-      final road = RoadShape(360, who);
-      final marks = who == Who.josh ? joshRoad : jeetRoad;
+    for (final onward in [false, true]) {
+      final road = RoadShape(360, onward: onward);
+      final marks = onward ? onwardRoad : firstRoad;
       expect(road.nodes.keys, containsAll(marks));
       var before = -1.0;
       for (final day in [for (var d = marks.first; d <= marks.last; d++) d]) {
         final along = road.alongFor(day);
-        expect(along, greaterThan(before), reason: '${who.name}, day $day');
+        expect(along, greaterThan(before), reason: 'onward $onward, day $day');
         expect(road.dayAt(along), day);
         before = along;
       }

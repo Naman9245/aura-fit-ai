@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/app_harness.dart';
+import '../helpers/streak_days.dart';
 
 final _answers = ProfileAnswers(
   goal: GoalType.loseFat,
@@ -119,7 +120,7 @@ void main() {
     });
   });
 
-  testWidgets('Progress shows the streak, the days logged and the weight '
+  testWidgets('Progress shows the streak, what each day has and the weight '
       'trend', (tester) async {
     await withClock(Clock.fixed(testNow), () async {
       await pumpAura(
@@ -128,26 +129,34 @@ void main() {
         seed: (repo) => repo.saveProfile(_answers),
         seedDb: (db) async {
           final log = LogRepository(db);
-          for (final days in [4, 2, 0]) {
+          // A meal four and two days ago, all three the day before that and
+          // yesterday, and today's weight.
+          for (final days in [4, 2]) {
             await log.logEntry(_poha(_daysAgo(days)));
+          }
+          for (final days in [3, 1]) {
+            await logStreak(db, last: _daysAgo(days), days: 1);
           }
           await log.saveWeightForDay(day: _daysAgo(14), weightKg: 66);
           await log.saveWeightForDay(day: _daysAgo(0), weightKg: 65.2);
         },
       );
 
-      expect(find.bySemanticsLabel(RegExp('^3-day streak')), findsOneWidget);
+      // Yesterday's, and today can still add to it.
+      expect(find.bySemanticsLabel(RegExp('^1-day streak')), findsOneWidget);
 
-      // Every day says whether it was logged; the ones between are no guilt.
-      expect(find.bySemanticsLabel('18 November: logged'), findsOneWidget);
-      expect(find.bySemanticsLabel('19 November: no log'), findsOneWidget);
-      expect(
-        find.bySemanticsLabel('22 November, today: logged'),
-        findsOneWidget,
-      );
-      // Before the first day logged, nothing reads as missed.
-      expect(find.bySemanticsLabel('17 November'), findsOneWidget);
-      expect(find.bySemanticsLabel('23 November'), findsOneWidget);
+      for (final label in [
+        '18 November: water, steps and weight missing',
+        '19 November: counts for your streak',
+        '21 November: counts for your streak',
+        '22 November, today: water and steps still to log',
+        '9 November: no log',
+        // Before the first day with anything on it, nothing reads as missed.
+        '7 November',
+        '23 November',
+      ]) {
+        expect(find.bySemanticsLabel(label), findsOneWidget, reason: label);
+      }
 
       // There's no month before the plan began, or after this one.
       for (final way in ['October', 'December']) {
@@ -160,24 +169,43 @@ void main() {
         expect(button.onPressed, isNull);
       }
 
-      // Tapping a day: Josh says how it went.
-      await tester.ensureVisible(find.bySemanticsLabel('18 November: logged'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('18 November: logged'));
-      await tester.pumpAndSettle();
-      expect(find.text('Wednesday, 18 November'), findsOneWidget);
-      Navigator.of(tester.element(find.text('Wednesday, 18 November'))).pop();
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('19 November: no log'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('No guilt'), findsOneWidget);
-      Navigator.of(tester.element(find.textContaining('No guilt'))).pop();
-      await tester.pumpAndSettle();
+      // Tapping a day: Josh says how it went, and what was missing.
+      for (final (day, date, says) in [
+        (
+          '18 November: water, steps and weight missing',
+          'Wednesday, 18 November',
+          'No water, steps or weight that day, so it doesn’t count.',
+        ),
+        (
+          '19 November: counts for your streak',
+          'Thursday, 19 November',
+          'All three logged, so this day counts.',
+        ),
+        (
+          '22 November, today: water and steps still to log',
+          'Today',
+          'Log your water and steps and today counts.',
+        ),
+        (
+          '9 November: no log',
+          'Monday, 9 November',
+          'Nothing logged this day. Every day is a fresh start.',
+        ),
+      ]) {
+        await tester.ensureVisible(find.bySemanticsLabel(day));
+        await tester.pumpAndSettle();
+        await tester.tap(find.bySemanticsLabel(day));
+        await tester.pumpAndSettle();
+        expect(find.text(date), findsWidgets);
+        expect(find.text(says), findsOneWidget);
+        Navigator.of(tester.element(find.text(says))).pop();
+        await tester.pumpAndSettle();
+      }
 
       await _scrollTo(tester, find.text('0.8 kg down since 8 November'));
       expect(
         find.bySemanticsLabel(
-          'Weight trend: lowest 65.2 kg, highest 66 kg, latest 65.2 kg.',
+          'Weight trend: lowest 64 kg, highest 66 kg, latest 65.2 kg.',
         ),
         findsOneWidget,
       );

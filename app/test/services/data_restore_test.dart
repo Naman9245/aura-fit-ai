@@ -62,6 +62,14 @@ Future<String> _oldPhoneBackup() async {
           await logs.saveWeightForDay(day: _daysAgo(d), weightKg: 80 - d / 10);
           await logs.addWater(day: _daysAgo(d));
           await logs.setStepsForDay(day: _daysAgo(d), steps: 8000 + d);
+          // One day the phone counted on after them.
+          if (d == 3) {
+            await logs.savePhoneSteps(
+              day: _daysAgo(d),
+              from: (await logs.phoneStepsFrom(_daysAgo(d)))!,
+              steps: 500,
+            );
+          }
         },
       );
     }
@@ -149,7 +157,14 @@ void main() {
             ))
             .get();
     expect(steps.where((s) => s.day == _daysAgo(1)).single.value, 3000);
-    expect(steps, hasLength(5));
+    // Both of a day's readings do: what was typed in, and the phone's.
+    expect(steps, hasLength(6));
+    expect(
+      steps
+          .where((s) => s.day == _daysAgo(3))
+          .fold<double>(0, (sum, s) => sum + s.value),
+      8503,
+    );
     // One active goal: the backup's came back as history.
     final goals = await db.select(db.goals).get();
     expect(goals.where((g) => g.endedAt == null), hasLength(1));

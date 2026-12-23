@@ -1,7 +1,7 @@
 import 'package:aurafit/buddies/shape.dart';
-import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/providers.dart';
-import 'package:clock/clock.dart';
+import 'package:aurafit/services/streak.dart';
+import 'package:aurafit/services/today.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,25 +9,43 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// over.
 const jeetFromDay = 60;
 
-/// The marks on the road to day 60, and on the new one from there.
-const joshRoad = [5, 10, 21, 30, jeetFromDay];
-const jeetRoad = [75, 90, 120, 180, 365];
+/// The marks on the road to day 60, and on the one that goes on from there.
+const firstRoad = [5, 10, 21, 30, jeetFromDay];
+const onwardRoad = [75, 90, 120, 180, 365];
 
-/// Today's streak.
+/// Today's streak: the days in a row with water, steps and weight logged.
+/// A day without all three starts it again.
 final streakProvider = Provider<int>(
-  (ref) => streakDays(
-    ref.watch(loggedDaysProvider).value ?? const {},
-    diaryDay(clock.now()),
+  (ref) => (ref.watch(streakDiaryProvider).value ?? StreakDiary.empty).upTo(
+    ref.watch(todayProvider),
   ),
 );
 
-/// Who's in the app: Josh until the streak reaches [jeetFromDay], then
-/// Jeet. A missed day only pauses the streak, so once Jeet is here he stays.
+/// Whether today is in the streak already. Null until it's known.
+final todayCountsProvider = Provider<bool?>(
+  (ref) =>
+      ref.watch(streakDiaryProvider).value?.counts(ref.watch(todayProvider)),
+);
+
+/// The longest streak so far.
+final bestStreakProvider = Provider<int>(
+  (ref) => (ref.watch(streakDiaryProvider).value ?? StreakDiary.empty).best(
+    ref.watch(todayProvider),
+  ),
+);
+
+/// Who's in the app: Josh until a streak has reached [jeetFromDay], then
+/// Jeet. He stays, however the streak goes after that.
 final whoProvider = Provider<Who>((ref) {
-  final days = ref.watch(streakProvider);
-  if (days < jeetFromDay) return Who.josh;
-  // On the day itself Josh is still here until he's said goodbye.
-  return ref.watch(handoverProvider) == Handover.waiting ? Who.josh : Who.jeet;
+  final best = ref.watch(bestStreakProvider);
+  return switch (ref.watch(handoverProvider)) {
+    // On the day itself Josh is still here until he's said goodbye.
+    Handover.waiting => Who.josh,
+    Handover.unknown => best >= jeetFromDay ? Who.jeet : Who.josh,
+    // And once he has, a glass of water taken back that day doesn't fetch
+    // him again.
+    Handover.done => best >= jeetFromDay - 1 ? Who.jeet : Who.josh,
+  };
 });
 
 /// Whether Josh has handed over to Jeet on this phone.
@@ -40,10 +58,10 @@ enum Handover {
   done,
 }
 
-/// Whether the streak has reached day 60 and Josh hasn't said goodbye yet.
+/// Whether a streak has reached day 60 and Josh hasn't said goodbye yet.
 final handoverDueProvider = Provider<bool>(
   (ref) =>
-      ref.watch(streakProvider) >= jeetFromDay &&
+      ref.watch(bestStreakProvider) >= jeetFromDay &&
       ref.watch(handoverProvider) == Handover.waiting,
 );
 
@@ -121,9 +139,3 @@ class StreakGoal extends Notifier<int> {
     }
   }
 }
-
-/// The days logged up to and including [today]. A day counts once a meal or
-/// a workout is logged on it. Missing a day only pauses the streak: it never
-/// starts again from nothing.
-int streakDays(Set<DateTime> loggedDays, DateTime today) =>
-    loggedDays.where((day) => !day.isAfter(today)).length;

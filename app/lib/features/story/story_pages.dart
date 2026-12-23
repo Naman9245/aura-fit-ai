@@ -454,8 +454,8 @@ class StreakPage extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Log one meal or one workout a day. You can change this '
-                'later.',
+                'Log water, steps and weight every day. You can change your '
+                'goal later.',
                 style: AuraType.body(16, height: 1.35, color: AuraColors.soft),
               ),
               SizedBox(height: small ? 9 : 14),

@@ -18,6 +18,8 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/data/providers.dart` | The Riverpod providers the screens watch |
 | `lib/services/targets.dart` | The calorie maths, formulas v1 and v2, with the safe floor |
 | `lib/services/goals.dart` | Today's goals and what Josh or Jeet says about them |
+| `lib/services/streak.dart` | The streak's rule: days in a row with water, steps and weight |
+| `lib/services/today.dart` | Which day it is, for screens left open over midnight |
 | `lib/services/coach_rules.dart` | The calm feedback |
 | `lib/services/next_meal.dart` | The next meal: three everyday meals that fit what's left, by diet |
 | `lib/services/food_families.dart` | Eggs, chicken and paneer: their foods under headings, and which searches call them up |
@@ -36,7 +38,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/features/food/` | Food: type a meal for AI, search, saved meals, quick add, and the day's meals to edit |
 | `lib/features/nutrition/` | The meal logger: search results, the portion wheel, oil, macros; the egg, chicken and paneer cards and builders (`log_meal_families.dart`) |
 | `lib/features/train/` | Train: the training setup, the week strip, the day's exercises, the workout screen, editing a workout and the exercise picker, steps |
-| `lib/features/progress/` | Progress: the road to day 60, the calendar and its days, the weight trend, and the streak (`streak.dart`: who's here, the handover, the streak you go for) |
+| `lib/features/progress/` | Progress: the road to day 60 (`road.dart`), what today still needs (`needs.dart`), the calendar with its bars (`calendar.dart`), the weight trend, and the streak (`streak.dart`: who's here, the handover, the streak you go for) |
 | `lib/widgets/buddy_host.dart` | Puts Josh or Jeet on a screen, with what he says beside him, and lets a sheet borrow him |
 | `lib/widgets/keys.dart`, `cards.dart`, `sheet.dart`, `wheels.dart`, `aura_icon.dart` | Buttons and chips, cards and rows, sheets, number wheels, and the app's own icons |
 | `lib/widgets/motion.dart` | The shared motion: cards that rise in, numbers that count, bars that fill, presses; all still when the phone asks for less motion |
