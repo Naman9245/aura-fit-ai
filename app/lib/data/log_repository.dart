@@ -1,3 +1,4 @@
+import 'package:aurafit/core/format.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/db/converters.dart';
 import 'package:aurafit/models/options.dart';
@@ -795,7 +796,7 @@ class LogRepository {
     await _softDeleteHealthSample(sample.id);
     final label = sample.metric == HealthMetric.waterMl
         ? '${sample.value.round()} ml water'
-        : '${sample.value.round()} steps';
+        : '${formatWhole(sample.value.round())} steps';
     return UndoAction(
       message: 'Removed $label',
       undo: () async {
@@ -823,8 +824,8 @@ class LogRepository {
     final (had, undo) = await _replaceSteps(day, typed);
     return UndoAction(
       message: had.isEmpty
-          ? 'Saved ${typed.round()} steps'
-          : 'Updated steps to ${typed.round()}',
+          ? 'Saved ${formatWhole(typed.round())} steps'
+          : 'Updated steps to ${formatWhole(typed.round())}',
       undo: undo,
     );
   }
@@ -835,7 +836,10 @@ class LogRepository {
   Future<UndoAction> removeSteps({required DateTime day}) async {
     final (had, undo) = await _replaceSteps(day, 0);
     final gone = had.fold<double>(0, (sum, s) => sum + s.value).round();
-    return UndoAction(message: 'Removed $gone steps', undo: undo);
+    return UndoAction(
+      message: 'Removed ${formatWhole(gone)} steps',
+      undo: undo,
+    );
   }
 
   /// Goes back to the phone's own count for [day], in place of what was

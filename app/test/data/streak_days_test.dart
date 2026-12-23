@@ -115,7 +115,7 @@ void main() {
       () async {
         await sync((_) => 3000);
         final removed = await log.removeSteps(day: day);
-        expect(removed.message, 'Removed 3000 steps');
+        expect(removed.message, 'Removed 3,000 steps');
         expect(await steps(), 0);
         expect(await by(), StepsBy.removed);
         for (var i = 1; i < 4; i++) {
@@ -170,7 +170,7 @@ void main() {
           Clock.fixed(at.add(const Duration(hours: 2))),
           () => log.setStepsForDay(day: day, steps: 4000),
         );
-        expect(again.message, 'Updated steps to 4000');
+        expect(again.message, 'Updated steps to 4,000');
         expect(await steps(), 4000);
         await again.undo();
         expect(await steps(), 2700);

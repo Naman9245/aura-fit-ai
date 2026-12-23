@@ -982,7 +982,7 @@ class _StepsTile extends StatelessWidget {
               : switch (by) {
                   StepsBy.hand => 'Set by you',
                   StepsBy.removed => 'Removed by you',
-                  _ => 'Counted by your phone',
+                  _ => 'From your phone',
                 },
           maxLines: 1,
           overflow: TextOverflow.ellipsis,

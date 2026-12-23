@@ -120,7 +120,7 @@ void main() {
       expect(find.text('Use my phone’s count'), findsNothing);
       await tester.tap(find.text('Remove steps'));
       await tester.pumpAndSettle();
-      expect(find.text('Removed 4200 steps'), findsOneWidget);
+      expect(find.text('Removed 4,200 steps'), findsOneWidget);
       expect(
         find.text('You removed today’s steps. Tap to count them again.'),
         findsOneWidget,
