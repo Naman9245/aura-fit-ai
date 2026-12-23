@@ -4,7 +4,6 @@ import 'package:aurafit/core/error_reporter.dart';
 import 'package:aurafit/core/format.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
-import 'package:aurafit/widgets/motion.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/food_repository.dart';
 import 'package:aurafit/data/log_repository.dart';
@@ -15,9 +14,13 @@ import 'package:aurafit/services/food_families.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
 import 'package:aurafit/services/oil.dart';
 import 'package:aurafit/services/thali.dart';
-import 'package:aurafit/widgets/aura_background.dart';
-import 'package:aurafit/widgets/bright_card.dart';
+import 'package:aurafit/widgets/aura_icon.dart';
+import 'package:aurafit/widgets/cards.dart';
+import 'package:aurafit/widgets/food_icon.dart';
+import 'package:aurafit/widgets/keys.dart';
+import 'package:aurafit/widgets/motion.dart';
 import 'package:aurafit/widgets/portion_wheel_picker.dart';
+import 'package:aurafit/widgets/sheet.dart';
 import 'package:aurafit/widgets/speak_button.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
@@ -142,7 +145,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
   /// already; Done closes the logger with one Undo for all of it.
   final List<_Added> _tray = [];
 
-  /// The thali row on show before anything is typed.
+  /// The part of the plate on show before anything is typed.
   ThaliPart _part = ThaliPart.staples;
 
   /// Closing: leaving no longer stops to hand back the tray.
@@ -203,11 +206,8 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
   }
 
   Future<void> _openFoodSheet(FoodItem food) async {
-    final added = await showModalBottomSheet<_Added>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AuraColors.surface,
+    final added = await showAuraSheet<_Added>(
+      context,
       builder: (context) => _FoodPortionSheet(
         food: food,
         meal: _meal,
@@ -308,18 +308,13 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
     final foods = await ref.read(foodsByIdProvider.future);
     if (!mounted) return;
     FocusScope.of(context).unfocus();
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      // Dark, as behind the logger's list, so each food's card stands out.
-      backgroundColor: AuraColors.black,
+    await showAuraSheet<void>(
+      context,
       builder: (context) => _FamilySheet(
         family: family,
         foods: foods,
         rowFor: (food, refresh) => _FoodRow(
           food: food,
-          colour: tileColourFor(food),
           start: startPortion(
             food,
             ref.read(lastPortionsProvider).value?[food.id],
@@ -344,11 +339,9 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
 
   /// An omelette, chicken or paneer made from what went in.
   Future<void> _openBuilder(DishBuilder builder) async {
-    final added = await showModalBottomSheet<_Added>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AuraColors.surface,
+    final added = await showAuraSheet<_Added>(
+      context,
+      scrolls: false,
       builder: (context) => switch (builder) {
         DishBuilder.omelette => _OmeletteSheet(meal: _meal, day: _day),
         DishBuilder.chicken => _CutSheet(
@@ -369,10 +362,8 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
     }
   }
 
-  Future<void> _openTray() => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    backgroundColor: AuraColors.surface,
+  Future<void> _openTray() => showAuraSheet<void>(
+    context,
     builder: (context) => _TraySheet(
       meal: _meal,
       tray: _tray,
@@ -446,12 +437,10 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
   }
 
   Future<void> _saveManual() async {
-    final name = _manualNameCtrl.text.trim();
+    // Just the calories will do.
+    final typed = _manualNameCtrl.text.trim();
+    final name = typed.isEmpty ? 'Quick add' : typed;
     final kcal = double.tryParse(_manualKcalCtrl.text.trim());
-    if (name.isEmpty) {
-      setState(() => _manualError = 'Enter the dish name.');
-      return;
-    }
     if (kcal == null || kcal < 0 || kcal > 10000) {
       setState(
         () => _manualError = 'Enter calories between 0 and 10,000 kcal.',
@@ -520,142 +509,133 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return PopScope(
-      canPop: _tray.isEmpty || _leaving,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _finish();
-      },
-      child: Scaffold(
-        appBar: AppBar(title: Text('LOG ${_meal.label.toUpperCase()}')),
-        bottomNavigationBar: _tray.isEmpty
-            ? null
-            : _TrayBar(
-                meal: _meal,
-                tray: _tray,
-                onOpen: _openTray,
-                onDone: _finish,
-              ),
-        body: AuraBackground(
-          child: SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) => PopScope(
+    canPop: _tray.isEmpty || _leaving,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _finish();
+    },
+    child: Scaffold(
+      appBar: AppBar(
+        title: FitTitle('Log ${_meal.label.toLowerCase()}'),
+        actions: const [SizedBox(width: 20)],
+      ),
+      extendBody: true,
+      bottomNavigationBar: _tray.isEmpty
+          ? null
+          : _TrayBar(
+              meal: _meal,
+              tray: _tray,
+              onOpen: _openTray,
+              onDone: _finish,
+            ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2, bottom: 6),
+            child: ChipRow(
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final m in Meal.inDayOrder)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              label: Text(m.label),
-                              selected: _meal == m,
-                              onSelected: (_) => setState(() => _meal = m),
-                            ),
-                          ),
-                      ],
-                    ),
+                for (final m in Meal.inDayOrder)
+                  AuraChip(
+                    m.label,
+                    selected: _meal == m,
+                    onTap: () {
+                      HapticFeedback.selectionClick().ignore();
+                      setState(() => _meal = m);
+                    },
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: SegmentedButton<LogMealMode>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(
-                        value: LogMealMode.search,
-                        label: Text('Search'),
-                      ),
-                      ButtonSegment(value: LogMealMode.text, label: Text('AI')),
-                      ButtonSegment(
-                        value: LogMealMode.saved,
-                        label: Text('Saved'),
-                      ),
-                      ButtonSegment(
-                        value: LogMealMode.manual,
-                        label: Text('Quick add'),
-                      ),
-                    ],
-                    selected: {_mode},
-                    onSelectionChanged: (s) => setState(() => _mode = s.first),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: switch (_mode) {
-                    LogMealMode.search => _buildSearchTab(text),
-                    LogMealMode.text => _buildTextTab(text),
-                    LogMealMode.saved => _buildSavedTab(text),
-                    LogMealMode.manual => _buildManualTab(text),
-                  },
-                ),
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSearchTab(TextTheme text) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: TextField(
-            controller: _searchCtrl,
-            autofocus: widget.args.initialQuery.isEmpty,
-            textInputAction: TextInputAction.search,
-            onChanged: _runSearch,
-            decoration: InputDecoration(
-              labelText: 'Search Indian foods & staples',
-              hintText: 'roti, moong dal, poha, anda, paneer…',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _searchCtrl.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Clear search',
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        _searchCtrl.clear();
-                        unawaited(_runSearch(''));
-                      },
-                    ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: AuraSeg<LogMealMode>(
+              expand: true,
+              options: const {
+                LogMealMode.search: 'Search',
+                LogMealMode.text: 'AI',
+                LogMealMode.saved: 'Saved',
+                LogMealMode.manual: 'Quick add',
+              },
+              selected: _mode,
+              onSelect: (mode) => setState(() => _mode = mode),
             ),
           ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: switch (_mode) {
+              LogMealMode.search => _buildSearchTab(),
+              LogMealMode.text => _buildTextTab(),
+              LogMealMode.saved => _buildSavedTab(),
+              LogMealMode.manual => _buildManualTab(),
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// The lists' margins, clear of the tray and the keyboard.
+  EdgeInsets get _pad =>
+      EdgeInsets.fromLTRB(20, 4, 20, 24 + MediaQuery.paddingOf(context).bottom);
+
+  Widget _buildSearchTab() => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: TextField(
+          controller: _searchCtrl,
+          autofocus: widget.args.initialQuery.isEmpty,
+          textInputAction: TextInputAction.search,
+          onChanged: _runSearch,
+          style: Theme.of(context).textTheme.titleMedium,
+          decoration: InputDecoration(
+            hintText: 'Search foods',
+            prefixIcon: const Padding(
+              padding: EdgeInsets.only(left: 20, right: 12),
+              child: AuraIcon(AuraIcons.search, size: 22),
+            ),
+            prefixIconConstraints: const BoxConstraints(),
+            suffixIcon: _searchCtrl.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Clear search',
+                    icon: const AuraIcon(AuraIcons.close, size: 20),
+                    onPressed: () {
+                      _searchCtrl.clear();
+                      unawaited(_runSearch(''));
+                    },
+                  ),
+          ),
         ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: _searchCtrl.text.trim().isEmpty
-              ? _buildStart(text)
-              : _loadingFoods
-              ? const Center(child: CircularProgressIndicator())
-              : _buildResults(text) ??
-                    _EmptySearch(
-                      query: _searchCtrl.text.trim(),
-                      onQuickAdd: () {
-                        _manualNameCtrl.text = _searchCtrl.text.trim();
-                        setState(() => _mode = LogMealMode.manual);
-                      },
-                      onTypeWithAi: () {
-                        _textCtrl.text = _searchCtrl.text.trim();
-                        setState(() => _mode = LogMealMode.text);
-                      },
-                    ),
-        ),
-      ],
-    );
-  }
+      ),
+      const SizedBox(height: 6),
+      Expanded(
+        child: _searchCtrl.text.trim().isEmpty
+            ? _buildStart()
+            : _loadingFoods
+            ? const Center(child: CircularProgressIndicator())
+            : _buildResults() ??
+                  _EmptySearch(
+                    query: _searchCtrl.text.trim(),
+                    onQuickAdd: () {
+                      _manualNameCtrl.text = _searchCtrl.text.trim();
+                      setState(() => _mode = LogMealMode.manual);
+                    },
+                    onTypeWithAi: () {
+                      _textCtrl.text = _searchCtrl.text.trim();
+                      setState(() => _mode = LogMealMode.text);
+                    },
+                  ),
+      ),
+    ],
+  );
 
   /// What the search found, or null for nothing. Typing just egg, chicken
   /// or paneer shows only its family's card. With more words ("boiled
   /// egg"), the few of its foods they name come after the card, then the
   /// rest of what was found.
-  Widget? _buildResults(TextTheme text) {
+  Widget? _buildResults() {
     final match = familyFor(_searchCtrl.text);
     var foods = _results;
     if (match != null) {
@@ -685,16 +665,18 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
       for (final food in foods) (ValueKey(food.id), _foodRow(food)),
     ];
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: _pad,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      separatorBuilder: (_, i) =>
+          i == 0 && match != null ? const SizedBox(height: 6) : const Divider(),
       itemBuilder: (context, index) {
         final (key, child) = items[index];
         // Keyed by food, so new results rise in as you type.
         return Entrance(
           key: key,
           index: index,
-          step: const Duration(milliseconds: 30),
+          step: const Duration(milliseconds: 24),
           rise: 12,
           child: child,
         );
@@ -705,7 +687,6 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
   /// A food to tap for its portions, with + to add it as it was last logged.
   Widget _foodRow(FoodItem food) => _FoodRow(
     food: food,
-    colour: tileColourFor(food),
     start: startPortion(food, ref.watch(lastPortionsProvider).value?[food.id]),
     added: _tray.where((a) => a.foodId == food.id).length,
     onOpen: () => _openFoodSheet(food),
@@ -713,8 +694,8 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
   );
 
   /// Before anything is typed: what you usually have at this meal, and a
-  /// thali, row by row.
-  Widget _buildStart(TextTheme text) {
+  /// plate, part by part.
+  Widget _buildStart() {
     final foods = ref.watch(foodsByIdProvider).value;
     if (foods == null) {
       return const Center(child: CircularProgressIndicator());
@@ -732,44 +713,44 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
           ]
         : const <FoodFamily>[];
     final inFamilies = {for (final family in families) ...family.foodIds};
-    final thali = [
+    final plate = [
       for (final id in thaliFoodIds(_part, diet))
         if (!inFamilies.contains(id)) ?foods[id],
     ];
-    Widget kicker(String words) => Padding(
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
-      child: Text(words, style: AuraType.kicker(color: AuraColors.mint)),
+    Widget heading(String words) => Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 4),
+      child: Text(words, style: Theme.of(context).textTheme.titleMedium),
     );
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: _pad,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
         if (usual.isNotEmpty) ...[
-          kicker('OFTEN AT ${_meal.label.toUpperCase()}'),
-          for (final food in usual)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: _foodRow(food),
-            ),
-          const SizedBox(height: 8),
+          heading('Often at ${_meal.label.toLowerCase()}'),
+          for (final (i, food) in usual.indexed) ...[
+            if (i > 0) const Divider(),
+            _foodRow(food),
+          ],
+          const SizedBox(height: 10),
         ],
-        kicker('BUILD A THALI'),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final part in ThaliPart.values)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(part.label),
+        heading('Build a plate'),
+        SizedBox(
+          height: 52,
+          child: OverflowBox(
+            maxWidth: MediaQuery.sizeOf(context).width,
+            child: ChipRow(
+              children: [
+                for (final part in ThaliPart.values)
+                  AuraChip(
+                    part.label,
                     selected: _part == part,
-                    onSelected: (_) => setState(() => _part = part),
+                    onTap: () => setState(() => _part = part),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 4),
         for (final family in families)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -778,146 +759,150 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
               onTap: () => _openFamily(family),
             ),
           ),
-        for (final food in thali)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _foodRow(food),
-          ),
-        const SizedBox(height: 4),
+        for (final (i, food) in plate.indexed) ...[
+          if (i > 0) const Divider(),
+          _foodRow(food),
+        ],
+        const SizedBox(height: 10),
         Text(
           'Tap + to add a dish as you last had it, or tap the dish to change '
           'how much.',
-          style: text.bodySmall?.copyWith(color: AuraColors.muted),
+          style: AuraType.body(14, height: 1.35, color: AuraColors.soft),
         ),
       ],
     );
   }
 
-  Widget _buildTextTab(TextTheme text) {
+  Widget _buildTextTab() {
     final drafts = _drafts;
+    final text = Theme.of(context).textTheme;
+    final soft = AuraType.body(16, color: AuraColors.soft);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: _pad,
       children: [
-        Text(
-          'Type or say your meal in English or Hinglish, and AI reads it. '
-          'Our food database supplies the numbers whenever a dish matches, '
-          'and you check everything before it\'s saved.',
-          style: text.bodyMedium?.copyWith(color: AuraColors.muted),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _textCtrl,
-          maxLines: 3,
-          maxLength: maxMealTextLength,
-          enabled: !_parsingText,
-          decoration: const InputDecoration(
-            labelText: 'What did you eat?',
-            hintText: '2 roti without ghee, 1 katori moong dal, salad',
+        if (drafts == null) ...[
+          Text(
+            'Type it any way you like, or say it. AI reads it, the food list '
+            'supplies the numbers wherever a dish matches, and you check it '
+            'all before it’s saved.',
+            style: soft,
           ),
-        ),
-        const SizedBox(height: 8),
-        Row(
+          const SizedBox(height: 12),
+        ],
+        Stack(
           children: [
-            Expanded(
-              child: FilledButton(
-                onPressed: _parsingText ? null : _parseTextMeal,
-                child: Text(_parsingText ? 'Reading meal…' : 'Read meal'),
+            TextField(
+              controller: _textCtrl,
+              minLines: 3,
+              maxLines: 5,
+              maxLength: maxMealTextLength,
+              enabled: !_parsingText,
+              style: AuraType.body(17, color: AuraColors.ink),
+              decoration: InputDecoration(
+                hintText: '2 toast with butter, 1 bowl of lentils, salad',
+                hintStyle: AuraType.body(17, color: AuraColors.hint),
+                counterText: '',
+                contentPadding: const EdgeInsets.fromLTRB(16, 14, 62, 14),
               ),
             ),
-            const SizedBox(width: 10),
-            SpeakButton(controller: _textCtrl, onHeard: _parseTextMeal),
+            Positioned(
+              right: 10,
+              bottom: 10,
+              child: SpeakButton(
+                controller: _textCtrl,
+                onHeard: _parseTextMeal,
+              ),
+            ),
           ],
+        ),
+        const SizedBox(height: 10),
+        AuraKey(
+          _parsingText ? 'Reading…' : 'Read it',
+          icon: AuraIcons.spark,
+          onPressed: _parsingText ? null : _parseTextMeal,
         ),
         if (_fallbackReason case final reason?) ...[
           const SizedBox(height: 16),
-          Card(
-            shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.all(Radius.circular(24)),
-              side: BorderSide(color: AuraColors.accentSoft),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    switch (reason) {
-                      MealParseFallbackReason.offline =>
-                        'You\'re offline right now.',
-                      MealParseFallbackReason.dailyLimitReached =>
-                        'Today\'s AI text allowance is used.',
-                      MealParseFallbackReason.signedOut =>
-                        'Sign in to use AI text parsing.',
-                      MealParseFallbackReason.aiUnavailable =>
-                        'AI meal reading isn\'t reachable right now.',
-                    },
-                    style: text.titleMedium?.copyWith(
-                      color: AuraColors.accentSoft,
+          AuraCard(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(switch (reason) {
+                  MealParseFallbackReason.offline =>
+                    'You’re offline right now.',
+                  MealParseFallbackReason.dailyLimitReached =>
+                    'That’s today’s AI reading used up.',
+                  MealParseFallbackReason.signedOut =>
+                    'Sign in to have AI read your meals.',
+                  MealParseFallbackReason.aiUnavailable =>
+                    'AI can’t be reached right now.',
+                }, style: text.titleMedium),
+                const SizedBox(height: 4),
+                Text(
+                  'Search and quick add work offline, just as fast.',
+                  style: soft,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AuraKey(
+                        'Search foods',
+                        small: true,
+                        fill: true,
+                        onPressed: _jumpToFallbackSearch,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Search and manual quick-add work offline at full speed.',
-                    style: text.bodyMedium?.copyWith(color: AuraColors.muted),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _jumpToFallbackSearch,
-                          child: const Text('Search foods'),
-                        ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: AuraKey(
+                        'Quick add',
+                        tone: KeyTone.white,
+                        small: true,
+                        fill: true,
+                        onPressed: _jumpToFallbackManual,
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: _jumpToFallbackManual,
-                          child: const Text('Quick add'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ],
         if (drafts != null) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           if (drafts.isEmpty)
             Text(
-              'No food or drink items were spotted in that note. Try searching '
-              'or quick-adding instead.',
-              style: text.bodyMedium?.copyWith(color: AuraColors.accentSoft),
+              'No food or drink was spotted in that. Try searching, or quick '
+              'add.',
+              style: soft,
             )
           else ...[
-            Text('Check and adjust before saving', style: text.titleMedium),
-            const SizedBox(height: 8),
-            for (var i = 0; i < drafts.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _DraftItemCard(
-                  draft: drafts[i],
-                  onChanged: (updated) => setState(() {
-                    final next = [...drafts];
-                    next[i] = updated;
-                    _drafts = next;
-                  }),
-                  onRemove: () => setState(() {
-                    final next = [...drafts]..removeAt(i);
-                    _drafts = next;
-                  }),
-                ),
+            SectionHead('Check your ${_meal.label.toLowerCase()}'),
+            const SizedBox(height: 2),
+            Text('Change anything first.', style: soft),
+            for (var i = 0; i < drafts.length; i++) ...[
+              const SizedBox(height: 10),
+              _DraftItemCard(
+                draft: drafts[i],
+                onChanged: (updated) => setState(() {
+                  final next = [...drafts];
+                  next[i] = updated;
+                  _drafts = next;
+                }),
+                onRemove: () => setState(() {
+                  final next = [...drafts]..removeAt(i);
+                  _drafts = next;
+                }),
               ),
-            const SizedBox(height: 8),
-            FilledButton(
+            ],
+            const SizedBox(height: 14),
+            AuraKey(
+              'Save ${drafts.length} '
+              '${drafts.length == 1 ? 'item' : 'items'} '
+              '(${formatWhole(drafts.fold<double>(0, (s, d) => s + d.kcal).round())} kcal)',
               onPressed: _saveDrafts,
-              child: Text(
-                'Save ${drafts.length} '
-                '${drafts.length == 1 ? 'item' : 'items'} '
-                '(${formatWhole(drafts.fold<double>(0, (s, d) => s + d.kcal).round())} kcal)',
-              ),
             ),
           ],
         ],
@@ -925,128 +910,112 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
     );
   }
 
-  Widget _buildSavedTab(TextTheme text) {
+  Widget _buildSavedTab() {
+    final text = Theme.of(context).textTheme;
+    final soft = AuraType.body(16, color: AuraColors.soft);
     final savedAsync = ref.watch(savedMealsProvider);
     final prevDay = DateTime(_day.year, _day.month, _day.day - 1);
     final prev =
         ref.watch(daySummaryProvider(prevDay)).value?.entriesFor(_meal) ??
         const <MealEntryRow>[];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: _pad,
       children: [
-        if (prev.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Yesterday\'s ${_meal.label.toLowerCase()}',
-                      style: text.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${prev.map((e) => e.name).join(', ')} · '
-                      '${formatWhole(prev.fold<double>(0, (s, e) => s + e.kcal).round())} kcal',
-                      style: text.bodySmall?.copyWith(color: AuraColors.muted),
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: () async {
-                        final undo = await ref
-                            .read(logRepositoryProvider)
-                            .repeatYesterdayMeal(day: _day, meal: _meal);
-                        if (undo != null && mounted) _finish(undo);
-                      },
-                      child: const Text('Repeat in one tap'),
-                    ),
-                  ],
+        if (prev.isNotEmpty) ...[
+          AuraCard(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Yesterday’s ${_meal.label.toLowerCase()}',
+                  style: text.titleMedium,
                 ),
-              ),
+                Text(
+                  '${prev.map((e) => e.name).join(', ')} · '
+                  '${formatWhole(prev.fold<double>(0, (s, e) => s + e.kcal).round())} kcal',
+                  style: text.bodyMedium?.copyWith(color: AuraColors.soft),
+                ),
+                const SizedBox(height: 12),
+                AuraKey(
+                  'Repeat in one tap',
+                  icon: AuraIcons.sync,
+                  tone: KeyTone.white,
+                  small: true,
+                  fill: true,
+                  onPressed: () async {
+                    final undo = await ref
+                        .read(logRepositoryProvider)
+                        .repeatYesterdayMeal(day: _day, meal: _meal);
+                    if (undo != null && mounted) _finish(undo);
+                  },
+                ),
+              ],
             ),
           ),
-        Text('Saved meals & favourites', style: text.titleMedium),
-        const SizedBox(height: 8),
+          const SizedBox(height: 18),
+        ],
+        const SectionHead('Saved meals'),
+        const SizedBox(height: 4),
         switch (savedAsync) {
-          AsyncData(value: final bundles) when bundles.isEmpty => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Text(
-              'No saved meals yet. Save any dish from Search, or tap "Save '
-              'meal" on a meal card on Today.',
-              style: text.bodyMedium?.copyWith(color: AuraColors.muted),
-            ),
+          AsyncData(value: final bundles) when bundles.isEmpty => Text(
+            'None yet. Save a dish from Search, or tap the bookmark on a meal '
+            'on the Food tab.',
+            style: soft,
           ),
           AsyncData(value: final bundles) => Column(
             children: [
-              for (final bundle in bundles)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(bundle.meal.name, style: text.titleMedium),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${formatWhole(bundle.totalKcal.round())} kcal · '
-                                  '${formatDecimal(bundle.totalProteinG, places: 1)} g protein',
-                                  style: text.bodySmall?.copyWith(
-                                    color: AuraColors.muted,
-                                  ),
-                                ),
-                              ],
+              for (final (i, bundle) in bundles.indexed) ...[
+                if (i > 0) const Divider(),
+                AuraRow(
+                  leading: const IconSquare(AuraIcons.bookmark),
+                  title: bundle.meal.name,
+                  subtitle:
+                      '${formatWhole(bundle.totalKcal.round())} kcal · '
+                      '${formatDecimal(bundle.totalProteinG, places: 1)} g '
+                      'protein',
+                  trailing: [
+                    IconButton(
+                      tooltip: 'Remove saved meal',
+                      onPressed: () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final undo = await ref
+                            .read(logRepositoryProvider)
+                            .deleteSavedMeal(bundle);
+                        if (!mounted) return;
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(undo.message),
+                            action: SnackBarAction(
+                              label: 'Undo',
+                              onPressed: undo.undo,
                             ),
                           ),
-                          IconButton(
-                            tooltip: 'Remove saved meal',
-                            onPressed: () async {
-                              final messenger = ScaffoldMessenger.of(context);
-                              final undo = await ref
-                                  .read(logRepositoryProvider)
-                                  .deleteSavedMeal(bundle);
-                              if (!mounted) return;
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(undo.message),
-                                  action: SnackBarAction(
-                                    label: 'Undo',
-                                    onPressed: undo.undo,
-                                  ),
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.delete_outline),
-                          ),
-                          const SizedBox(width: 4),
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(84, 44),
-                            ),
-                            onPressed: () async {
-                              final undo = await ref
-                                  .read(logRepositoryProvider)
-                                  .logSavedMeal(
-                                    bundle: bundle,
-                                    day: _day,
-                                    meal: _meal,
-                                  );
-                              if (mounted) _finish(undo);
-                            },
-                            child: const Text('Log'),
-                          ),
-                        ],
+                        );
+                      },
+                      icon: const AuraIcon(
+                        AuraIcons.trash,
+                        size: 20,
+                        color: AuraColors.soft,
                       ),
                     ),
-                  ),
+                    AuraKey(
+                      'Log',
+                      small: true,
+                      onPressed: () async {
+                        final undo = await ref
+                            .read(logRepositoryProvider)
+                            .logSavedMeal(
+                              bundle: bundle,
+                              day: _day,
+                              meal: _meal,
+                            );
+                        if (mounted) _finish(undo);
+                      },
+                    ),
+                  ],
                 ),
+              ],
             ],
           ),
           _ => const Center(child: CircularProgressIndicator()),
@@ -1055,116 +1024,93 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
     );
   }
 
-  Widget _buildManualTab(TextTheme text) {
+  Widget _buildManualTab() {
+    final digits = [
+      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,1}')),
+    ];
+    const number = TextInputType.numberWithOptions(decimal: true);
+    Widget small(TextEditingController controller, String label) => Expanded(
+      child: TextField(
+        controller: controller,
+        keyboardType: number,
+        inputFormatters: digits,
+        decoration: InputDecoration(labelText: label, suffixText: 'g'),
+      ),
+    );
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: _pad,
       children: [
         Text(
-          'Add a dish by hand when it isn\'t in the catalogue. Saved only to '
-          'your own log, and works offline.',
-          style: text.bodyMedium?.copyWith(color: AuraColors.muted),
+          'Just the calories, from the label. The rest is up to you.',
+          style: AuraType.body(16, color: AuraColors.soft),
         ),
         const SizedBox(height: 12),
         TextField(
+          controller: _manualKcalCtrl,
+          autofocus: _manualKcalCtrl.text.isEmpty,
+          keyboardType: number,
+          inputFormatters: digits,
+          textInputAction: TextInputAction.next,
+          style: AuraType.tall(54, color: AuraColors.ink, height: 1),
+          decoration: InputDecoration(
+            labelText: 'Calories',
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            hintText: '0',
+            hintStyle: AuraType.tall(54, color: AuraColors.mist, height: 1),
+            suffixText: 'kcal',
+            contentPadding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
           controller: _manualNameCtrl,
           textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(labelText: 'Dish name'),
+          decoration: const InputDecoration(labelText: 'Dish name (optional)'),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Row(
           children: [
-            Expanded(
-              child: TextField(
-                controller: _manualKcalCtrl,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,1}')),
-                ],
-                decoration: const InputDecoration(
-                  labelText: 'Calories',
-                  suffixText: 'kcal',
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextField(
-                controller: _manualGramsCtrl,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,1}')),
-                ],
-                decoration: const InputDecoration(
-                  labelText: 'Amount',
-                  suffixText: 'g',
-                ),
-              ),
-            ),
+            small(_manualProteinCtrl, 'Protein'),
+            const SizedBox(width: 8),
+            small(_manualGramsCtrl, 'Amount'),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Row(
           children: [
-            Expanded(
-              child: TextField(
-                controller: _manualProteinCtrl,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'Protein (opt)',
-                  suffixText: 'g',
-                ),
-              ),
-            ),
+            small(_manualCarbsCtrl, 'Carbs'),
             const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                controller: _manualCarbsCtrl,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'Carbs (opt)',
-                  suffixText: 'g',
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                controller: _manualFatCtrl,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'Fat (opt)',
-                  suffixText: 'g',
-                ),
-              ),
-            ),
+            small(_manualFatCtrl, 'Fat'),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
           value: _saveManualAsFavourite,
           onChanged: (v) => setState(() => _saveManualAsFavourite = v ?? false),
-          title: const Text('Also save to my favourites'),
+          title: Text(
+            'Also save it to my meals',
+            style: AuraType.body(16, color: AuraColors.ink),
+          ),
         ),
         if (_manualError case final err?) ...[
-          const SizedBox(height: 8),
-          Text(err, style: text.bodyMedium?.copyWith(color: AuraColors.error)),
+          const SizedBox(height: 4),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              err,
+              style: AuraType.body(
+                15,
+                weight: FontWeight.w500,
+                height: 1.3,
+                color: AuraColors.amber,
+              ),
+            ),
+          ),
         ],
-        const SizedBox(height: 12),
-        FilledButton(
-          onPressed: _saveManual,
-          child: Text('Add to ${_meal.label.toLowerCase()}'),
-        ),
+        const SizedBox(height: 10),
+        AuraKey('Add to ${_meal.label.toLowerCase()}', onPressed: _saveManual),
       ],
     );
   }
@@ -1182,37 +1128,42 @@ class _EmptySearch extends StatelessWidget {
   final VoidCallback onTypeWithAi;
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('No verified match for "$query".', style: text.titleMedium),
-          const SizedBox(height: 8),
-          Text(
-            'Add it by hand in seconds, or describe the meal to AI.',
-            textAlign: TextAlign.center,
-            style: text.bodyMedium?.copyWith(color: AuraColors.muted),
-          ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: onQuickAdd,
-            child: const Text('Quick add by hand'),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: onTypeWithAi,
-            child: const Text('Describe it to AI instead'),
-          ),
-        ],
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+    children: [
+      AuraCard(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'No verified match for “$query”',
+              textAlign: TextAlign.center,
+              style: headingStyle(context, 18),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Add it by hand in seconds, or describe it to AI.',
+              textAlign: TextAlign.center,
+              style: AuraType.body(16, color: AuraColors.soft),
+            ),
+            const SizedBox(height: 16),
+            AuraKey('Quick add by hand', onPressed: onQuickAdd),
+            const SizedBox(height: 4),
+            AuraKey(
+              'Describe it to AI instead',
+              tone: KeyTone.link,
+              onPressed: onTypeWithAi,
+            ),
+          ],
+        ),
       ),
-    );
-  }
+    ],
+  );
 }
 
-class _DraftItemCard extends StatelessWidget {
+/// One food AI read, to check: how much, how oily, or not at all.
+class _DraftItemCard extends StatefulWidget {
   const _DraftItemCard({
     required this.draft,
     required this.onChanged,
@@ -1224,10 +1175,27 @@ class _DraftItemCard extends StatelessWidget {
   final VoidCallback onRemove;
 
   @override
+  State<_DraftItemCard> createState() => _DraftItemCardState();
+}
+
+class _DraftItemCardState extends State<_DraftItemCard> {
+  /// The strip of numbers and the units are open, when − and + won't do.
+  bool _open = false;
+
+  void _step(int by) {
+    final draft = widget.draft;
+    final steps = wheelStepsForUnit(draft.portionUnit);
+    final next = by > 0
+        ? steps.where((v) => v > draft.portionCount + 0.001).firstOrNull
+        : steps.where((v) => v < draft.portionCount - 0.001).lastOrNull;
+    if (next != null) widget.onChanged(draft.adjust(count: next));
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final needsAttention =
-        !draft.isVerifiedMatch || draft.confidence == ParseConfidence.low;
+    final draft = widget.draft;
+    final onChanged = widget.onChanged;
+    final verified = draft.isVerifiedMatch;
     final portions =
         draft.matchedFood?.portions ??
         [
@@ -1241,111 +1209,230 @@ class _DraftItemCard extends StatelessWidget {
         ];
     final showOil =
         draft.matchedFood == null || draft.matchedFood!.source == 'recipe';
+    final amount = portionLabel(draft.portionCount, draft.portionUnit);
 
-    return Card(
-      shape: needsAttention
-          ? const RoundedRectangleBorder(
-              borderRadius: BorderRadius.all(Radius.circular(24)),
-              side: BorderSide(color: AuraColors.accentSoft),
-            )
-          : null,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text(draft.name, style: text.titleMedium)),
-                IconButton(
-                  tooltip: 'Remove item',
-                  onPressed: onRemove,
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ),
-            Text(
-              draft.isVerifiedMatch
-                  ? 'Verified food match · about '
-                        '${formatWhole(draft.kcal.round())} kcal · '
-                        '${formatDecimal(draft.proteinG, places: 1)} g protein'
-                  : 'AI estimate, tap to adjust · about '
-                        '${formatWhole(draft.kcal.round())} kcal · '
-                        '${formatDecimal(draft.proteinG, places: 1)} g protein',
-              style: text.bodySmall?.copyWith(
-                color: draft.isVerifiedMatch
-                    ? AuraColors.muted
-                    : AuraColors.accentSoft,
-              ),
-            ),
-            if (draft.confidence == ParseConfidence.low)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  'Low confidence — check portion and oil below.',
-                  style: text.bodySmall?.copyWith(color: AuraColors.accentSoft),
-                ),
-              ),
-            const SizedBox(height: 12),
-            PortionWheelPicker(
-              portions: portions,
-              selectedUnit: draft.portionUnit,
-              count: draft.portionCount,
-              onUnitChanged: (p) {
-                final nextCount = p.unit == 'g' ? 100.0 : 1.0;
-                final food = draft.matchedFood;
-                if (food != null) {
-                  final calc = food.calculate(
-                    unit: p.unit,
-                    count: nextCount,
-                    oilLevel: draft.oilLevel,
-                  );
-                  onChanged(
-                    ParsedMealDraft(
-                      matchedFood: food,
-                      name: draft.name,
-                      portionUnit: p.unit,
-                      portionCount: nextCount,
-                      oilLevel: draft.oilLevel,
-                      grams: calc.grams,
-                      kcal: calc.kcal,
-                      proteinG: calc.proteinG,
-                      carbsG: calc.carbsG,
-                      fatG: calc.fatG,
-                      confidence: draft.confidence,
+    return AuraCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      draft.name,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                  );
-                } else {
-                  final nextGrams = (p.grams * nextCount).clamp(1.0, 5000.0);
-                  final ratio = draft.grams > 0 ? nextGrams / draft.grams : 1.0;
-                  onChanged(
-                    ParsedMealDraft(
-                      matchedFood: null,
-                      name: draft.name,
-                      portionUnit: p.unit,
-                      portionCount: nextCount,
-                      oilLevel: draft.oilLevel,
-                      grams: nextGrams,
-                      kcal: draft.kcal * ratio,
-                      proteinG: draft.proteinG * ratio,
-                      carbsG: draft.carbsG * ratio,
-                      fatG: draft.fatG * ratio,
-                      confidence: draft.confidence,
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        AuraIcon(
+                          verified ? AuraIcons.check : AuraIcons.spark,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            verified
+                                ? 'Verified food match'
+                                : 'AI estimate, tap to adjust',
+                            style: AuraType.body(
+                              14,
+                              height: 1.3,
+                              color: AuraColors.soft,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  );
-                }
-              },
-              onCountChanged: (c) => onChanged(draft.adjust(count: c)),
-            ),
-            if (showOil) ...[
-              const SizedBox(height: 12),
-              OilSelectorBar(
-                selected: draft.oilLevel,
-                onChanged: (level) => onChanged(draft.adjust(oil: level)),
+                    if (draft.confidence == ParseConfidence.low)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Not sure about this one: check how much.',
+                          style: AuraType.body(
+                            14,
+                            weight: FontWeight.w600,
+                            height: 1.3,
+                            color: AuraColors.volt,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      CountUp(
+                        value: draft.kcal,
+                        fromZero: false,
+                        format: (v) => formatWhole(v.round()),
+                        style: AuraType.tall(
+                          32,
+                          color: AuraColors.ink,
+                          height: 1,
+                        ),
+                      ),
+                      Text(
+                        ' kcal',
+                        style: AuraType.body(
+                          12,
+                          height: 1,
+                          color: AuraColors.soft,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${formatDecimal(draft.proteinG, places: 1)} g protein',
+                    style: AuraType.body(
+                      13,
+                      height: 1.2,
+                      color: AuraColors.soft,
+                    ),
+                  ),
+                ],
               ),
             ],
+          ),
+          const SizedBox(height: 9),
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: StepKeys(
+                    value: amount,
+                    less: 'Less ${draft.name}',
+                    more: 'More ${draft.name}',
+                    onLess: () => _step(-1),
+                    onMore: () => _step(1),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => setState(() => _open = !_open),
+                      child: Text(
+                        amount,
+                        textAlign: TextAlign.center,
+                        style: AuraType.body(
+                          15,
+                          weight: FontWeight.w600,
+                          height: 1.2,
+                          color: AuraColors.ink,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Change the amount',
+                isSelected: _open,
+                onPressed: () => setState(() => _open = !_open),
+                icon: const AuraIcon(AuraIcons.pencil, size: 20),
+              ),
+              IconButton(
+                tooltip: 'Remove item',
+                onPressed: widget.onRemove,
+                icon: const AuraIcon(
+                  AuraIcons.close,
+                  size: 20,
+                  color: AuraColors.ink,
+                ),
+              ),
+            ],
+          ),
+          if (_open) ...[
+            const SizedBox(height: 8),
+            // On white, so its own chips and strip show.
+            DecoratedBox(
+              decoration: const BoxDecoration(
+                color: AuraColors.white,
+                borderRadius: BorderRadius.all(Radius.circular(24)),
+              ),
+              child: ClipRRect(
+                borderRadius: const BorderRadius.all(Radius.circular(24)),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                  child: PortionWheelPicker(
+                    inset: 12,
+                    portions: portions,
+                    selectedUnit: draft.portionUnit,
+                    count: draft.portionCount,
+                    onUnitChanged: (p) {
+                      final nextCount = p.unit == 'g' ? 100.0 : 1.0;
+                      final food = draft.matchedFood;
+                      if (food != null) {
+                        final calc = food.calculate(
+                          unit: p.unit,
+                          count: nextCount,
+                          oilLevel: draft.oilLevel,
+                        );
+                        onChanged(
+                          ParsedMealDraft(
+                            matchedFood: food,
+                            name: draft.name,
+                            portionUnit: p.unit,
+                            portionCount: nextCount,
+                            oilLevel: draft.oilLevel,
+                            grams: calc.grams,
+                            kcal: calc.kcal,
+                            proteinG: calc.proteinG,
+                            carbsG: calc.carbsG,
+                            fatG: calc.fatG,
+                            confidence: draft.confidence,
+                          ),
+                        );
+                      } else {
+                        final nextGrams = (p.grams * nextCount).clamp(
+                          1.0,
+                          5000.0,
+                        );
+                        final ratio = draft.grams > 0
+                            ? nextGrams / draft.grams
+                            : 1.0;
+                        onChanged(
+                          ParsedMealDraft(
+                            matchedFood: null,
+                            name: draft.name,
+                            portionUnit: p.unit,
+                            portionCount: nextCount,
+                            oilLevel: draft.oilLevel,
+                            grams: nextGrams,
+                            kcal: draft.kcal * ratio,
+                            proteinG: draft.proteinG * ratio,
+                            carbsG: draft.carbsG * ratio,
+                            fatG: draft.fatG * ratio,
+                            confidence: draft.confidence,
+                          ),
+                        );
+                      }
+                    },
+                    onCountChanged: (c) => onChanged(draft.adjust(count: c)),
+                  ),
+                ),
+              ),
+            ),
           ],
-        ),
+          if (showOil) ...[
+            const SizedBox(height: 10),
+            OilSelectorBar(
+              onWhite: false,
+              selected: draft.oilLevel,
+              onChanged: (level) => onChanged(draft.adjust(oil: level)),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -1387,7 +1474,6 @@ class _FoodPortionSheetState extends ConsumerState<_FoodPortionSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final effectiveOil = _hasCookingOil ? _oil : null;
     final calc = widget.food.calculate(
       unit: _unit,
@@ -1395,166 +1481,136 @@ class _FoodPortionSheetState extends ConsumerState<_FoodPortionSheet> {
       oilLevel: effectiveOil,
     );
 
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          0,
-          20,
-          20 + MediaQuery.of(context).viewInsets.bottom,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHead(widget.food.name),
+        if (widget.food.assumption.isNotEmpty) ...[
+          const SizedBox(height: 3),
+          Text(
+            'Assumes: ${widget.food.assumption}',
+            style: AuraType.body(14, height: 1.3, color: AuraColors.soft),
+          ),
+        ],
+        const SizedBox(height: 14),
+        DishNumbers(
+          kcal: calc.kcal,
+          proteinG: calc.proteinG,
+          carbsG: calc.carbsG,
+          fatG: calc.fatG,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(widget.food.name, style: text.headlineSmall),
-            if (widget.food.assumption.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(
-                'Assumes: ${widget.food.assumption}',
-                style: text.bodySmall?.copyWith(color: AuraColors.muted),
-              ),
-            ],
-            const SizedBox(height: 12),
-            MacroTiles(
-              kcal: calc.kcal,
-              proteinG: calc.proteinG,
-              carbsG: calc.carbsG,
-              fatG: calc.fatG,
-            ),
-            const SizedBox(height: 14),
-            Flexible(
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    PortionWheelPicker(
-                      portions: widget.food.portions,
-                      selectedUnit: _unit,
-                      count: _count,
-                      onUnitChanged: (p) {
-                        setState(() {
-                          _unit = p.unit;
-                          _count = p.unit == 'g' ? 100 : 1;
-                        });
-                      },
-                      onCountChanged: (next) => setState(() => _count = next),
-                    ),
-                    if (_hasCookingOil) ...[
-                      const SizedBox(height: 14),
-                      Text(
-                        'OIL & GHEE',
-                        style: AuraType.kicker(color: AuraColors.muted),
-                      ),
-                      const SizedBox(height: 8),
-                      OilSelectorBar(
-                        selected: _oil,
-                        onChanged: (level) => setState(() => _oil = level),
-                      ),
-                    ],
-                    const SizedBox(height: 18),
-                    FilledButton(
-                      onPressed: () async {
-                        final nav = Navigator.of(context);
-                        final undo = await ref
-                            .read(logRepositoryProvider)
-                            .logEntry(
-                              NewMealEntry(
-                                foodId: widget.food.id,
-                                name: widget.food.name,
-                                meal: widget.meal,
-                                day: widget.day,
-                                portionUnit: _unit,
-                                portionCount: _count,
-                                oilLevel: effectiveOil,
-                                grams: calc.grams,
-                                kcal: calc.kcal,
-                                proteinG: calc.proteinG,
-                                carbsG: calc.carbsG,
-                                fatG: calc.fatG,
-                                source: EntrySource.search,
-                              ),
-                            );
-                        if (mounted) {
-                          nav.pop(
-                            _Added(
-                              foodId: widget.food.id,
-                              name: widget.food.name,
-                              kcal: calc.kcal,
-                              proteinG: calc.proteinG,
-                              undo: undo,
-                            ),
-                          );
-                        }
-                      },
-                      child: Text('Add to ${widget.meal.label.toLowerCase()}'),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton(
-                      onPressed: () async {
-                        final messenger = ScaffoldMessenger.of(context);
-                        await ref
-                            .read(logRepositoryProvider)
-                            .saveMealTemplate(
-                              name: widget.food.name,
-                              items: [
-                                SavedMealDraftItem(
-                                  foodId: widget.food.id,
-                                  name: widget.food.name,
-                                  portionUnit: _unit,
-                                  portionCount: _count,
-                                  oilLevel: effectiveOil,
-                                  grams: calc.grams,
-                                  kcal: calc.kcal,
-                                  proteinG: calc.proteinG,
-                                  carbsG: calc.carbsG,
-                                  fatG: calc.fatG,
-                                ),
-                              ],
-                            );
-                        if (!mounted) return;
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Saved ${widget.food.name} to favourites.',
-                            ),
-                          ),
-                        );
-                      },
-                      child: const Text('Save to favourites'),
+        const SizedBox(height: 12),
+        PortionWheelPicker(
+          portions: widget.food.portions,
+          selectedUnit: _unit,
+          count: _count,
+          onUnitChanged: (p) {
+            setState(() {
+              _unit = p.unit;
+              _count = p.unit == 'g' ? 100 : 1;
+            });
+          },
+          onCountChanged: (next) => setState(() => _count = next),
+        ),
+        if (_hasCookingOil) ...[
+          const _FieldLabel('Oil & butter'),
+          OilSelectorBar(
+            selected: _oil,
+            onChanged: (level) => setState(() => _oil = level),
+          ),
+        ],
+        const SizedBox(height: 16),
+        AuraKey(
+          'Add to ${widget.meal.label.toLowerCase()}',
+          onPressed: () async {
+            final nav = Navigator.of(context);
+            final undo = await ref
+                .read(logRepositoryProvider)
+                .logEntry(
+                  NewMealEntry(
+                    foodId: widget.food.id,
+                    name: widget.food.name,
+                    meal: widget.meal,
+                    day: widget.day,
+                    portionUnit: _unit,
+                    portionCount: _count,
+                    oilLevel: effectiveOil,
+                    grams: calc.grams,
+                    kcal: calc.kcal,
+                    proteinG: calc.proteinG,
+                    carbsG: calc.carbsG,
+                    fatG: calc.fatG,
+                    source: EntrySource.search,
+                  ),
+                );
+            if (mounted) {
+              nav.pop(
+                _Added(
+                  foodId: widget.food.id,
+                  name: widget.food.name,
+                  kcal: calc.kcal,
+                  proteinG: calc.proteinG,
+                  undo: undo,
+                ),
+              );
+            }
+          },
+        ),
+        const SizedBox(height: 4),
+        AuraKey(
+          'Save to my meals',
+          icon: AuraIcons.bookmark,
+          tone: KeyTone.link,
+          onPressed: () async {
+            final messenger = ScaffoldMessenger.of(context);
+            await ref
+                .read(logRepositoryProvider)
+                .saveMealTemplate(
+                  name: widget.food.name,
+                  items: [
+                    SavedMealDraftItem(
+                      foodId: widget.food.id,
+                      name: widget.food.name,
+                      portionUnit: _unit,
+                      portionCount: _count,
+                      oilLevel: effectiveOil,
+                      grams: calc.grams,
+                      kcal: calc.kcal,
+                      proteinG: calc.proteinG,
+                      carbsG: calc.carbsG,
+                      fatG: calc.fatG,
                     ),
                   ],
-                ),
+                );
+            if (!mounted) return;
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text('${widget.food.name} saved to your meals.'),
               ),
-            ),
-          ],
+            );
+          },
         ),
-      ),
+      ],
     );
   }
 }
 
-/// The bright colours food tiles come in.
-const tileColours = [
-  AuraColors.mint,
-  AuraColors.sky,
-  AuraColors.yellow,
-  AuraColors.lilacLight,
-];
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.words);
 
-/// [food]'s colour: always the same one, wherever it's listed.
-Color tileColourFor(FoodItem food) {
-  final number =
-      int.tryParse(food.id.split('-').last, radix: 16) ??
-      food.id.codeUnits.fold<int>(0, (sum, unit) => sum + unit);
-  return tileColours[number % tileColours.length];
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 14, bottom: 8),
+    child: Text(words, style: Theme.of(context).textTheme.titleSmall),
+  );
 }
 
-/// Calories, protein, carbs and fat as four bright tiles. The numbers count
-/// to their new value whenever the portion changes.
-class MacroTiles extends StatelessWidget {
-  const MacroTiles({
+/// A dish's calories, big, with its protein, carbs and fat beside them. They
+/// count to their new values whenever the portion changes.
+class DishNumbers extends StatelessWidget {
+  const DishNumbers({
     super.key,
     required this.kcal,
     required this.proteinG,
@@ -1569,86 +1625,78 @@ class MacroTiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tiles = <(Color, String, double, String Function(double))>[
-      (AuraColors.accent, 'KCAL', kcal, (v) => formatWhole(v.round())),
-      (
-        AuraColors.mint,
-        'PROTEIN',
-        proteinG,
-        (v) => '${formatDecimal(v, places: 1)} g',
-      ),
-      (
-        AuraColors.sky,
-        'CARBS',
-        carbsG,
-        (v) => '${formatDecimal(v, places: 1)} g',
-      ),
-      (
-        AuraColors.yellow,
-        'FAT',
-        fatG,
-        (v) => '${formatDecimal(v, places: 1)} g',
-      ),
-    ];
-    return Row(
-      children: [
-        for (final (index, (colour, label, value, format))
-            in tiles.indexed) ...[
-          if (index > 0) const SizedBox(width: 8),
-          Expanded(
-            child: MergeSemantics(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colour,
-                  borderRadius: const BorderRadius.all(Radius.circular(18)),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 12,
-                  ),
-                  // Scaled down, so four fit a 320 dp phone at large text.
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Column(
-                      children: [
-                        CountUp(
-                          value: value,
-                          fromZero: false,
-                          format: format,
-                          style: AuraType.display(24, color: AuraColors.ink),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          label,
-                          style: AuraType.kicker(color: AuraColors.ink)
-                              .copyWith(fontSize: 10, letterSpacing: 1),
-                        ),
-                      ],
-                    ),
+    final soft = AuraType.body(14, height: 1.2, color: AuraColors.soft);
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          MergeSemantics(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                CountUp(
+                  value: kcal,
+                  fromZero: false,
+                  format: (v) => formatWhole(v.round()),
+                  style: AuraType.tall(
+                    80,
+                    color: AuraColors.volt,
+                    height: 0.86,
                   ),
                 ),
-              ),
+                Text(' kcal', style: AuraType.body(16, color: AuraColors.soft)),
+              ],
             ),
           ),
+          for (final (name, grams) in [
+            ('Protein', proteinG),
+            ('Carbs', carbsG),
+            ('Fat', fatG),
+          ]) ...[
+            const SizedBox(width: 18),
+            MergeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: soft),
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      CountUp(
+                        value: grams,
+                        fromZero: false,
+                        format: (v) => formatDecimal(v, places: 1),
+                        style: AuraType.tall(
+                          23,
+                          color: AuraColors.ink,
+                          height: 1,
+                        ),
+                      ),
+                      Text(' g', style: soft),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
 
-/// Sheet opened when tapping any logged meal entry on Today, allowing instant
-/// portion, oil, or meal changes, or soft-deletion with Undo (PRD N11).
+/// Sheet opened when tapping any logged meal entry, for its portion, oil or
+/// meal, or to remove it with Undo (PRD N11).
 Future<UndoAction?> showEditMealEntrySheet(
   BuildContext context,
   MealEntryRow entry,
-) => showModalBottomSheet<UndoAction>(
-  context: context,
-  // Over the tabs and their snackbars, not inside the Food tab.
-  useRootNavigator: true,
-  isScrollControlled: true,
-  showDragHandle: true,
-  backgroundColor: AuraColors.surface,
+) => showAuraSheet<UndoAction>(
+  context,
   builder: (context) => _EditMealEntrySheet(entry: entry),
 );
 
@@ -1748,117 +1796,81 @@ class _EditMealEntrySheetState extends ConsumerState<_EditMealEntrySheet> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final calc = _recalculate();
-
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          0,
-          20,
-          20 + MediaQuery.of(context).viewInsets.bottom,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHead(widget.entry.name),
+        const SizedBox(height: 14),
+        DishNumbers(
+          kcal: calc.kcal,
+          proteinG: calc.proteinG,
+          carbsG: calc.carbsG,
+          fatG: calc.fatG,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(widget.entry.name, style: text.headlineSmall),
-            const SizedBox(height: 10),
-            MacroTiles(
-              kcal: calc.kcal,
-              proteinG: calc.proteinG,
-              carbsG: calc.carbsG,
-              fatG: calc.fatG,
-            ),
-            const SizedBox(height: 14),
-            Flexible(
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final m in Meal.inDayOrder)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ChoiceChip(
-                                label: Text(m.label),
-                                selected: _meal == m,
-                                onSelected: (_) => setState(() => _meal = m),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    PortionWheelPicker(
-                      portions: _portions,
-                      selectedUnit: _unit,
-                      count: _count,
-                      onUnitChanged: (p) {
-                        setState(() {
-                          _unit = p.unit;
-                          _count = p.unit == 'g' ? 100 : 1;
-                        });
-                      },
-                      onCountChanged: (next) => setState(() => _count = next),
-                    ),
-                    if (_hasCookingOil) ...[
-                      const SizedBox(height: 14),
-                      Text(
-                        'OIL & GHEE',
-                        style: AuraType.kicker(color: AuraColors.muted),
-                      ),
-                      const SizedBox(height: 8),
-                      OilSelectorBar(
-                        selected: _oil,
-                        onChanged: (level) => setState(() => _oil = level),
-                      ),
-                    ],
-                    const SizedBox(height: 18),
-                    FilledButton(
-                      onPressed: () async {
-                        final nav = Navigator.of(context);
-                        await ref
-                            .read(logRepositoryProvider)
-                            .updateMealEntry(
-                              id: widget.entry.id,
-                              meal: _meal,
-                              portionUnit: _unit,
-                              portionCount: _count,
-                              oilLevel: _hasCookingOil ? _oil : null,
-                              grams: calc.grams,
-                              kcal: calc.kcal,
-                              proteinG: calc.proteinG,
-                              carbsG: calc.carbsG,
-                              fatG: calc.fatG,
-                            );
-                        if (mounted) nav.pop();
-                      },
-                      child: const Text('Save changes'),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton(
-                      onPressed: () async {
-                        final nav = Navigator.of(context);
-                        final undo = await ref
-                            .read(logRepositoryProvider)
-                            .deleteMealEntry(widget.entry);
-                        if (mounted) nav.pop(undo);
-                      },
-                      child: const Text('Remove entry'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+        const SizedBox(height: 14),
+        AuraSeg<Meal>(
+          expand: true,
+          options: {for (final m in Meal.inDayOrder) m: m.label},
+          selected: _meal,
+          onSelect: (meal) => setState(() => _meal = meal),
         ),
-      ),
+        const SizedBox(height: 10),
+        PortionWheelPicker(
+          portions: _portions,
+          selectedUnit: _unit,
+          count: _count,
+          onUnitChanged: (p) {
+            setState(() {
+              _unit = p.unit;
+              _count = p.unit == 'g' ? 100 : 1;
+            });
+          },
+          onCountChanged: (next) => setState(() => _count = next),
+        ),
+        if (_hasCookingOil) ...[
+          const _FieldLabel('Oil & butter'),
+          OilSelectorBar(
+            selected: _oil,
+            onChanged: (level) => setState(() => _oil = level),
+          ),
+        ],
+        const SizedBox(height: 16),
+        AuraKey(
+          'Save changes',
+          onPressed: () async {
+            final nav = Navigator.of(context);
+            await ref
+                .read(logRepositoryProvider)
+                .updateMealEntry(
+                  id: widget.entry.id,
+                  meal: _meal,
+                  portionUnit: _unit,
+                  portionCount: _count,
+                  oilLevel: _hasCookingOil ? _oil : null,
+                  grams: calc.grams,
+                  kcal: calc.kcal,
+                  proteinG: calc.proteinG,
+                  carbsG: calc.carbsG,
+                  fatG: calc.fatG,
+                );
+            if (mounted) nav.pop();
+          },
+        ),
+        const SizedBox(height: 4),
+        AuraKey(
+          'Remove entry',
+          icon: AuraIcons.trash,
+          tone: KeyTone.link,
+          onPressed: () async {
+            final nav = Navigator.of(context);
+            final undo = await ref
+                .read(logRepositoryProvider)
+                .deleteMealEntry(widget.entry);
+            if (mounted) nav.pop(undo);
+          },
+        ),
+      ],
     );
   }
 }
@@ -1868,7 +1880,6 @@ class _EditMealEntrySheetState extends ConsumerState<_EditMealEntrySheet> {
 class _FoodRow extends StatelessWidget {
   const _FoodRow({
     required this.food,
-    required this.colour,
     required this.start,
     required this.added,
     required this.onOpen,
@@ -1876,7 +1887,6 @@ class _FoodRow extends StatelessWidget {
   });
 
   final FoodItem food;
-  final Color colour;
   final ({String unit, double count, OilLevel oil}) start;
 
   /// How many times it's been added since the logger opened.
@@ -1886,93 +1896,51 @@ class _FoodRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final preview = food.calculate(
       unit: start.unit,
       count: start.count,
       oilLevel: hasCookingOil(food) ? start.oil : null,
     );
-    return Pressable(
-      child: Card(
-        child: InkWell(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AuraRow(
+          leading: IconSquare(foodIcon(food.name)),
+          title: food.name,
+          subtitle:
+              '${portionLabel(start.count, start.unit)} · '
+              '${formatDecimal(preview.proteinG, places: 1)} g protein',
           onTap: onOpen,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-            child: Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: colour,
-                    borderRadius: const BorderRadius.all(Radius.circular(14)),
-                  ),
-                  child: Icon(
-                    iconForPortionUnit(start.unit),
-                    size: 22,
-                    color: AuraColors.ink,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(food.name, style: text.titleMedium),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${portionLabel(start.count, start.unit)} · '
-                        '${formatWhole(preview.kcal.round())} kcal · '
-                        '${formatDecimal(preview.proteinG, places: 1)} g '
-                        'protein',
-                        style: text.bodySmall?.copyWith(
-                          color: AuraColors.muted,
-                        ),
-                      ),
-                      if (added > 0) ...[
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.check_rounded,
-                              size: 16,
-                              color: AuraColors.mint,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              added == 1 ? 'Added' : 'Added $added times',
-                              style: text.labelMedium?.copyWith(
-                                color: AuraColors.mint,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 4),
-                IconButton.filled(
-                  tooltip: 'Add ${food.name}',
-                  style: IconButton.styleFrom(
-                    backgroundColor: AuraColors.accent,
-                    foregroundColor: AuraColors.ink,
-                    minimumSize: const Size(44, 44),
-                  ),
-                  onPressed: onAdd,
-                  icon: const Icon(Icons.add_rounded),
-                ),
-              ],
+          trailing: [
+            KcalMark(formatWhole(preview.kcal.round())),
+            RoundKey(
+              added > 0 ? AuraIcons.check : AuraIcons.plus,
+              label: 'Add ${food.name}',
+              on: added > 0,
+              onPressed: onAdd,
+            ),
+          ],
+        ),
+        if (added > 0)
+          Padding(
+            padding: const EdgeInsets.only(left: 60, bottom: 8),
+            child: Text(
+              added == 1 ? 'Added' : 'Added $added times',
+              style: AuraType.body(
+                14,
+                weight: FontWeight.w600,
+                height: 1.2,
+                color: AuraColors.volt,
+              ),
             ),
           ),
-        ),
-      ),
+      ],
     );
   }
 }
 
-/// What's been added so far, at the bottom of the logger: tap to see it,
-/// Done to finish.
+/// What's been added so far, floating over the bottom of the logger: tap to
+/// see it, Done to finish.
 class _TrayBar extends StatelessWidget {
   const _TrayBar({
     required this.meal,
@@ -1988,80 +1956,74 @@ class _TrayBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final kcal = tray.fold<double>(0, (sum, a) => sum + a.kcal);
     final protein = tray.fold<double>(0, (sum, a) => sum + a.proteinG);
-    return SafeArea(
+    final bar = SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
         child: Material(
-          color: AuraColors.surfaceStrong,
-          borderRadius: const BorderRadius.all(Radius.circular(24)),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    borderRadius: const BorderRadius.all(Radius.circular(20)),
-                    onTap: onOpen,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.check_circle_rounded,
-                            color: AuraColors.mint,
+          color: AuraColors.volt,
+          borderRadius: const BorderRadius.all(Radius.circular(34)),
+          clipBehavior: Clip.antiAlias,
+          child: Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: onOpen,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 12, 8, 12),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${tray.length} added to '
+                          '${meal.label.toLowerCase()}',
+                          style: AuraType.body(
+                            16,
+                            weight: FontWeight.w600,
+                            height: 1.3,
+                            color: AuraColors.white,
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${tray.length} added to '
-                                  '${meal.label.toLowerCase()}',
-                                  style: text.titleSmall,
-                                ),
-                                Text(
-                                  '${formatWhole(kcal.round())} kcal · '
-                                  '${formatDecimal(protein, places: 1)} g '
-                                  'protein',
-                                  style: text.bodySmall?.copyWith(
-                                    color: AuraColors.muted,
-                                  ),
-                                ),
-                              ],
-                            ),
+                        ),
+                        Text(
+                          '${formatWhole(kcal.round())} kcal · '
+                          '${formatDecimal(protein, places: 1)} g protein',
+                          style: AuraType.body(
+                            14,
+                            height: 1.3,
+                            color: AuraColors.onVolt,
                           ),
-                          const Icon(
-                            Icons.expand_less_rounded,
-                            color: AuraColors.muted,
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  // The theme's buttons stretch across; this one sits in a row.
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(96, 48),
-                  ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: AuraKey(
+                  'Done',
+                  tone: KeyTone.white,
+                  fill: false,
                   onPressed: onDone,
-                  child: const Text('Done'),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
+    );
+    if (motionOff(context)) return bar;
+    // Springs up with the first dish.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 1, end: 0),
+      duration: const Duration(milliseconds: 420),
+      curve: AuraCurves.spring,
+      builder: (context, t, child) =>
+          Transform.translate(offset: Offset(0, 110 * t), child: child),
+      child: bar,
     );
   }
 }
@@ -2087,54 +2049,43 @@ class _TraySheet extends StatefulWidget {
 
 class _TraySheetState extends State<_TraySheet> {
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'ADDED TO ${widget.meal.label.toUpperCase()}',
-              style: AuraType.display(26),
-            ),
-            const SizedBox(height: 8),
-            if (widget.tray.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text('Nothing added yet.', style: text.bodyLarge),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SectionHead('Added to ${widget.meal.label.toLowerCase()}'),
+      const SizedBox(height: 4),
+      if (widget.tray.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Text(
+            'Nothing added yet.',
+            style: AuraType.body(16, color: AuraColors.soft),
+          ),
+        ),
+      for (final added in widget.tray)
+        AuraRow(
+          leading: IconSquare(foodIcon(added.name)),
+          title: added.name,
+          subtitle:
+              '${formatWhole(added.kcal.round())} kcal · '
+              '${formatDecimal(added.proteinG, places: 1)} g protein',
+          trailing: [
+            IconButton(
+              tooltip: 'Remove ${added.name}',
+              icon: const AuraIcon(
+                AuraIcons.close,
+                size: 20,
+                color: AuraColors.ink,
               ),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final added in widget.tray)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(added.name),
-                      subtitle: Text(
-                        '${formatWhole(added.kcal.round())} kcal · '
-                        '${formatDecimal(added.proteinG, places: 1)} g protein',
-                      ),
-                      trailing: IconButton(
-                        tooltip: 'Remove ${added.name}',
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () async {
-                          await widget.onRemove(added);
-                          if (mounted) setState(() {});
-                        },
-                      ),
-                    ),
-                ],
-              ),
+              onPressed: () async {
+                await widget.onRemove(added);
+                if (mounted) setState(() {});
+              },
             ),
-            const SizedBox(height: 8),
-            FilledButton(onPressed: widget.onDone, child: const Text('Done')),
           ],
         ),
-      ),
-    );
-  }
+      const SizedBox(height: 10),
+      AuraKey('Done', onPressed: widget.onDone),
+    ],
+  );
 }

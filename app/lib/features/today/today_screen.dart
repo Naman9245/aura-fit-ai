@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:aurafit/buddies/shape.dart';
+import 'package:aurafit/buddies/stages.dart';
 import 'package:aurafit/core/format.dart';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
@@ -10,6 +12,7 @@ import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/account/account_sheet.dart';
 import 'package:aurafit/features/nutrition/log_meal_screen.dart';
 import 'package:aurafit/features/progress/streak.dart';
+import 'package:aurafit/features/progress/weight_trend.dart';
 import 'package:aurafit/features/shell/diary.dart';
 import 'package:aurafit/features/today/health_sheets.dart';
 import 'package:aurafit/features/today/next_meal_card.dart';
@@ -17,9 +20,12 @@ import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/coach_rules.dart';
 import 'package:aurafit/services/goals.dart';
 import 'package:aurafit/services/next_meal.dart';
+import 'package:aurafit/services/step_counter.dart';
 import 'package:aurafit/services/targets.dart';
-import 'package:aurafit/widgets/bright_card.dart';
-import 'package:aurafit/widgets/josh.dart';
+import 'package:aurafit/widgets/aura_icon.dart';
+import 'package:aurafit/widgets/buddy_host.dart';
+import 'package:aurafit/widgets/cards.dart';
+import 'package:aurafit/widgets/keys.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
@@ -27,9 +33,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// The daily dashboard (PRD D1, D2, D4, C5, N5): Josh with the day's calm
-/// coaching line, then calories, protein, water, steps and the weigh-in,
-/// for today or yesterday. Meals are listed and edited on the Food tab.
+/// The daily dashboard (PRD D1, D2, D4, C5, N5): the calories left in big
+/// numbers with Josh walking along them, then the day's goals, water, steps,
+/// protein and the weigh-in, for today or yesterday. Meals are listed and
+/// edited on the Food tab.
 class TodayScreen extends ConsumerWidget {
   const TodayScreen({super.key});
 
@@ -49,18 +56,18 @@ class TodayScreen extends ConsumerWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('You don\'t have targets yet.'),
+              const Text('You don’t have targets yet.'),
               const SizedBox(height: 16),
-              FilledButton(
+              AuraKey(
+                'Set up my targets',
                 onPressed: () => context.go(Routes.onboarding),
-                child: const Text('Set up my targets'),
               ),
             ],
           ),
         ),
       ),
       AsyncError() => const Center(
-        child: Text('Your diary couldn\'t be loaded.'),
+        child: Text('Your diary couldn’t be loaded.'),
       ),
       _ => const Center(child: CircularProgressIndicator()),
     };
@@ -96,11 +103,6 @@ class _TodayBody extends ConsumerWidget {
     final sevenDay =
         ref.watch(sevenDayAverageProvider(day)).value ??
         const SevenDayAverage(avgKcal: 0, avgProteinG: 0, daysLogged: 0);
-    final streak = streakDays(
-      ref.watch(loggedDaysProvider).value ?? const {},
-      diaryDay(now),
-    );
-
     final feedback = evaluateDayFeedback(
       eatenKcal: summary.totalKcal,
       targetKcal: goal.caloriesKcal,
@@ -123,7 +125,6 @@ class _TodayBody extends ConsumerWidget {
       planDay: ref.watch(trainingPlanProvider)?.dayOf(day.weekday),
       trained: trained,
     );
-    final allDone = goals.every((g) => g.done);
     final nextMealPlan = isToday
         ? _planNextMeal(
             ref,
@@ -135,122 +136,154 @@ class _TodayBody extends ConsumerWidget {
           )
         : null;
     void undo(UndoAction action) => showUndo(context, action);
+    final log = ref.read(logRepositoryProvider);
 
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        children: staggered([
-          _Header(day: day, isToday: isToday),
-          DaySwitch(isToday: isToday),
-          _JoshCard(
-            // He moves again whenever something is logged.
-            wakeKey: (summary.entries.length, summary.waterMl, summary.steps),
-            streak: streak,
-            greeting: todayGreeting(isToday: isToday, hour: now.hour),
-            feedback: feedback,
-            // A day that needs a second look says so calmly; otherwise
-            // Josh cheers on the next goal.
-            line: feedback.isAmber
-                ? feedback.message
-                : goalsLine(goals, isToday: isToday),
-            mood: allDone && isToday
-                ? JoshMood.proud
-                : todayMood(
-                    feedback: feedback,
-                    isToday: isToday,
-                    hour: now.hour,
-                    mealCount: summary.entries.length,
-                    proteinEatenG: summary.totalProteinG,
-                    proteinTargetG: goal.proteinG,
-                  ),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.paddingOf(context).bottom + 28,
+        ),
+        children: [
+          TabTop(
+            small: formatDay(day),
+            title: isToday ? 'TODAY' : 'YESTERDAY',
+            actions: const [_StreakChip(), AccountButton()],
           ),
-          GoalsCard(goals: goals, isToday: isToday),
-          _CaloriesCard(
-            summary: summary,
-            goal: goal,
-            sevenDay: sevenDay,
-            onLog: () => openMealLogger(
-              context,
-              LogMealArgs(day: day, meal: defaultMealForHour(now.hour)),
-            ),
-          ),
-          IntrinsicHeight(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(
-                  child: _ProteinCard(
-                    eatenG: summary.totalProteinG,
-                    targetG: goal.proteinG,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _WaterCard(
-                    summary: summary,
-                    goal: goal,
-                    onAdd: () async => undo(
-                      await ref.read(logRepositoryProvider).addWater(day: day),
-                    ),
-                    onOpen: () => showWaterSheet(
-                      context,
-                      ref,
-                      day: day,
-                      samples: summary.waterSamples,
-                      onUndo: undo,
-                    ),
-                  ),
-                ),
+                DaySwitch(isToday: isToday),
+                const SizedBox(width: 8),
+                const Flexible(child: _TargetsKey()),
               ],
             ),
           ),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _DarkStat(
-                    kicker: 'STEPS',
-                    icon: Icons.directions_walk_rounded,
-                    value: summary.steps.toDouble(),
-                    format: (v) =>
-                        '${formatWhole(v.round())} / '
-                        '${formatWhole(goal.steps)}',
-                    onTap: () => showStepsSheet(
-                      context,
-                      ref,
-                      day: day,
-                      summary: summary,
-                      onUndo: undo,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _DarkStat(
-                    kicker: 'WEIGHT',
-                    icon: Icons.monitor_weight_outlined,
-                    value: summary.weightLog?.weightKg,
-                    fromZero: false,
-                    format: (v) => '${formatDecimal(v, places: 1)} KG',
-                    empty: 'LOG KG',
-                    onTap: () => showWeightSheet(
-                      context,
-                      ref,
-                      day: day,
-                      existing: summary.weightLog,
-                      startKg: goal.basisWeightKg,
-                      onUndo: undo,
-                    ),
-                  ),
-                ),
-              ],
+          Padding(
+            padding: const EdgeInsets.fromLTRB(11, 16, 11, 0),
+            child: CaloriesStage(
+              summary: summary,
+              goal: goal,
+              // A day that needs a second look says so calmly (PRD D4).
+              note: feedback.isAmber ? feedback.message : null,
+              says: buddyLine(
+                who: ref.watch(whoProvider),
+                goals: goals,
+                feedback: feedback,
+                isToday: isToday,
+                hour: now.hour,
+                meals: summary.entries.length,
+              ),
+              onLog: () => openMealLogger(
+                context,
+                LogMealArgs(day: day, meal: defaultMealForHour(now.hour)),
+              ),
             ),
           ),
-          if (nextMealPlan != null) NextMealCard(plan: nextMealPlan, day: day),
-        ]),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: staggered(gap: 22, [
+                GoalsRow(goals: goals, isToday: isToday),
+                Column(
+                  children: [
+                    _Pair(
+                      height: 196,
+                      left: WaterTile(
+                        ml: summary.waterMl,
+                        goalMl: goal.waterMl,
+                        onAdd: (from) async {
+                          StageHand.feed(context, from: from, drop: true);
+                          undo(await log.addWater(day: day));
+                        },
+                        onOpen: () => showWaterSheet(
+                          context,
+                          ref,
+                          day: day,
+                          samples: summary.waterSamples,
+                          goalMl: goal.waterMl,
+                          onUndo: undo,
+                        ),
+                      ),
+                      right: _StepsTile(
+                        steps: summary.steps,
+                        goal: goal.steps,
+                        counted:
+                            ref.watch(stepStatusProvider).value?.counting ??
+                            false,
+                        onTap: () => showStepsSheet(
+                          context,
+                          ref,
+                          day: day,
+                          summary: summary,
+                          goal: goal.steps,
+                          onUndo: undo,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _Pair(
+                      height: 168,
+                      left: _ProteinTile(
+                        eatenG: summary.totalProteinG,
+                        targetG: goal.proteinG,
+                      ),
+                      right: _WeightTile(
+                        today: summary.weightLog,
+                        trend: ref.watch(weighInsProvider).value ?? const [],
+                        startKg: goal.basisWeightKg,
+                        onTap: () => showWeightSheet(
+                          context,
+                          ref,
+                          day: day,
+                          existing: summary.weightLog,
+                          startKg: goal.basisWeightKg,
+                          onUndo: undo,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (nextMealPlan != null)
+                  NextMealCard(plan: nextMealPlan, day: day),
+                _SevenDayRow(average: sevenDay),
+              ]),
+            ),
+          ),
+        ],
       ),
+    );
+  }
+}
+
+/// The way to the plan: a chip, or only its icon where there's no room for
+/// the word.
+class _TargetsKey extends StatelessWidget {
+  const _TargetsKey();
+
+  static const _word = 'Targets';
+
+  @override
+  Widget build(BuildContext context) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: _word,
+        style: AuraType.body(14.5, weight: FontWeight.w600),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    // The icon, and the space either side.
+    final needs = painter.width + 62;
+    painter.dispose();
+    void open() => context.push(Routes.targets);
+    return LayoutBuilder(
+      builder: (context, box) => box.maxWidth < needs
+          ? RoundKey(AuraIcons.sliders, label: _word, onPressed: open)
+          : AuraChip(_word, icon: AuraIcons.sliders, onTap: open),
     );
   }
 }
@@ -286,114 +319,484 @@ NextMealPlan? _planNextMeal(
   );
 }
 
-/// The date, the day's name, and the way to the targets and the account.
-class _Header extends ConsumerWidget {
-  const _Header({required this.day, required this.isToday});
-
-  final DateTime day;
-  final bool isToday;
+/// The streak, on a chip that opens the road to day 60.
+class _StreakChip extends ConsumerWidget {
+  const _StreakChip();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                formatDate(day),
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: AuraColors.muted),
-              ),
-              Semantics(
-                header: true,
-                child: Text(
-                  isToday ? 'TODAY' : 'YESTERDAY',
-                  style: AuraType.display(40),
-                ),
-              ),
-            ],
-          ),
-        ),
-        TextButton.icon(
-          onPressed: () => context.push(Routes.targets),
-          icon: const Icon(Icons.tune_rounded, size: 18),
-          label: const Text('Targets'),
-        ),
-        const AccountButton(),
-      ],
-    );
-  }
-}
-
-/// Josh, his streak, and the day's calm line (PRD D4). The card turns warm
-/// yellow, never red, when the line asks for a second look.
-class _JoshCard extends StatelessWidget {
-  const _JoshCard({
-    required this.streak,
-    required this.greeting,
-    required this.feedback,
-    required this.line,
-    required this.mood,
-    required this.wakeKey,
-  });
-
-  /// What Josh says.
-  final String line;
-
-  final Object wakeKey;
-  final int streak;
-  final String greeting;
-  final CalmFeedback feedback;
-  final JoshMood mood;
-
-  @override
-  Widget build(BuildContext context) {
-    const joshWidth = 120.0;
-    return BrightCard(
-      color: feedback.isAmber ? AuraColors.yellow : AuraColors.lilacLight,
-      radius: 28,
-      padding: EdgeInsets.zero,
-      child: Stack(
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 150),
+    final days = ref.watch(streakProvider);
+    return Pressable(
+      child: Semantics(
+        button: true,
+        label: days == 1 ? '1-day streak' : '$days-day streak',
+        excludeSemantics: true,
+        child: Material(
+          color: AuraColors.ice,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => context.go(Routes.progress),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, joshWidth + 4, 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              padding: const EdgeInsets.fromLTRB(10, 11, 14, 11),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(streakTitle(streak), style: AuraType.kicker()),
-                  const SizedBox(height: 6),
-                  Text(greeting, style: AuraType.display(32)),
-                  const SizedBox(height: 8),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      line,
-                      style: Theme.of(context).textTheme.bodyMedium
-                          ?.copyWith(color: AuraColors.ink, height: 1.35),
-                    ),
+                  const AuraIcon(AuraIcons.flame, size: 22),
+                  const SizedBox(width: 4),
+                  Text(
+                    '$days',
+                    style: AuraType.tall(22, color: AuraColors.volt, height: 1),
                   ),
                 ],
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The calories left, as big as they fit, with Josh on the bar under them.
+/// He walks along it as you eat.
+class CaloriesStage extends ConsumerWidget {
+  const CaloriesStage({
+    super.key,
+    required this.summary,
+    required this.goal,
+    required this.note,
+    required this.says,
+    required this.onLog,
+  });
+
+  final DaySummary summary;
+  final GoalRow goal;
+  final String? note;
+  final String says;
+  final VoidCallback onLog;
+
+  static const _inset = 22.0;
+  static const _standHeight = 148.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final eaten = summary.totalKcal.round();
+    final target = goal.caloriesKcal;
+    final left = target - eaten;
+    final over = left < 0;
+    final progress = target > 0 ? summary.totalKcal / target : 0.0;
+
+    return AuraCard(
+      radius: 36,
+      padding: EdgeInsets.zero,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final w = (box.maxWidth + 22) / 412;
+          final numbers = 172 * w;
+          final words = formatWhole(left.abs());
+          final size = AuraType.fit(
+            words,
+            AuraType.tall,
+            width: box.maxWidth - _inset * 2 - 74,
+            max: 208 * w,
+          );
+          return Stack(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(_inset, 0, _inset, 22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(height: numbers + _standHeight),
+                    Track(value: progress, over: over),
+                    const SizedBox(height: 7),
+                    _Ends(eaten: eaten, target: target),
+                    if (note != null) ...[
+                      const SizedBox(height: 10),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          note!,
+                          style: AuraType.body(
+                            14.5,
+                            height: 1.35,
+                            color: AuraColors.ink,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _Macro('Protein', summary.totalProteinG, goal.proteinG),
+                        const SizedBox(width: 12),
+                        _Macro('Carbs', summary.totalCarbsG, goal.carbsG),
+                        const SizedBox(width: 12),
+                        _Macro('Fat', summary.totalFatG, goal.fatG),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    AuraKey('Log food', icon: AuraIcons.plus, onPressed: onLog),
+                  ],
+                ),
+              ),
+              Positioned(
+                left: _inset,
+                top: 21,
+                child: Semantics(
+                  label:
+                      '${formatWhole(eaten)} of ${formatWhole(target)} '
+                      'kilocalories eaten, $words '
+                      '${over ? 'over' : 'left'}',
+                  excludeSemantics: true,
+                  child: MediaQuery.withNoTextScaling(
+                    child: CountUp(
+                      value: left.abs().toDouble(),
+                      fromZero: false,
+                      format: (v) => formatWhole(v.round()),
+                      style: AuraType.tall(size, color: AuraColors.volt),
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 12,
+                top: 23,
+                width: 70,
+                child: ExcludeSemantics(
+                  child: MediaQuery.withClampedTextScaling(
+                    maxScaleFactor: 1.1,
+                    child: Text(
+                      over ? 'kcal\nover' : 'kcal\nleft',
+                      style: AuraType.wide(15.5, height: 1.25),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: _inset,
+                right: _inset,
+                top: numbers,
+                height: _standHeight,
+                child: BuddyHost(
+                  who: ref.watch(whoProvider),
+                  stage: StandStage.new,
+                  at: progress.clamp(0.02, 1.0),
+                  says: says,
+                  bubbleColor: AuraColors.white,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Ends extends StatelessWidget {
+  const _Ends({required this.eaten, required this.target});
+
+  final int eaten;
+  final int target;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: CountUp(
+          value: eaten.toDouble(),
+          fromZero: false,
+          format: (v) => '${formatWhole(v.round())} eaten',
+          style: AuraType.body(
+            14,
+            weight: FontWeight.w600,
+            height: 1.32,
+            color: AuraColors.ink,
+          ),
+        ),
+      ),
+      Text(
+        '${formatWhole(target)} goal',
+        style: AuraType.body(14, height: 1.32, color: AuraColors.soft),
+      ),
+    ],
+  );
+}
+
+class _Macro extends StatelessWidget {
+  const _Macro(this.name, this.eatenG, this.targetG);
+
+  final String name;
+  final double eatenG;
+  final int targetG;
+
+  @override
+  Widget build(BuildContext context) {
+    final soft = AuraType.body(14, height: 1.3, color: AuraColors.soft);
+    return Expanded(
+      child: MergeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(name, style: soft),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  CountUp(
+                    value: eatenG,
+                    fromZero: false,
+                    format: (v) => formatWhole(v.round()),
+                    style: AuraType.tall(21, color: AuraColors.ink, height: 1),
+                  ),
+                  Text(' / $targetG g', style: soft),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Track(value: targetG > 0 ? eatenG / targetG : 0, height: 6),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The day's goals in a row of rings, ticked off as they're met.
+class GoalsRow extends StatelessWidget {
+  const GoalsRow({super.key, required this.goals, required this.isToday});
+
+  final List<DailyGoal> goals;
+  final bool isToday;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = goals.where((g) => g.done).length;
+    return Column(
+      children: [
+        SectionHead(
+          isToday ? 'Today’s goals' : 'That day’s goals',
+          trailing: Text('$done of ${goals.length}'),
+        ),
+        const SizedBox(height: 15),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final goal in goals)
+              Expanded(
+                child: Semantics(
+                  label:
+                      '${goal.title}, ${goal.detail}, '
+                      '${goal.done ? 'done' : 'not done yet'}',
+                  excludeSemantics: true,
+                  child: Column(
+                    children: [
+                      GoalRing(
+                        icon: goal.kind.icon,
+                        value: goal.progress,
+                        done: goal.done,
+                      ),
+                      const SizedBox(height: 5),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          goal.shortName,
+                          maxLines: 1,
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+extension GoalLook on GoalKind {
+  AuraIcons get icon => switch (this) {
+    GoalKind.calories => AuraIcons.flame,
+    GoalKind.protein => AuraIcons.egg,
+    GoalKind.water => AuraIcons.drop,
+    GoalKind.steps => AuraIcons.shoe,
+    GoalKind.training => AuraIcons.dumbbell,
+  };
+}
+
+extension on DailyGoal {
+  String get shortName => switch (kind) {
+    GoalKind.calories => 'Calories',
+    GoalKind.training when title != 'Workout' => 'Rest',
+    _ => title,
+  };
+}
+
+/// Two tiles side by side, as tall as each other. They grow with the
+/// phone's font size.
+class _Pair extends StatelessWidget {
+  const _Pair({required this.height, required this.left, required this.right});
+
+  final double height;
+  final Widget left;
+  final Widget right;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    return SizedBox(
+      height: height * math.max(1, 1 + (scale - 1) * 0.75),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: left),
+          const SizedBox(width: 12),
+          Expanded(child: right),
+        ],
+      ),
+    );
+  }
+}
+
+class _TileHead extends StatelessWidget {
+  const _TileHead(this.title, {this.icon, this.iconLast = false, this.color});
+
+  final String title;
+  final AuraIcons? icon;
+  final bool iconLast;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final mark = icon == null
+        ? null
+        : AuraIcon(icon!, size: 20, color: color ?? AuraColors.volt);
+    return Row(
+      children: [
+        if (mark != null && !iconLast) ...[mark, const SizedBox(width: 6)],
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AuraType.body(
+              14.5,
+              weight: FontWeight.w600,
+              height: 1.38,
+              color: color ?? AuraColors.ink,
+            ),
+          ),
+        ),
+        if (mark != null && iconLast) mark,
+      ],
+    );
+  }
+}
+
+/// Water, as a tile that fills. Tap it for other sizes.
+class WaterTile extends StatelessWidget {
+  const WaterTile({
+    super.key,
+    required this.ml,
+    required this.goalMl,
+    required this.onAdd,
+    required this.onOpen,
+  });
+
+  final int ml;
+  final int goalMl;
+
+  /// Adds a glass; given where the button is, for the drop that flies.
+  final ValueChanged<Rect?> onAdd;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final share = goalMl > 0 ? (ml / goalMl).clamp(0.0, 1.0) : 0.0;
+    // Even a little water is easy to see, and a full tile means all of it.
+    final level = share >= 1
+        ? 1.0
+        : share <= 0
+        ? 0.0
+        : 0.75 * math.pow(share, 0.17).toDouble();
+    Widget words(Color big, Color small, Color head) => Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _TileHead('Water', icon: AuraIcons.drop, color: head),
+          const Spacer(),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                CountUp(
+                  value: ml.toDouble(),
+                  fromZero: false,
+                  format: (v) => formatDecimal(v.round() / 1000),
+                  style: AuraType.tall(54, color: big),
+                ),
+                Text(' L', style: AuraType.body(16, height: 1, color: small)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            'of ${formatLitres(goalMl)}',
+            style: AuraType.body(14, height: 1.3, color: small),
+          ),
+          const SizedBox(height: 62),
+        ],
+      ),
+    );
+
+    return AuraCard(
+      padding: EdgeInsets.zero,
+      onTap: onOpen,
+      label: 'Water, ${formatLitres(ml)} of ${formatLitres(goalMl)}',
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          words(AuraColors.volt, AuraColors.soft, AuraColors.ink),
+          ExcludeSemantics(
+            child: FilledWater(
+              level: level,
+              child: words(
+                AuraColors.white,
+                AuraColors.onVolt,
+                AuraColors.white,
+              ),
+            ),
+          ),
           Positioned(
-            right: -2,
-            bottom: -10,
-            child: Josh(
-              mood: mood,
-              move: switch (mood) {
-                JoshMood.happy => JoshMove.coach,
-                JoshMood.fired => JoshGrowth.forStreak(streak).signature,
-                _ => null,
-              },
-              stage: JoshGrowth.forStreak(streak),
-              width: joshWidth,
-              playFor: joshPlayFor,
-              wakeKey: wakeKey,
+            left: 14,
+            right: 14,
+            bottom: 12,
+            child: Builder(
+              builder: (context) => AuraKey(
+                '250 ml',
+                icon: AuraIcons.plus,
+                tone: KeyTone.white,
+                small: true,
+                fill: true,
+                onPressed: () {
+                  HapticFeedback.lightImpact().ignore();
+                  onAdd(StageHand.rectOf(context));
+                },
+              ),
             ),
           ),
         ],
@@ -402,238 +805,152 @@ class _JoshCard extends StatelessWidget {
   }
 }
 
-class _CaloriesCard extends StatelessWidget {
-  const _CaloriesCard({
-    required this.summary,
-    required this.goal,
-    required this.sevenDay,
-    required this.onLog,
+/// Shows [child] in water up to [level]. The surface ripples when the level
+/// changes, then calms down.
+class FilledWater extends StatefulWidget {
+  const FilledWater({super.key, required this.level, required this.child});
+
+  final double level;
+  final Widget child;
+
+  @override
+  State<FilledWater> createState() => _FilledWaterState();
+}
+
+class _FilledWaterState extends State<FilledWater>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _t = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2600),
+    value: 1,
+  );
+  late double _from = widget.level;
+
+  @override
+  void didUpdateWidget(FilledWater old) {
+    super.didUpdateWidget(old);
+    if (old.level == widget.level) return;
+    _from = _level(old.level);
+    motionOff(context) ? _t.value = 1 : _t.forward(from: 0);
+  }
+
+  double _level(double to) {
+    // Rises in the first third, a little past and back.
+    final t = (_t.value * 2.9).clamp(0.0, 1.0);
+    return _from + (to - _from) * AuraCurves.spring.transform(t);
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _t,
+    builder: (context, child) => ClipPath(
+      clipper: _WaterClip(
+        level: _level(widget.level),
+        wave: _t.value * 2.4,
+        height: 2 + 5 * math.pow(1 - _t.value, 1.4).toDouble(),
+      ),
+      child: child,
+    ),
+    child: ColoredBox(color: AuraColors.volt, child: widget.child),
+  );
+}
+
+class _WaterClip extends CustomClipper<Path> {
+  const _WaterClip({
+    required this.level,
+    required this.wave,
+    required this.height,
   });
 
-  final DaySummary summary;
-  final GoalRow goal;
-  final SevenDayAverage sevenDay;
-  final VoidCallback onLog;
+  final double level;
+  final double wave;
+  final double height;
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final eaten = summary.totalKcal.round();
-    final target = goal.caloriesKcal;
-    final over = eaten > target;
-    final progress = target > 0
-        ? (summary.totalKcal / target).clamp(0.0, 1.0)
-        : 0.0;
-    final days = sevenDay.daysLogged;
-
-    return BrightCard(
-      color: AuraColors.accent,
-      radius: 28,
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Semantics(
-                label:
-                    '${formatWhole(eaten)} of ${formatWhole(target)} '
-                    'kilocalories eaten',
-                excludeSemantics: true,
-                child: SizedBox.square(
-                  dimension: 104,
-                  child: FillUp(
-                    value: progress,
-                    builder: (context, fill, child) => CustomPaint(
-                      painter: _RingPainter(progress: fill),
-                      child: child,
-                    ),
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              CountUp(
-                                value: (target - eaten).abs().toDouble(),
-                                format: (v) => formatWhole(v.round()),
-                                style: AuraType.display(26),
-                              ),
-                              Text(
-                                over ? 'kcal over' : 'kcal left',
-                                style: text.labelSmall?.copyWith(
-                                  color: AuraColors.ink,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: CountUp(
-                        value: eaten.toDouble(),
-                        format: (v) =>
-                            '${formatWhole(v.round())} / '
-                            '${formatWhole(target)} KCAL',
-                        style: AuraType.display(26),
-                        maxLines: 1,
-                        softWrap: false,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        _MacroChip(
-                          'Carbs ${summary.totalCarbsG.round()} / '
-                          '${goal.carbsG} g',
-                        ),
-                        _MacroChip(
-                          'Fat ${summary.totalFatG.round()} / ${goal.fatG} g',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    InkPillButton(
-                      label: 'Log food',
-                      icon: Icons.add_rounded,
-                      height: 40,
-                      onPressed: onLog,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(Icons.calendar_view_week_rounded, size: 16),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  days == 0
-                      ? '7-day average: log meals to see your weekly trend'
-                      : '7-day average: '
-                            '${formatWhole(sevenDay.avgKcal.round())} kcal · '
-                            '${formatWhole(sevenDay.avgProteinG.round())} g '
-                            'protein ($days ${days == 1 ? 'day' : 'days'} '
-                            'logged)',
-                  style: text.bodySmall?.copyWith(
-                    color: AuraColors.ink,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+  Path getClip(Size size) {
+    if (level <= 0) return Path();
+    if (level >= 1) return Path()..addRect(Offset.zero & size);
+    final top = size.height * (1 - level);
+    final path = Path()..moveTo(0, size.height);
+    for (var x = 0.0; x <= size.width + 6; x += 6) {
+      final y = math.sin((x / 90 + wave) * math.pi) * height;
+      path.lineTo(x, top + y);
+    }
+    return path
+      ..lineTo(size.width + 6, size.height)
+      ..close();
   }
+
+  @override
+  bool shouldReclip(_WaterClip old) =>
+      old.level != level || old.wave != wave || old.height != height;
 }
 
-class _MacroChip extends StatelessWidget {
-  const _MacroChip(this.label);
+class _StepsTile extends StatelessWidget {
+  const _StepsTile({
+    required this.steps,
+    required this.goal,
+    required this.counted,
+    required this.onTap,
+  });
 
-  final String label;
+  final int steps;
+  final int goal;
+
+  /// Whether the phone counts them.
+  final bool counted;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: Color(0x1F17151F),
-        borderRadius: BorderRadius.all(Radius.circular(999)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.labelMedium
-              ?.copyWith(color: AuraColors.ink, fontWeight: FontWeight.w600),
+  Widget build(BuildContext context) => AuraCard(
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+    onTap: onTap,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _TileHead('Steps', icon: AuraIcons.shoe),
+        const Spacer(flex: 3),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: CountUp(
+            value: steps.toDouble(),
+            fromZero: false,
+            format: (v) => formatWhole(v.round()),
+            style: AuraType.tall(54, color: AuraColors.ink),
+            maxLines: 1,
+            softWrap: false,
+          ),
         ),
-      ),
-    );
-  }
+        const SizedBox(height: 6),
+        Text(
+          'of ${formatWhole(goal)}',
+          style: AuraType.body(14, height: 1.3, color: AuraColors.soft),
+        ),
+        const SizedBox(height: 8),
+        Track(value: goal > 0 ? steps / goal : 0, height: 10),
+        const Spacer(flex: 2),
+        Text(
+          counted ? 'Counted by your phone' : 'Tap to add yours',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AuraType.body(12.5, height: 1.3, color: AuraColors.soft),
+        ),
+      ],
+    ),
+  );
 }
 
-/// The calorie ring, in ink on the orange card.
-class _RingPainter extends CustomPainter {
-  const _RingPainter({required this.progress});
-
-  final double progress;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const stroke = 11.0;
-    final center = size.center(Offset.zero);
-    final radius = (math.min(size.width, size.height) - stroke) / 2;
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..color = const Color(0x2617151F)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke,
-    );
-    if (progress <= 0) return;
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -math.pi / 2,
-      2 * math.pi * progress,
-      false,
-      Paint()
-        ..color = AuraColors.ink
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = stroke,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) => old.progress != progress;
-}
-
-/// A bar in ink on a bright card.
-class _InkBar extends StatelessWidget {
-  const _InkBar({required this.ratio});
-
-  final double ratio;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: const BorderRadius.all(Radius.circular(5)),
-      child: LinearProgressIndicator(
-        value: ratio.clamp(0.0, 1.0),
-        minHeight: 10,
-        color: AuraColors.ink,
-        backgroundColor: const Color(0x2617151F),
-      ),
-    );
-  }
-}
-
-/// Protein so far. Once the target's reached the card glows, with a pulse
-/// and a tap in the hand the moment it's crossed.
-class _ProteinCard extends StatefulWidget {
-  const _ProteinCard({required this.eatenG, required this.targetG});
+/// The protein still to eat, on blue. A tap in the hand and a cheer from
+/// Josh the moment it's all in.
+class _ProteinTile extends StatefulWidget {
+  const _ProteinTile({required this.eatenG, required this.targetG});
 
   final double eatenG;
   final int targetG;
@@ -641,225 +958,126 @@ class _ProteinCard extends StatefulWidget {
   bool get reached => targetG > 0 && eatenG.round() >= targetG;
 
   @override
-  State<_ProteinCard> createState() => _ProteinCardState();
+  State<_ProteinTile> createState() => _ProteinTileState();
 }
 
-class _ProteinCardState extends State<_ProteinCard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  );
-
+class _ProteinTileState extends State<_ProteinTile> {
   @override
-  void didUpdateWidget(_ProteinCard old) {
+  void didUpdateWidget(_ProteinTile old) {
     super.didUpdateWidget(old);
-    if (!old.reached && widget.reached) {
+    if (!old.reached && widget.reached && old.targetG == widget.targetG) {
       HapticFeedback.mediumImpact().ignore();
-      if (!motionOff(context)) _pulse.forward(from: 0);
+      StageHand.cheer();
     }
   }
 
   @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final eatenG = widget.eatenG;
-    final targetG = widget.targetG;
-    final reached = widget.reached;
-    final card = BrightCard(
-      color: AuraColors.mint,
+    final eaten = widget.eatenG.round();
+    final target = widget.targetG;
+    return AuraCard(
+      color: AuraColors.volt,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 15),
       child: MergeSemantics(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('PROTEIN', style: AuraType.kicker()),
-            const SizedBox(height: 8),
+            _TileHead(
+              widget.reached ? 'Protein, all in' : 'Protein to go',
+              icon: widget.reached ? AuraIcons.check : null,
+              iconLast: true,
+              color: AuraColors.white,
+            ),
+            const Spacer(),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: CountUp(
-                value: eatenG,
-                format: (v) => '${v.round()} / $targetG G',
-                style: AuraType.display(30),
-                maxLines: 1,
-                softWrap: false,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                if (reached) ...[
-                  const Icon(Icons.check_circle_rounded, size: 16),
-                  const SizedBox(width: 4),
-                ],
-                Flexible(
-                  child: Text(
-                    reached
-                        ? 'Target reached'
-                        : '${targetG - eatenG.round()} g to go',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AuraColors.ink,
-                      fontWeight: reached ? FontWeight.w700 : FontWeight.w600,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  CountUp(
+                    value: widget.reached
+                        ? eaten.toDouble()
+                        : (target - eaten).toDouble(),
+                    fromZero: false,
+                    format: (v) => formatWhole(v.round()),
+                    style: AuraType.tall(54, color: AuraColors.white),
+                  ),
+                  Text(
+                    ' g',
+                    style: AuraType.body(
+                      16,
+                      height: 1,
+                      color: AuraColors.onVolt,
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const Spacer(),
-            const SizedBox(height: 10),
-            FillUp(
-              value: targetG > 0 ? (eatenG / targetG).clamp(0.0, 1.0) : 0,
-              builder: (context, fill, _) => _InkBar(ratio: fill),
+            Track(
+              value: target > 0 ? widget.eatenG / target : 0,
+              height: 10,
+              onVolt: true,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${formatWhole(eaten)} of $target g eaten',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AuraType.body(14, height: 1.3, color: AuraColors.onVolt),
             ),
           ],
         ),
       ),
     );
-    if (!reached) return card;
-    return AnimatedBuilder(
-      animation: _pulse,
-      child: card,
-      builder: (context, child) {
-        // 0 to 1 and back over the pulse; still at 0 otherwise.
-        final bump = math.sin(_pulse.value * math.pi);
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: const BorderRadius.all(Radius.circular(24)),
-            boxShadow: [
-              BoxShadow(
-                color: AuraColors.mint.withValues(alpha: 0.35 + 0.3 * bump),
-                blurRadius: 18 + 18 * bump,
-                spreadRadius: 1 + 3 * bump,
-              ),
-            ],
-          ),
-          child: Transform.scale(scale: 1 + 0.03 * bump, child: child),
-        );
-      },
-    );
   }
 }
 
-class _WaterCard extends StatelessWidget {
-  const _WaterCard({
-    required this.summary,
-    required this.goal,
-    required this.onAdd,
-    required this.onOpen,
-  });
-
-  final DaySummary summary;
-  final GoalRow goal;
-  final VoidCallback onAdd;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    return BrightCard(
-      color: AuraColors.yellow,
-      onTap: onOpen,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('WATER', style: AuraType.kicker()),
-          const SizedBox(height: 8),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: CountUp(
-              value: summary.waterMl.toDouble(),
-              format: (v) =>
-                  '${formatLitres(v.round())} / '
-                  '${formatLitres(goal.waterMl)}',
-              style: AuraType.display(30),
-              maxLines: 1,
-              softWrap: false,
-            ),
-          ),
-          const Spacer(),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: InkPillButton(
-              label: '250 ml',
-              icon: Icons.add_rounded,
-              height: 36,
-              onPressed: onAdd,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Steps or the weigh-in, on a dark card that opens its wheel.
-class _DarkStat extends StatelessWidget {
-  const _DarkStat({
-    required this.kicker,
-    required this.icon,
-    required this.value,
-    required this.format,
+class _WeightTile extends StatelessWidget {
+  const _WeightTile({
+    required this.today,
+    required this.trend,
+    required this.startKg,
     required this.onTap,
-    this.fromZero = true,
-    this.empty = '',
   });
 
-  final String kicker;
-  final IconData icon;
+  final WeightLogRow? today;
 
-  /// Null shows [empty] instead.
-  final double? value;
-  final String Function(double value) format;
-  final bool fromZero;
-  final String empty;
+  /// The last weeks' weigh-ins, oldest first.
+  final List<WeightLogRow> trend;
+  final double startKg;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return BrightCard(
-      color: AuraColors.surface,
+    final last = today ?? trend.lastOrNull;
+    final line = switch ((today, last)) {
+      (null, null) => 'Tap to weigh in',
+      (null, final last?) => 'On ${formatDayMonth(last.day)}. Tap to weigh in',
+      _ when trend.length > 1 => weightChangeLine(trend),
+      _ => 'Your first weigh-in',
+    };
+    return AuraCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
       onTap: onTap,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(icon, size: 18, color: AuraColors.muted),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  kicker,
-                  style: AuraType.kicker(color: AuraColors.muted),
-                ),
-              ),
-            ],
+          const _TileHead('Weight', icon: AuraIcons.scale, iconLast: true),
+          const Spacer(),
+          BigNumber(
+            (last?.weightKg ?? startKg).toStringAsFixed(1),
+            unit: 'kg',
+            color: AuraColors.ink,
           ),
-          const SizedBox(height: 8),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: switch (value) {
-              final value? => CountUp(
-                value: value,
-                format: format,
-                fromZero: fromZero,
-                style: AuraType.display(26),
-                maxLines: 1,
-                softWrap: false,
-              ),
-              null => Text(
-                empty,
-                style: AuraType.display(26),
-                maxLines: 1,
-                softWrap: false,
-              ),
-            },
+          const Spacer(),
+          Text(
+            line,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AuraType.body(14, height: 1.3, color: AuraColors.soft),
           ),
         ],
       ),
@@ -867,122 +1085,66 @@ class _DarkStat extends StatelessWidget {
   }
 }
 
-/// The day's goals, ticked off as they're done.
-class GoalsCard extends StatelessWidget {
-  const GoalsCard({super.key, required this.goals, required this.isToday});
+/// The week behind the day (PRD D2): one day never decides anything.
+class _SevenDayRow extends StatelessWidget {
+  const _SevenDayRow({required this.average});
 
-  final List<DailyGoal> goals;
-  final bool isToday;
+  final SevenDayAverage average;
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final done = goals.where((g) => g.done).length;
-    return BrightCard(
-      color: AuraColors.surface,
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  isToday ? 'TODAY\'S GOALS' : 'THAT DAY\'S GOALS',
-                  style: AuraType.kicker(color: AuraColors.mint),
-                ),
-              ),
-              CountUp(
-                value: done.toDouble(),
-                fromZero: false,
-                format: (v) => '${v.round()} / ${goals.length}',
-                style: AuraType.display(24),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          for (final goal in goals) GoalLine(goal: goal, text: text),
-        ],
-      ),
+    final days = average.daysLogged;
+    return AuraRow(
+      minHeight: 48,
+      leading: const IconSquare(AuraIcons.bars),
+      title: days == 0
+          ? 'Your 7-day average'
+          : '${formatWhole(average.avgKcal.round())} kcal · '
+                '${formatWhole(average.avgProteinG.round())} g protein',
+      subtitle: days == 0
+          ? 'Log a meal to start it'
+          : 'Your 7-day average, from $days '
+                '${days == 1 ? 'day' : 'days'} logged',
     );
   }
 }
 
-/// One goal: a ring filling up, or a tick once it's done.
-class GoalLine extends StatelessWidget {
-  const GoalLine({super.key, required this.goal, required this.text});
-
-  final DailyGoal goal;
-  final TextTheme text;
-
-  @override
-  Widget build(BuildContext context) {
-    final colour = switch (goal.kind) {
-      GoalKind.calories => AuraColors.accent,
-      GoalKind.protein => AuraColors.mint,
-      GoalKind.water => AuraColors.sky,
-      GoalKind.steps => AuraColors.yellow,
-      GoalKind.training => AuraColors.lilac,
+/// What Josh or Jeet says on Today: short, kind, and about what's next.
+String buddyLine({
+  required Who who,
+  required List<DailyGoal> goals,
+  required CalmFeedback feedback,
+  required bool isToday,
+  required int hour,
+  required int meals,
+}) {
+  final done = goals.where((g) => g.done).length;
+  if (!isToday) {
+    return done * 2 >= goals.length ? 'Good day, that!' : 'Today’s a new day!';
+  }
+  if (feedback.isAmber) {
+    return feedback.message.contains('over target')
+        ? 'It’s okay. We go again!'
+        : 'Did we miss a meal?';
+  }
+  if (done == goals.length) return 'All done today!';
+  if (meals == 0) {
+    return switch (hour) {
+      < 4 => 'Up late? Sleep well!',
+      < 12 => 'Morning! Breakfast?',
+      < 17 => 'Hungry? Let’s log it!',
+      _ => 'What’s for dinner?',
     };
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            SizedBox.square(
-              dimension: 34,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 300),
-                transitionBuilder: (child, animation) =>
-                    ScaleTransition(scale: animation, child: child),
-                child: goal.done
-                    ? DecoratedBox(
-                        key: const ValueKey('done'),
-                        decoration: BoxDecoration(
-                          color: colour,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.check_rounded,
-                          color: AuraColors.ink,
-                          size: 22,
-                        ),
-                      )
-                    : FillUp(
-                        key: const ValueKey('ring'),
-                        value: goal.progress,
-                        builder: (context, fill, _) =>
-                            CircularProgressIndicator(
-                              value: fill,
-                              strokeWidth: 4,
-                              color: colour,
-                              backgroundColor: AuraColors.surfaceStrong,
-                            ),
-                      ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                goal.title,
-                style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                goal.detail,
-                textAlign: TextAlign.end,
-                style: text.bodySmall?.copyWith(
-                  color: goal.done ? colour : AuraColors.muted,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            Semantics(label: goal.done ? 'done' : 'not done yet'),
-          ],
-        ),
-      ),
-    );
   }
+  if (hour >= 22) return 'Good work. Sleep well!';
+  // The open goal nearest to done is the next one to go for.
+  final open = goals.where((g) => !g.done && g.toGo != null).toList()
+    ..sort((a, b) => b.progress.compareTo(a.progress));
+  if (open.isEmpty) return 'Keep going!';
+  final next = open.first;
+  return switch (next.kind) {
+    GoalKind.training => 'Workout time!',
+    GoalKind.calories => 'Next meal, then!',
+    _ => '${next.toGo!.replaceFirst(' of ', ' ')} to go!',
+  };
 }

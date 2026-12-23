@@ -132,17 +132,22 @@ String titleCase(String words) => words
     .map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}')
     .join(' ');
 
-/// What Josh says about the day's goals: never cross, always the next step.
-String goalsLine(List<DailyGoal> goals, {required bool isToday}) {
+/// What [buddy] says about the day's goals: never cross, always the next
+/// step.
+String goalsLine(
+  List<DailyGoal> goals, {
+  required bool isToday,
+  String buddy = 'Josh',
+}) {
   final done = goals.where((g) => g.done).length;
   final total = goals.length;
   if (done == total) {
     return isToday
-        ? 'All $total goals done today! Josh is proud of you.'
+        ? 'All $total goals done today! $buddy is proud of you.'
         : 'All $total goals done. What a day.';
   }
   if (!isToday) {
-    return '$done of $total goals done. Today\'s a new chance.';
+    return '$done of $total goals done. Today’s a new chance.';
   }
   // The open goal nearest to done is the next one to go for.
   final open = goals.where((g) => !g.done && g.toGo != null).toList()
@@ -152,6 +157,6 @@ String goalsLine(List<DailyGoal> goals, {required bool isToday}) {
   if (done == 0) {
     return '$total goals today. Start with ${next.toGo}, you can do it!';
   }
-  final cheer = next.progress >= 0.75 ? 'So close!' : 'You\'ve got this!';
+  final cheer = next.progress >= 0.75 ? 'So close!' : 'You’ve got this!';
   return '$done of $total done. ${next.toGo} to go. $cheer';
 }

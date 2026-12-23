@@ -2,15 +2,21 @@ import 'dart:math' as math;
 
 import 'dart:async';
 
+import 'package:aurafit/core/router.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
+import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/nutrition/log_meal_screen.dart';
-import 'package:aurafit/features/opening/opening.dart';
+import 'package:aurafit/features/opening/shutter.dart';
+import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/features/shell/diary.dart';
 import 'package:aurafit/services/home_widget.dart';
 import 'package:aurafit/services/step_counter.dart';
 import 'package:clock/clock.dart';
+import 'package:aurafit/widgets/aura_icon.dart';
+import 'package:aurafit/widgets/buddy_host.dart';
+import 'package:aurafit/widgets/cards.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,15 +25,15 @@ import 'package:go_router/go_router.dart';
 
 /// The four tabs, in the order the bar shows them.
 enum AppTab {
-  today('Today', Icons.home_rounded),
-  train('Train', Icons.fitness_center_rounded),
-  food('Food', Icons.restaurant_rounded),
-  progress('Progress', Icons.bar_chart_rounded);
+  today('Today', AuraIcons.home),
+  train('Train', AuraIcons.dumbbell),
+  food('Food', AuraIcons.food),
+  progress('Progress', AuraIcons.bars);
 
   const AppTab(this.label, this.icon);
 
   final String label;
-  final IconData icon;
+  final AuraIcons icon;
 }
 
 /// Today, Train, Food and Progress, with the tab bar under them. Each tab
@@ -44,6 +50,7 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell> {
   StreamSubscription<void>? _waiting;
+  Timer? _goodbye;
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -58,8 +65,21 @@ class _AppShellState extends ConsumerState<AppShell> {
     );
   }
 
+  /// Day 60: Josh says goodbye as soon as nothing else is going on.
+  void _sayGoodbye() {
+    if (_goodbye?.isActive ?? false) return;
+    _goodbye = Timer(const Duration(milliseconds: 900), () {
+      if (!mounted || !ref.read(handoverDueProvider)) return;
+      // Something's open over the tabs, or the app is still coming in.
+      if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      if (StageHand.isAway) return _sayGoodbye();
+      unawaited(context.push(Routes.handover));
+    });
+  }
+
   @override
   void dispose() {
+    _goodbye?.cancel();
     unawaited(_waiting?.cancel());
     _lifecycle.dispose();
     super.dispose();
@@ -77,7 +97,9 @@ class _AppShellState extends ConsumerState<AppShell> {
         final undo = await ref
             .read(logRepositoryProvider)
             .addWater(day: diaryDay(now));
-        if (mounted) showUndo(context, undo);
+        if (!mounted) return;
+        StageHand.feedWhenBack(drop: true);
+        showUndo(context, undo);
       case WidgetAction.logFood:
         if (LogMealScreen.isOpen) return;
         unawaited(
@@ -94,8 +116,13 @@ class _AppShellState extends ConsumerState<AppShell> {
     final shell = widget.shell;
     // The phone's steps come in while the tabs are open.
     ref.watch(phoneStepsProvider);
+    // Built again as whatever's over the tabs closes.
+    final onTop = ModalRoute.isCurrentOf(context) ?? true;
+    if (ref.watch(handoverDueProvider) && onTop) _sayGoodbye();
     return Scaffold(
-      body: shell,
+      // The tabs scroll on under the bar, which floats over them.
+      extendBody: true,
+      body: TitlesFollowBuddy(child: shell),
       bottomNavigationBar: AuraTabBar(
         current: AppTab.values[shell.currentIndex],
         onSelect: (tab) {
@@ -189,8 +216,9 @@ class _TabsContainerState extends State<TabsContainer>
   }
 }
 
-/// The bar of tabs: an orange pill slides to the open one. Hold the pill
-/// and drag it along the bar, and the tab it's let go on opens.
+/// The bar of tabs, floating over the page: a blue pill slides to the open
+/// one. Hold the pill and drag it along the bar, and the tab it's let go on
+/// opens.
 class AuraTabBar extends StatefulWidget {
   const AuraTabBar({super.key, required this.current, required this.onSelect});
 
@@ -223,90 +251,101 @@ class _AuraTabBarState extends State<AuraTabBar> {
   @override
   Widget build(BuildContext context) {
     final still = motionOff(context);
+    final inset = MediaQuery.viewPaddingOf(context).bottom;
     return DecoratedBox(
+      // The page fades out behind it.
       decoration: const BoxDecoration(
-        color: AuraColors.black,
-        border: Border(top: BorderSide(color: AuraColors.surfaceStrong)),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x00FFFFFF), AuraColors.white],
+          stops: [0, 0.85],
+        ),
       ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth / AppTab.values.length;
-              final dragX = _dragX;
-              final barWidth = constraints.maxWidth;
-              final left = dragX == null
-                  ? widget.current.index * width
-                  : _pillLeft(dragX, width, barWidth);
-              // The tab under the pill: the open one, or the one it's over.
-              final under = dragX == null
-                  ? widget.current
-                  : _tabUnder(dragX, width, barWidth);
-              return GestureDetector(
-                onHorizontalDragStart: (details) =>
-                    setState(() => _dragX = details.localPosition.dx),
-                onHorizontalDragUpdate: (details) {
-                  final before = _dragX == null ? null : _tabAt(_dragX!, width);
-                  setState(() => _dragX = details.localPosition.dx);
-                  if (before != _tabAt(_dragX!, width)) {
-                    HapticFeedback.selectionClick().ignore();
-                  }
-                },
-                onHorizontalDragEnd: (_) {
-                  // Where the finger let go, not the last frame drawn.
-                  final x = _dragX;
-                  setState(() => _dragX = null);
-                  if (x == null) return;
-                  final target = _tabUnder(x, width, barWidth);
-                  if (target != widget.current) widget.onSelect(target);
-                },
-                onHorizontalDragCancel: () => setState(() => _dragX = null),
-                child: Stack(
-                  children: [
-                    AnimatedPositioned(
-                      // Under the finger while dragged; a springy slide after.
-                      duration: still || dragX != null
-                          ? Duration.zero
-                          : const Duration(milliseconds: 380),
-                      curve: Curves.easeOutBack,
-                      left: left + 3,
-                      width: width - 6,
-                      top: 0,
-                      bottom: 0,
-                      child: AnimatedScale(
-                        scale: dragX == null ? 1 : 1.06,
-                        duration: const Duration(milliseconds: 150),
-                        child: const DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: AuraColors.accent,
-                            borderRadius: BorderRadius.all(Radius.circular(16)),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(14, 8, 14, math.max(18, inset + 8)),
+        child: DecoratedBox(
+          decoration: const ShapeDecoration(
+            color: AuraColors.white,
+            shape: StadiumBorder(),
+            shadows: AuraShadows.bar,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth / AppTab.values.length;
+                final dragX = _dragX;
+                final barWidth = constraints.maxWidth;
+                final left = dragX == null
+                    ? widget.current.index * width
+                    : _pillLeft(dragX, width, barWidth);
+                // The tab under the pill: the open one, or the one it's over.
+                final under = dragX == null
+                    ? widget.current
+                    : _tabUnder(dragX, width, barWidth);
+                return GestureDetector(
+                  onHorizontalDragStart: (details) =>
+                      setState(() => _dragX = details.localPosition.dx),
+                  onHorizontalDragUpdate: (details) {
+                    final before = _dragX == null
+                        ? null
+                        : _tabAt(_dragX!, width);
+                    setState(() => _dragX = details.localPosition.dx);
+                    if (before != _tabAt(_dragX!, width)) {
+                      HapticFeedback.selectionClick().ignore();
+                    }
+                  },
+                  onHorizontalDragEnd: (_) {
+                    // Where the finger let go, not the last frame drawn.
+                    final x = _dragX;
+                    setState(() => _dragX = null);
+                    if (x == null) return;
+                    final target = _tabUnder(x, width, barWidth);
+                    if (target != widget.current) widget.onSelect(target);
+                  },
+                  onHorizontalDragCancel: () => setState(() => _dragX = null),
+                  child: Stack(
+                    children: [
+                      AnimatedPositioned(
+                        // Under the finger while dragged; a springy slide
+                        // after.
+                        duration: still || dragX != null
+                            ? Duration.zero
+                            : const Duration(milliseconds: 460),
+                        curve: AuraCurves.spring,
+                        left: left,
+                        width: width,
+                        top: 0,
+                        bottom: 0,
+                        child: AnimatedScale(
+                          scale: dragX == null ? 1 : 1.05,
+                          duration: const Duration(milliseconds: 150),
+                          child: const DecoratedBox(
+                            decoration: ShapeDecoration(
+                              color: AuraColors.volt,
+                              shape: StadiumBorder(),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    Row(
-                      children: [
-                        for (final tab in AppTab.values)
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 3,
-                              ),
+                      Row(
+                        children: [
+                          for (final tab in AppTab.values)
+                            Expanded(
                               child: _TabButton(
                                 tab: tab,
                                 selected: tab == under,
                                 onTap: () => widget.onSelect(tab),
                               ),
                             ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              );
-            },
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -327,63 +366,59 @@ class _TabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = Theme.of(context).textTheme.labelMedium;
     return Semantics(
       button: true,
       selected: selected,
       inMutuallyExclusiveGroup: true,
       label: tab.label,
       excludeSemantics: true,
-      child: Material(
-        type: MaterialType.transparency,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(16)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 56),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              // 0 to 1 as the tab opens: the colour turns to ink and the
-              // icon gives a little hop.
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(end: selected ? 1 : 0),
-                duration: motionOff(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 320),
-                curve: Curves.easeOut,
-                builder: (context, t, _) {
-                  final fg = Color.lerp(AuraColors.muted, AuraColors.ink, t)!;
-                  final hop = selected ? math.sin(t * math.pi) : 0.0;
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Transform.translate(
-                        offset: Offset(0, -4 * hop),
-                        child: Transform.scale(
-                          scale: 1 + 0.15 * hop,
-                          child: Icon(tab.icon, size: 22, color: fg),
-                        ),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            // 0 to 1 as the tab opens: the colour turns white and the icon
+            // gives a little hop.
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: selected ? 1 : 0),
+              duration: motionOff(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 320),
+              curve: Curves.easeOut,
+              builder: (context, t, _) {
+                final fg = Color.lerp(AuraColors.soft, AuraColors.white, t)!;
+                final hop = selected ? math.sin(t * math.pi) : 0.0;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Transform.translate(
+                      offset: Offset(0, -5 * hop),
+                      child: Transform.scale(
+                        scale: 1 + 0.18 * hop,
+                        child: AuraIcon(tab.icon, color: fg),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
+                    ),
+                    const SizedBox(height: 2),
+                    MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.3,
+                      child: Text(
                         tab.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: label?.copyWith(
+                        style: AuraType.body(
+                          12.5,
+                          weight: FontWeight.w500,
+                          height: 1.2,
                           color: fg,
-                          fontWeight: selected
-                              ? FontWeight.w700
-                              : FontWeight.w600,
                         ),
                       ),
-                    ],
-                  );
-                },
-              ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),

@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:aurafit/core/theme/aura_colors.dart';
+import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/account.dart';
 import 'package:aurafit/features/account/account_messages.dart';
 import 'package:aurafit/features/account/finish_sign_in.dart';
-import 'package:aurafit/widgets/aura_background.dart';
+import 'package:aurafit/features/account/ledged_page.dart';
+import 'package:aurafit/widgets/keys.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,6 +46,7 @@ class CodeScreen extends ConsumerStatefulWidget {
 class _CodeScreenState extends ConsumerState<CodeScreen> {
   final _code = TextEditingController();
   final _password = TextEditingController();
+  late final _passwordFocus = FocusNode()..addListener(() => setState(() {}));
   var _busy = false;
   var _saving = false;
   String? _error;
@@ -64,6 +67,7 @@ class _CodeScreenState extends ConsumerState<CodeScreen> {
     _tick?.cancel();
     _code.dispose();
     _password.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -125,105 +129,82 @@ class _CodeScreenState extends ConsumerState<CodeScreen> {
           : service.sendNewCode(email));
       if (!mounted) return;
       _startWait();
-      setState(() => _note = 'We\'ve sent a new code.');
+      setState(() => _note = 'We’ve sent a new code.');
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final idle = !_busy && !_saving;
-    return Scaffold(
-      appBar: AppBar(),
-      extendBodyBehindAppBar: true,
-      body: AuraBackground(
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  _resetting ? 'Reset your password' : 'Check your email',
-                  style: text.headlineSmall,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'We sent a 6-digit code to ${widget.args.email}. It works '
-                'for an hour.',
-                style: text.bodyLarge?.copyWith(color: AuraColors.muted),
-              ),
-              const SizedBox(height: 24),
-              TextField(
-                controller: _code,
-                enabled: idle,
-                keyboardType: TextInputType.number,
-                autofillHints: const [AutofillHints.oneTimeCode],
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(6),
-                ],
-                textInputAction: _resetting
-                    ? TextInputAction.next
-                    : TextInputAction.done,
-                onSubmitted: (_) => _resetting || !idle ? null : _submit(),
-                decoration: const InputDecoration(labelText: 'Code'),
-              ),
-              if (_resetting) ...[
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _password,
-                  enabled: idle,
-                  obscureText: true,
-                  autofillHints: const [AutofillHints.newPassword],
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => idle ? _submit() : null,
-                  decoration: const InputDecoration(
-                    labelText: 'New password',
-                    helperText: 'At least 8 characters',
-                  ),
-                ),
-              ],
-              if (_error ?? _note case final message?) ...[
-                const SizedBox(height: 12),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    message,
-                    style: text.bodyMedium?.copyWith(
-                      color: _error != null
-                          ? AuraColors.error
-                          : AuraColors.accentSoft,
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 20),
-              FilledButton(
-                onPressed: idle ? _submit : null,
-                child: Text(
-                  _saving
-                      ? 'Saving your plan to your account…'
-                      : _resetting
-                      ? 'Save new password'
-                      : 'Confirm',
-                ),
-              ),
-              TextButton(
-                onPressed: idle && _secondsLeft <= 0 ? _sendAgain : null,
-                child: Text(
-                  _secondsLeft > 0
-                      ? 'Send a new code in $_secondsLeft s'
-                      : 'Send a new code',
-                ),
-              ),
-            ],
+    return LedgedPage(
+      title: _resetting ? 'Reset your password' : 'Check your email',
+      subtitle:
+          'We sent a 6-digit code to ${widget.args.email}. It works for an '
+          'hour.',
+      says: 'You’ve got mail!',
+      shy: _passwordFocus.hasFocus,
+      children: [
+        TextField(
+          controller: _code,
+          enabled: idle,
+          keyboardType: TextInputType.number,
+          autofillHints: const [AutofillHints.oneTimeCode],
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(6),
+          ],
+          textInputAction: _resetting
+              ? TextInputAction.next
+              : TextInputAction.done,
+          onSubmitted: (_) => _resetting || !idle ? null : _submit(),
+          style: AuraType.tall(
+            40,
+            color: AuraColors.ink,
+            height: 1,
+          ).copyWith(letterSpacing: 6),
+          decoration: const InputDecoration(labelText: 'Code'),
+        ),
+        if (_resetting) ...[
+          const SizedBox(height: 10),
+          TextField(
+            controller: _password,
+            focusNode: _passwordFocus,
+            enabled: idle,
+            obscureText: true,
+            autofillHints: const [AutofillHints.newPassword],
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => idle ? _submit() : null,
+            decoration: const InputDecoration(
+              labelText: 'New password',
+              helperText: 'At least 8 characters',
+            ),
+          ),
+        ],
+        if (_error ?? _note case final message?) ...[
+          const SizedBox(height: 10),
+          FormProblem(message, good: _error == null),
+        ],
+        const SizedBox(height: 14),
+        AuraKey(
+          _saving
+              ? 'Saving your plan to your account…'
+              : _resetting
+              ? 'Save new password'
+              : 'Confirm',
+          onPressed: idle ? _submit : null,
+        ),
+        const SizedBox(height: 4),
+        TextButton(
+          onPressed: idle && _secondsLeft <= 0 ? _sendAgain : null,
+          child: Text(
+            _secondsLeft > 0
+                ? 'Send a new code in $_secondsLeft s'
+                : 'Send a new code',
           ),
         ),
-      ),
+      ],
     );
   }
 }

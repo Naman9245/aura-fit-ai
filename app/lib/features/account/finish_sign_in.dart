@@ -75,11 +75,11 @@ class _OtherAccountDialog extends StatelessWidget {
     final whose = owner == null ? 'another account' : owner!;
     final who = signingIn == null ? 'this account' : signingIn!;
     return AlertDialog(
-      title: const Text('This phone has another account\'s plan'),
+      title: const Text('This phone has another account’s plan'),
       content: Text(
         'The plan on this phone belongs to $whose. To use $who here, remove '
         'it from this phone first. It stays in its own account, apart from '
-        'anything that hasn\'t reached that account yet.',
+        'anything that hasn’t reached that account yet.',
       ),
       actions: [
         TextButton(

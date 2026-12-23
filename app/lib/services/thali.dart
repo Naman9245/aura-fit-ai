@@ -1,16 +1,16 @@
 import 'package:aurafit/models/options.dart';
 
-// The parts of an everyday Indian plate, and the common foods for each,
-// shown in the logger before anything is typed so a thali is a few taps:
-// roti, dal, sabzi, dahi. Foods are named by the number at the end of their
+// The parts of an everyday plate, and the common foods for each, shown in
+// the logger before anything is typed so a meal is a few taps: bread,
+// lentils, vegetables, yogurt. Foods are named by the number at the end of their
 // catalogue id, which never changes.
 
 /// A part of the plate.
 enum ThaliPart {
-  staples('Roti & rice'),
-  dal('Dal'),
-  sabzi('Sabzi'),
-  sides('Curd & salad'),
+  staples('Bread & rice'),
+  dal('Lentils & beans'),
+  sabzi('Vegetables'),
+  sides('Yogurt & salad'),
   protein('Protein');
 
   const ThaliPart(this.label);

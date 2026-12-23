@@ -43,7 +43,7 @@ CalmFeedback evaluateDayFeedback({
           tone: CalmTone.amber,
           message:
               '${formatWhole(over)} kcal over target, still below what your '
-              'body uses (${formatWhole(maint)} kcal). One day doesn\'t '
+              'body uses (${formatWhole(maint)} kcal). One day doesn’t '
               'change the week.',
         );
       }
@@ -52,15 +52,15 @@ CalmFeedback evaluateDayFeedback({
         tone: CalmTone.amber,
         message:
             '${formatWhole(over)} kcal over target (${formatWhole(overMaint)} '
-            'kcal above maintenance). One day doesn\'t change the week — '
-            'check your 7-day average.',
+            'kcal above maintenance). One day doesn’t change the week: your '
+            '7-day average is what counts.',
       );
     }
     return CalmFeedback(
       tone: CalmTone.amber,
       message:
-          '${formatWhole(over)} kcal over target. One day doesn\'t change the '
-          'week — check your 7-day average.',
+          '${formatWhole(over)} kcal over target. One day doesn’t change the '
+          'week: your 7-day average is what counts.',
     );
   }
 
@@ -74,14 +74,13 @@ CalmFeedback evaluateDayFeedback({
       return const CalmFeedback(
         tone: CalmTone.amber,
         message:
-            'Nothing is logged yet for this evening — is a meal still to be '
-            'added?',
+            'Nothing’s logged for this evening yet. Is there a meal to add?',
       );
     }
     return CalmFeedback(
       tone: CalmTone.amber,
       message:
-          'Looks low so far (${formatWhole(eaten)} kcal) — is a meal missing? '
+          'Looks low so far (${formatWhole(eaten)} kcal). Is a meal missing? '
           'Staying at or above ${formatWhole(floor)} kcal keeps your plan safe.',
     );
   }

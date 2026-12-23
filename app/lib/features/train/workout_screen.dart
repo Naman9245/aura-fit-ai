@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:aurafit/buddies/shape.dart';
+import 'package:aurafit/buddies/stages.dart';
 import 'package:aurafit/core/format.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
@@ -5,10 +10,14 @@ import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/data/workout_repository.dart';
 import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/features/train/train_screen.dart';
+import 'package:aurafit/services/goals.dart' show titleCase;
 import 'package:aurafit/services/workouts.dart';
-import 'package:aurafit/widgets/bright_card.dart';
-import 'package:aurafit/widgets/josh.dart';
+import 'package:aurafit/widgets/aura_icon.dart';
+import 'package:aurafit/widgets/buddy_host.dart';
+import 'package:aurafit/widgets/cards.dart';
+import 'package:aurafit/widgets/keys.dart';
 import 'package:aurafit/widgets/motion.dart';
+import 'package:aurafit/widgets/says.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,9 +31,9 @@ class WorkoutArgs {
   final PlannedWorkout workout;
 }
 
-/// Doing a workout (PRD T2): every set with its reps or seconds and weight,
-/// started from last time's numbers, a rest timer after each set, and Josh
-/// cheering. Finishing saves it to today.
+/// Doing a workout (PRD T2), one exercise at a time: every set with its
+/// reps or seconds and weight, started from last time's numbers, a rest timer
+/// after each set, and Josh lifting along. Finishing saves it to today.
 class WorkoutScreen extends ConsumerStatefulWidget {
   const WorkoutScreen({super.key, required this.args});
 
@@ -34,8 +43,7 @@ class WorkoutScreen extends ConsumerStatefulWidget {
   ConsumerState<WorkoutScreen> createState() => _WorkoutScreenState();
 }
 
-class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
-    with SingleTickerProviderStateMixin {
+class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   late final DateTime _started = clock.now();
   PlannedWorkout get _workout => widget.args.workout;
 
@@ -62,15 +70,42 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
   /// the weight goes up a step.
   final Set<int> _goUp = {};
 
-  late final AnimationController _rest = AnimationController(vsync: this);
+  /// The exercise on show.
+  int _at = 0;
+
+  /// The set being changed, on the exercise on show.
+  int? _editing;
+
+  /// When this rest is over, and how long it is in all.
+  DateTime? _restUntil;
+  Duration _restFor = Duration.zero;
+  Timer? _tick;
+  Timer? _moveOn;
+
   bool _saving = false;
 
   /// Saved or dropped: leaving no longer asks.
   bool _finished = false;
 
+  /// Saved: he's dancing.
+  bool _celebrating = false;
+  int _minutes = 0;
+
   int get _done =>
       _sets.fold(0, (sum, sets) => sum + sets.where((s) => s.done).length);
   int get _total => _sets.fold(0, (sum, sets) => sum + sets.length);
+
+  bool _isDone(int exercise) => _sets[exercise].every((set) => set.done);
+
+  /// The next exercise with a set left, after the one on show.
+  int? get _next {
+    final n = _sets.length;
+    for (var i = 1; i < n; i++) {
+      final at = (_at + i) % n;
+      if (!_isDone(at)) return at;
+    }
+    return null;
+  }
 
   @override
   void initState() {
@@ -80,7 +115,8 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
 
   @override
   void dispose() {
-    _rest.dispose();
+    _tick?.cancel();
+    _moveOn?.cancel();
     super.dispose();
   }
 
@@ -125,34 +161,83 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
   void _change(int exercise, int set, LoggedSet next) =>
       setState(() => _sets[exercise][set] = next);
 
-  void _toggleDone(int exercise, int set) {
+  void _show(int exercise) {
+    _moveOn?.cancel();
+    setState(() {
+      _at = exercise;
+      _editing = null;
+    });
+  }
+
+  void _toggleDone(int set) {
+    final exercise = _at;
     final current = _sets[exercise][set];
-    _change(exercise, set, current.copyWith(done: !current.done));
-    if (!current.done) {
-      HapticFeedback.mediumImpact().ignore();
-      // Rest before the next set, unless that was the last of the workout.
-      if (_done < _total && !motionOff(context)) {
-        _rest
-          ..duration = Duration(
-            seconds: _workout.exercises[exercise].restSeconds,
-          )
-          ..forward(from: 0).then((_) {
-            if (mounted) HapticFeedback.heavyImpact().ignore();
-          });
-      }
+    _moveOn?.cancel();
+    setState(() {
+      _sets[exercise][set] = current.copyWith(done: !current.done);
+      _editing = null;
+    });
+    if (current.done) return;
+    HapticFeedback.mediumImpact().ignore();
+    StageHand.cheer();
+    // Rest before the next set, unless that was the last of the workout.
+    if (_done < _total) {
+      _rest(Duration(seconds: _workout.exercises[exercise].restSeconds));
+    } else {
+      _skipRest();
+    }
+    // An exercise done moves on by itself, after a look at the last tick.
+    final next = _next;
+    if (_isDone(exercise) && next != null) {
+      _moveOn = Timer(const Duration(milliseconds: 750), () {
+        if (mounted) _show(next);
+      });
     }
   }
 
-  String get _joshLine {
+  void _rest(Duration length) {
+    _tick?.cancel();
+    if (length <= Duration.zero) return;
+    setState(() {
+      _restFor = length;
+      _restUntil = clock.now().add(length);
+    });
+    _tick = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!mounted) return;
+      if (_restLeft > Duration.zero) return setState(() {});
+      HapticFeedback.heavyImpact().ignore();
+      _skipRest();
+    });
+  }
+
+  Duration get _restLeft {
+    final until = _restUntil;
+    if (until == null) return Duration.zero;
+    final left = until.difference(clock.now());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  void _skipRest() {
+    _tick?.cancel();
+    if (mounted) setState(() => _restUntil = null);
+  }
+
+  /// What he says while you train.
+  String _line(Who who) {
     final left = _total - _done;
-    if (_done == 0) return 'Warm up for five minutes, then let\'s go!';
-    if (left == 0) return 'All done! Finish to save it.';
-    if (left <= 3) return 'Last few. You\'ve got this!';
-    return 'Nice work. $left sets to go.';
+    if (_done == 0) return 'Warm up first, then let’s go!';
+    if (left == 0) return 'That’s all of them!';
+    if (left == 1) return 'Last one!';
+    if (left <= 3) return 'Last few. You’ve got this!';
+    return who == Who.jeet && _done.isOdd
+        ? 'Slow on the way down.'
+        : 'Nice! $left sets to go.';
   }
 
   Future<void> _finish() async {
     if (_saving) return;
+    _tick?.cancel();
+    _moveOn?.cancel();
     setState(() {
       _saving = true;
       _finished = true;
@@ -168,30 +253,11 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
           startedAt: _started,
         );
     if (!mounted) return;
-    final minutes = clock.now().difference(_started).inMinutes;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        icon: const Josh(
-          mood: JoshMood.proud,
-          width: 110,
-          playFor: joshPlayFor,
-        ),
-        title: const Text('WORKOUT DONE', textAlign: TextAlign.center),
-        content: Text(
-          '$_done of $_total sets in $minutes min. Josh is proud of you. '
-          'Eat your protein and rest well.',
-          textAlign: TextAlign.center,
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Done'),
-          ),
-        ],
-      ),
-    );
-    if (mounted) _close();
+    HapticFeedback.mediumImpact().ignore();
+    setState(() {
+      _minutes = clock.now().difference(_started).inMinutes;
+      _celebrating = true;
+    });
   }
 
   /// Closes the workout once the leave guard is down.
@@ -208,11 +274,11 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Leave the workout?'),
-        content: Text('You\'ve done $_done of $_total sets.'),
+        content: Text('You’ve done $_done of $_total sets.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop('drop'),
-            child: const Text('Don\'t save'),
+            child: const Text('Don’t save'),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop('save'),
@@ -235,275 +301,235 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen>
 
   @override
   Widget build(BuildContext context) {
-    final today = clock.now();
-    final stage = JoshGrowth.forStreak(
-      streakDays(ref.watch(loggedDaysProvider).value ?? const {}, today),
-    );
+    final who = ref.watch(whoProvider);
     return PopScope(
       canPop: _done == 0 || _finished,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_finished) _leave();
       },
       child: Scaffold(
-        appBar: AppBar(title: Text(_workout.title)),
-        body: SafeArea(
-          top: false,
-          child: Column(
-            children: [
-              _ProgressHeader(
+        appBar: _celebrating
+            ? null
+            : AppBar(
+                leading: IconButton(
+                  tooltip: 'Close',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const AuraIcon(AuraIcons.close),
+                ),
+                title: FitTitle(titleCase(_workout.title)),
+                actions: const [SizedBox(width: 20)],
+              ),
+        body: _celebrating
+            ? _WorkoutDone(
+                who: who,
                 done: _done,
                 total: _total,
-                line: _joshLine,
-                stage: stage,
-                rest: _rest,
-                onSkipRest: () {
-                  _rest
-                    ..stop()
-                    ..value = 1;
-                },
-              ),
+                minutes: _minutes,
+                kg: _lifted,
+                onDone: _close,
+              )
+            : _training(context, who),
+      ),
+    );
+  }
+
+  /// Kilos moved in the sets that are done.
+  double get _lifted => _sets
+      .expand((sets) => sets)
+      .where((set) => set.done)
+      .fold(0, (sum, set) => sum + (set.kg ?? 0) * (set.reps ?? 0));
+
+  Widget _training(BuildContext context, Who who) {
+    final screen = MediaQuery.sizeOf(context);
+    final gym = (screen.height * 0.25).clamp(130.0, 230.0);
+    final resting = _restUntil != null;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+          child: Row(
+            children: [
               Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                  children: staggered([
-                    for (final (index, planned) in _workout.exercises.indexed)
-                      _ExerciseCard(
-                        index: index,
-                        planned: planned,
-                        sets: _sets[index],
-                        last: index < _last.length ? _last[index] : const [],
-                        goUp: _goUp.contains(index),
-                        onChange: (set, next) => _change(index, set, next),
-                        onToggle: (set) => _toggleDone(index, set),
-                      ),
-                    FilledButton.icon(
-                      onPressed: _done == 0 || _saving ? null : _finish,
-                      icon: const Icon(Icons.flag_rounded),
-                      label: Text(
-                        _done == _total ? 'Finish workout' : 'Finish early',
-                      ),
-                    ),
-                  ]),
+                child: Track(
+                  value: math.max(0.03, _total == 0 ? 0 : _done / _total),
+                  height: 10,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Semantics(
+                label: '$_done of $_total sets done',
+                excludeSemantics: true,
+                child: Text(
+                  '$_done / $_total',
+                  style: AuraType.tall(17, color: AuraColors.volt, height: 1.1),
                 ),
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Josh, how far through, and the rest timer.
-class _ProgressHeader extends StatelessWidget {
-  const _ProgressHeader({
-    required this.done,
-    required this.total,
-    required this.line,
-    required this.stage,
-    required this.rest,
-    required this.onSkipRest,
-  });
-
-  final int done;
-  final int total;
-  final String line;
-  final JoshGrowth stage;
-  final AnimationController rest;
-  final VoidCallback onSkipRest;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: BrightCard(
-        color: AuraColors.mint,
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Josh(
-                  mood: done == 0 ? JoshMood.sweaty : JoshMood.proud,
-                  stage: stage,
-                  width: 64,
-                  playFor: joshPlayFor,
-                  wakeKey: done,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      CountUp(
-                        value: done.toDouble(),
-                        fromZero: false,
-                        format: (v) => '${v.round()} / $total SETS',
-                        style: AuraType.display(26),
-                      ),
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          line,
-                          style: text.bodyMedium?.copyWith(
-                            color: AuraColors.ink,
-                          ),
-                        ),
-                      ),
-                    ],
+        SizedBox(
+          height: gym,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                right: 0,
+                top: 4,
+                bottom: -22,
+                width: screen.width * 0.58,
+                child: BuddyHost(who: who, stage: SoloStage.new),
+              ),
+              Positioned(
+                right: screen.width * 0.55,
+                top: gym * 0.16,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 150),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: SaysBubble(_line(who), tailOnRight: true),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: const BorderRadius.all(Radius.circular(5)),
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(end: total == 0 ? 0 : done / total),
-                duration: const Duration(milliseconds: 400),
-                builder: (context, value, _) => LinearProgressIndicator(
-                  value: value,
-                  minHeight: 10,
-                  color: AuraColors.ink,
-                  backgroundColor: const Color(0x2617151F),
                 ),
               ),
-            ),
-            AnimatedBuilder(
-              animation: rest,
-              builder: (context, _) {
-                if (!rest.isAnimating) return const SizedBox.shrink();
-                final left = (rest.duration!.inSeconds * (1 - rest.value))
-                    .ceil();
-                return Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.timer_outlined, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'REST ${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}',
-                          style: AuraType.display(22),
-                        ),
-                      ),
-                      InkPillButton(
-                        label: 'Skip rest',
-                        height: 36,
-                        onPressed: onSkipRest,
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+        Expanded(
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              color: AuraColors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(36)),
+              boxShadow: AuraShadows.sheet,
+            ),
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(36),
+              ),
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  22,
+                  20,
+                  16 + MediaQuery.paddingOf(context).bottom,
+                ),
+                children: [
+                  AnimatedSwitcher(
+                    duration: motionOff(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 320),
+                    switchInCurve: AuraCurves.out,
+                    switchOutCurve: Curves.easeIn,
+                    layoutBuilder: (child, before) => Stack(
+                      alignment: Alignment.topCenter,
+                      children: [...before, ?child],
+                    ),
+                    transitionBuilder: (child, t) => FadeTransition(
+                      opacity: t,
+                      child: SlideTransition(
+                        position: Tween(
+                          begin: const Offset(0.14, 0),
+                          end: Offset.zero,
+                        ).animate(t),
+                        child: child,
+                      ),
+                    ),
+                    child: KeyedSubtree(
+                      key: ValueKey(_at),
+                      child: _Exercise(
+                        index: _at,
+                        of: _sets.length,
+                        planned: _workout.exercises[_at],
+                        sets: _sets[_at],
+                        last: _at < _last.length ? _last[_at] : const [],
+                        goUp: _goUp.contains(_at),
+                        editing: _editing,
+                        onEdit: (set) => setState(() => _editing = set),
+                        onChange: (set, next) => _change(_at, set, next),
+                        onToggle: _toggleDone,
+                        onPrevious: _at > 0 ? () => _show(_at - 1) : null,
+                        onNext: _at < _sets.length - 1
+                            ? () => _show(_at + 1)
+                            : null,
+                      ),
+                    ),
+                  ),
+                  if (resting) ...[
+                    const SizedBox(height: 9),
+                    _RestBar(left: _restLeft, of: _restFor, onSkip: _skipRest),
+                  ],
+                  if (_next case final next?) ...[
+                    const SizedBox(height: 9),
+                    _UpNext(
+                      planned: _workout.exercises[next],
+                      onTap: () => _show(next),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                  if (_done == _total)
+                    AuraKey(
+                      'Finish workout',
+                      onPressed: _saving ? null : _finish,
+                    )
+                  else
+                    AuraKey(
+                      'Finish early',
+                      tone: KeyTone.link,
+                      onPressed: _done == 0 || _saving ? null : _finish,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _ExerciseCard extends StatelessWidget {
-  const _ExerciseCard({
+/// The exercise on show: what to do, and its sets.
+class _Exercise extends StatelessWidget {
+  const _Exercise({
     required this.index,
+    required this.of,
     required this.planned,
     required this.sets,
     required this.last,
     required this.goUp,
+    required this.editing,
+    required this.onEdit,
     required this.onChange,
     required this.onToggle,
+    required this.onPrevious,
+    required this.onNext,
   });
 
   final int index;
+  final int of;
   final PlannedExercise planned;
   final List<LoggedSet> sets;
   final List<LoggedSet> last;
   final bool goUp;
+  final int? editing;
+  final ValueChanged<int> onEdit;
   final void Function(int set, LoggedSet next) onChange;
   final ValueChanged<int> onToggle;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
 
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+  String get _advice {
     final exercise = planned.exercise;
-    return BrightCard(
-      color: AuraColors.surface,
-      padding: const EdgeInsets.fromLTRB(14, 12, 6, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: tileColour(index),
-                  borderRadius: const BorderRadius.all(Radius.circular(10)),
-                ),
-                child: Text(
-                  '${index + 1}',
-                  style: AuraType.display(20, color: AuraColors.ink),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(exercise.name, style: text.titleMedium),
-                    Text(
-                      '${planned.target} · rest ${planned.restSeconds} s',
-                      style: text.bodySmall?.copyWith(color: AuraColors.muted),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'How to do ${exercise.name}',
-                onPressed: () => showExerciseSheet(context, exercise),
-                icon: const Icon(Icons.info_outline_rounded),
-              ),
-            ],
-          ),
-          if (last.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4, right: 8),
-              child: Text(
-                goUp
-                    ? 'You hit the top of the range last time: go up to '
-                          '${formatDecimal(sets.first.kg ?? 0, places: 1)} kg.'
-                    : 'Last time: ${_summary(last)}',
-                style: text.bodySmall?.copyWith(
-                  color: goUp ? AuraColors.accentSoft : AuraColors.mint,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            )
-          else if (exercise.weighted)
-            Padding(
-              padding: const EdgeInsets.only(top: 4, right: 8),
-              child: Text(
-                'First time: pick a weight you can lift '
-                '${exercise.reps.$2} times with good form.',
-                style: text.bodySmall?.copyWith(color: AuraColors.muted),
-              ),
-            ),
-          const SizedBox(height: 6),
-          for (final (n, set) in sets.indexed)
-            _SetRow(
-              number: n + 1,
-              exercise: exercise,
-              set: set,
-              onChange: (next) => onChange(n, next),
-              onToggle: () => onToggle(n),
-            ),
-        ],
-      ),
-    );
+    if (last.isNotEmpty) {
+      return goUp
+          ? 'You hit the top of the range last time: go up to '
+                '${formatDecimal(sets.first.kg ?? 0, places: 1)} kg.'
+          : 'Last time: ${_summary(last)}';
+    }
+    if (exercise.weighted) {
+      return 'Pick a weight you can lift ${exercise.reps.$2} times with good '
+          'form.';
+    }
+    return exercise.seconds == null
+        ? 'Your own weight. Slow on the way down.'
+        : 'Keep breathing, and keep good form.';
   }
 
   static String _summary(List<LoggedSet> sets) {
@@ -516,13 +542,92 @@ class _ExerciseCard extends StatelessWidget {
         : '';
     return '${sets.length} × $amount$weight';
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final exercise = planned.exercise;
+    // The one to do now: the first that isn't done, unless another is being
+    // changed.
+    final open = sets.indexWhere((set) => !set.done);
+    final now = editing ?? open;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Exercise ${index + 1} of $of · ${planned.target} · '
+                'rest ${planned.restSeconds} s',
+                style: AuraType.body(14, height: 1.3, color: AuraColors.soft),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Previous exercise',
+              visualDensity: VisualDensity.compact,
+              onPressed: onPrevious,
+              icon: AuraIcon(
+                AuraIcons.left,
+                size: 20,
+                color: onPrevious == null ? AuraColors.mist : AuraColors.volt,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Next exercise',
+              visualDensity: VisualDensity.compact,
+              onPressed: onNext,
+              icon: AuraIcon(
+                AuraIcons.right,
+                size: 20,
+                color: onNext == null ? AuraColors.mist : AuraColors.volt,
+              ),
+            ),
+          ],
+        ),
+        SectionHead(
+          exercise.name,
+          size: 21,
+          trailing: RoundKey(
+            AuraIcons.play,
+            label: 'How to do ${exercise.name}',
+            iconSize: 22,
+            onPressed: () => showExerciseSheet(context, exercise),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          _advice,
+          style: AuraType.body(
+            16,
+            height: 1.35,
+            color: goUp ? AuraColors.volt : AuraColors.soft,
+          ),
+        ),
+        const SizedBox(height: 6),
+        for (final (n, set) in sets.indexed)
+          _SetRow(
+            number: n + 1,
+            exercise: exercise,
+            set: set,
+            now: n == now,
+            onEdit: () => onEdit(n),
+            onChange: (next) => onChange(n, next),
+            onToggle: () => onToggle(n),
+          ),
+      ],
+    );
+  }
 }
 
+/// One set: its reps or time, its weight, and a tick. The one to do now has
+/// a blue edge and buttons to change it; tap another to change that.
 class _SetRow extends StatelessWidget {
   const _SetRow({
     required this.number,
     required this.exercise,
     required this.set,
+    required this.now,
+    required this.onEdit,
     required this.onChange,
     required this.onToggle,
   });
@@ -530,158 +635,490 @@ class _SetRow extends StatelessWidget {
   final int number;
   final Exercise exercise;
   final LoggedSet set;
+  final bool now;
+  final VoidCallback onEdit;
   final ValueChanged<LoggedSet> onChange;
   final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
     final timed = exercise.seconds != null;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      margin: const EdgeInsets.only(top: 6, right: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: set.done ? const Color(0x337EE0C3) : Colors.transparent,
-        borderRadius: const BorderRadius.all(Radius.circular(16)),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 44,
-            child: Text(
-              'SET $number',
-              style: AuraType.kicker(color: AuraColors.muted)
-                  .copyWith(fontSize: 11, letterSpacing: 0.5),
-            ),
-          ),
-          Expanded(
-            child: timed
-                ? _Stepper(
+    final fg = now || set.done ? AuraColors.ink : AuraColors.hint;
+    final amount = timed
+        ? _Amount(
+            value: formatSeconds(set.seconds ?? 0),
+            unit: '',
+            color: fg,
+            step: now
+                ? (
                     label: 'time, set $number',
-                    value: formatSeconds(set.seconds ?? 0),
                     // Holds go by 5 seconds; walks and rides by the minute.
-                    onMinus: () => onChange(
+                    less: () => onChange(
                       set.copyWith(
                         seconds: _secondsStep(set.seconds ?? 0, down: true),
                       ),
                     ),
-                    onPlus: () => onChange(
+                    more: () => onChange(
                       set.copyWith(seconds: _secondsStep(set.seconds ?? 0)),
                     ),
                   )
-                : _Stepper(
+                : null,
+          )
+        : _Amount(
+            value: '${set.reps ?? 0}',
+            unit: 'reps',
+            color: fg,
+            step: now
+                ? (
                     label: 'reps, set $number',
-                    value: '${set.reps ?? 0}',
-                    onMinus: () => onChange(
+                    less: () => onChange(
                       set.copyWith(reps: ((set.reps ?? 0) - 1).clamp(1, 100)),
                     ),
-                    onPlus: () => onChange(
+                    more: () => onChange(
                       set.copyWith(reps: ((set.reps ?? 0) + 1).clamp(1, 100)),
                     ),
-                  ),
+                  )
+                : null,
+          );
+    final weight = !exercise.weighted
+        ? Text('body weight', style: AuraType.body(14, height: 1.2, color: fg))
+        : _Amount(
+            value: (set.kg ?? 0) == 0 ? '–' : formatDecimal(set.kg!, places: 1),
+            unit: 'kg',
+            color: fg,
+            step: now
+                ? (
+                    label: 'kilos, set $number',
+                    less: () => onChange(
+                      set.copyWith(
+                        kg: ((set.kg ?? 0) - exercise.kgStep).clamp(0, 500),
+                      ),
+                    ),
+                    more: () => onChange(
+                      set.copyWith(
+                        kg: ((set.kg ?? 0) + exercise.kgStep).clamp(0, 500),
+                      ),
+                    ),
+                  )
+                : null,
+          );
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: now ? null : onEdit,
+        child: AnimatedContainer(
+          duration: motionOff(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
+          constraints: BoxConstraints(minHeight: now ? 72 : 60),
+          padding: const EdgeInsets.fromLTRB(11, 5, 9, 5),
+          decoration: BoxDecoration(
+            color: set.done && !now ? AuraColors.ice : AuraColors.white,
+            borderRadius: const BorderRadius.all(Radius.circular(24)),
+            border: Border.all(
+              color: now ? AuraColors.volt : Colors.transparent,
+              width: 2.5,
+            ),
           ),
-          if (exercise.weighted) ...[
-            const SizedBox(width: 6),
-            Expanded(
-              child: _Stepper(
-                label: 'kilos, set $number',
-                value: (set.kg ?? 0) == 0
-                    ? '– kg'
-                    : '${formatDecimal(set.kg!, places: 1)} kg',
-                onMinus: () => onChange(
-                  set.copyWith(
-                    kg: ((set.kg ?? 0) - exercise.kgStep).clamp(0, 500),
-                  ),
+          child: Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: now
+                      ? AuraColors.volt
+                      : set.done
+                      ? AuraColors.white
+                      : AuraColors.ice,
                 ),
-                onPlus: () => onChange(
-                  set.copyWith(
-                    kg: ((set.kg ?? 0) + exercise.kgStep).clamp(0, 500),
+                child: Text(
+                  '$number',
+                  textScaler: TextScaler.noScaling,
+                  style: AuraType.tall(
+                    15,
+                    height: 1,
+                    color: now
+                        ? AuraColors.white
+                        : set.done
+                        ? AuraColors.volt
+                        : AuraColors.soft,
                   ),
                 ),
               ),
-            ),
-          ],
-          const SizedBox(width: 6),
-          Semantics(
-            button: true,
-            checked: set.done,
-            label: set.done ? 'Set $number done' : 'Mark set $number done',
-            excludeSemantics: true,
-            child: Pressable(
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: onToggle,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: set.done
-                        ? AuraColors.mint
-                        : AuraColors.surfaceStrong,
-                  ),
-                  child: Icon(
-                    Icons.check_rounded,
-                    color: set.done ? AuraColors.ink : AuraColors.muted,
+              const SizedBox(width: 6),
+              Expanded(child: Center(child: amount)),
+              const SizedBox(width: 4),
+              Expanded(child: Center(child: weight)),
+              const SizedBox(width: 4),
+              Semantics(
+                button: true,
+                checked: set.done,
+                label: set.done ? 'Set $number done' : 'Mark set $number done',
+                excludeSemantics: true,
+                child: Pressable(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onToggle,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      width: 46,
+                      height: 46,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: set.done ? AuraColors.volt : AuraColors.ice,
+                      ),
+                      child: AuraIcon(
+                        AuraIcons.check,
+                        color: set.done ? AuraColors.white : AuraColors.volt,
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// − value +, for reps, seconds or kilos.
-class _Stepper extends StatelessWidget {
-  const _Stepper({
-    required this.label,
+typedef _Step = ({String label, VoidCallback less, VoidCallback more});
+
+/// "12 reps", or with buttons either side to change it.
+class _Amount extends StatelessWidget {
+  const _Amount({
     required this.value,
-    required this.onMinus,
-    required this.onPlus,
+    required this.unit,
+    required this.color,
+    required this.step,
   });
 
-  final String label;
   final String value;
-  final VoidCallback onMinus;
-  final VoidCallback onPlus;
+  final String unit;
+  final Color color;
+  final _Step? step;
 
   @override
   Widget build(BuildContext context) {
-    const tight = BoxConstraints(minWidth: 36, minHeight: 40);
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: AuraColors.surfaceStrong,
-        borderRadius: BorderRadius.all(Radius.circular(14)),
+    final step = this.step;
+    if (step == null) {
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Text(value, style: AuraType.tall(27, color: color, height: 1.1)),
+            if (unit.isNotEmpty)
+              Text(
+                ' $unit',
+                style: AuraType.body(14, height: 1.1, color: color),
+              ),
+          ],
+        ),
+      );
+    }
+    Widget key(AuraIcons icon, String label, VoidCallback onTap) => IconButton(
+      tooltip: label,
+      constraints: const BoxConstraints(minWidth: 36, minHeight: 48),
+      padding: EdgeInsets.zero,
+      style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
+      onPressed: () {
+        HapticFeedback.selectionClick().ignore();
+        onTap();
+      },
+      icon: AuraIcon(icon, size: 20),
+    );
+    return Row(
+      children: [
+        key(AuraIcons.minus, 'Fewer ${step.label}', step.less),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  style: AuraType.tall(29, color: color, height: 1),
+                ),
+              ),
+              if (unit.isNotEmpty)
+                Text(
+                  unit,
+                  maxLines: 1,
+                  style: AuraType.body(
+                    12.5,
+                    height: 1.1,
+                    color: AuraColors.soft,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        key(AuraIcons.plus, 'More ${step.label}', step.more),
+      ],
+    );
+  }
+}
+
+/// How long is left to rest, on a blue bar that empties.
+class _RestBar extends StatelessWidget {
+  const _RestBar({required this.left, required this.of, required this.onSkip});
+
+  final Duration left;
+  final Duration of;
+  final VoidCallback onSkip;
+
+  @override
+  Widget build(BuildContext context) {
+    final seconds = (left.inMilliseconds / 1000).ceil();
+    final share = of.inMilliseconds == 0
+        ? 0.0
+        : left.inMilliseconds / of.inMilliseconds;
+    return ClipRRect(
+      borderRadius: const BorderRadius.all(Radius.circular(34)),
+      child: ColoredBox(
+        color: AuraColors.deep,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: share),
+                duration: const Duration(milliseconds: 260),
+                builder: (context, share, _) => FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: share.clamp(0.0, 1.0),
+                  child: const ColoredBox(color: AuraColors.volt),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 8, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Text(
+                          'Rest',
+                          style: AuraType.body(16, color: AuraColors.white),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${seconds ~/ 60}:'
+                          '${(seconds % 60).toString().padLeft(2, '0')}',
+                          style: AuraType.tall(
+                            31,
+                            color: AuraColors.white,
+                            height: 1,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  AuraKey(
+                    'Skip rest',
+                    tone: KeyTone.white,
+                    small: true,
+                    onPressed: onSkip,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UpNext extends StatelessWidget {
+  const _UpNext({required this.planned, required this.onTap});
+
+  final PlannedExercise planned;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => AuraCard(
+    radius: 24,
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+    onTap: onTap,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 38),
       child: Row(
         children: [
-          IconButton(
-            tooltip: 'Fewer $label',
-            constraints: tight,
-            padding: EdgeInsets.zero,
-            iconSize: 18,
-            onPressed: onMinus,
-            icon: const Icon(Icons.remove_rounded),
+          Text(
+            'Up next',
+            style: AuraType.body(14, height: 1.2, color: AuraColors.soft),
           ),
+          const SizedBox(width: 9),
           Expanded(
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(value, style: AuraType.display(20)),
+            child: Text(
+              planned.exercise.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          const SizedBox(width: 9),
+          ExerciseTarget(planned.target, color: AuraColors.ink),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Saved: the words, the numbers, and him dancing.
+class _WorkoutDone extends StatelessWidget {
+  const _WorkoutDone({
+    required this.who,
+    required this.done,
+    required this.total,
+    required this.minutes,
+    required this.kg,
+    required this.onDone,
+  });
+
+  final Who who;
+  final int done;
+  final int total;
+  final int minutes;
+  final double kg;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = who == Who.jeet ? AuraType.tall : AuraType.wide;
+    final facts = [
+      ('$done', done == total ? 'sets' : 'of $total sets'),
+      ('$minutes', minutes == 1 ? 'minute' : 'minutes'),
+      if (kg > 0) (formatWhole(kg.round()), 'kg lifted'),
+    ];
+    return SafeArea(
+      bottom: false,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+            child: LayoutBuilder(
+              builder: (context, box) => Semantics(
+                header: true,
+                liveRegion: true,
+                label: 'Workout done',
+                excludeSemantics: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (i, words) in const ['WORKOUT', 'DONE'].indexed)
+                      Entrance(
+                        index: i,
+                        step: const Duration(milliseconds: 120),
+                        rise: 46,
+                        grow: true,
+                        child: Text(
+                          words,
+                          maxLines: 1,
+                          softWrap: false,
+                          textScaler: TextScaler.noScaling,
+                          style: style(
+                            AuraType.fit(
+                              words,
+                              style,
+                              width: box.maxWidth,
+                              max: who == Who.jeet ? 128 : 92,
+                            ),
+                            color: AuraColors.volt,
+                          ).copyWith(height: who == Who.jeet ? 0.9 : 1.04),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
-          IconButton(
-            tooltip: 'More $label',
-            constraints: tight,
-            padding: EdgeInsets.zero,
-            iconSize: 18,
-            onPressed: onPlus,
-            icon: const Icon(Icons.add_rounded),
+          Expanded(
+            child: BuddyHost(
+              who: who,
+              stage: (who) => SoloStage(who, act: SoloAct.win),
+            ),
+          ),
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              color: AuraColors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(36)),
+              boxShadow: AuraShadows.sheet,
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                24,
+                20,
+                24 + MediaQuery.viewPaddingOf(context).bottom,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      for (final (number, words) in facts)
+                        Expanded(
+                          child: MergeSemantics(
+                            child: Column(
+                              children: [
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    number,
+                                    maxLines: 1,
+                                    style: AuraType.tall(
+                                      40,
+                                      color: AuraColors.volt,
+                                      height: 1,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  words,
+                                  textAlign: TextAlign.center,
+                                  style: AuraType.body(
+                                    14,
+                                    weight: FontWeight.w500,
+                                    height: 1.2,
+                                    color: AuraColors.soft,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 15),
+                  Text(
+                    'Eat your protein and rest well.',
+                    textAlign: TextAlign.center,
+                    style: AuraType.body(
+                      16,
+                      weight: FontWeight.w500,
+                      color: AuraColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 15),
+                  AuraKey('Done', onPressed: onDone),
+                ],
+              ),
+            ),
           ),
         ],
       ),

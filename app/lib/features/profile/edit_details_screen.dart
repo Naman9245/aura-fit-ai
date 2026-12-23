@@ -1,15 +1,23 @@
 import 'package:aurafit/core/format.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
+import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/account/account_sheet.dart';
+import 'package:aurafit/features/account/ledged_page.dart';
 import 'package:aurafit/features/onboarding/onboarding_controller.dart';
+import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/height.dart';
 import 'package:aurafit/services/targets.dart';
-import 'package:aurafit/widgets/aura_background.dart';
+import 'package:aurafit/widgets/aura_icon.dart';
+import 'package:aurafit/widgets/cards.dart';
 import 'package:aurafit/widgets/choice_card.dart';
+import 'package:aurafit/widgets/keys.dart';
+import 'package:aurafit/widgets/motion.dart';
+import 'package:aurafit/widgets/sheet.dart';
+import 'package:aurafit/widgets/wheels.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -92,68 +100,87 @@ class _EditDetailsScreenState extends ConsumerState<EditDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final profile = _profile;
     final goal = _goal;
     final weightKg = _weightKg;
+    final streakGoal = ref.watch(streakGoalProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('My details')),
-      extendBodyBehindAppBar: true,
-      body: AuraBackground(
-        child: SafeArea(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : profile == null || goal == null || weightKg == null
-              ? const Center(child: Text('No profile saved yet.'))
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
-                  children: [
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Active daily target',
-                                    style: text.labelLarge?.copyWith(
-                                      color: AuraColors.muted,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${formatWhole(goal.caloriesKcal)} kcal · '
-                                    '${goal.proteinG} g protein',
-                                    style: text.titleLarge?.copyWith(
-                                      color: AuraColors.accent,
-                                    ),
-                                  ),
-                                ],
+      appBar: AppBar(title: const FitTitle('My details')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : profile == null || goal == null || weightKg == null
+          ? const Center(child: Text('No profile saved yet.'))
+          : ListView(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                8,
+                20,
+                28 + MediaQuery.paddingOf(context).bottom,
+              ),
+              children: [
+                AuraCard(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Your daily target',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                          ),
+                          if (_saving)
+                            const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
                               ),
                             ),
-                            if (_saving)
-                              const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                          ],
-                        ),
+                        ],
                       ),
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          CountUp(
+                            value: goal.caloriesKcal.toDouble(),
+                            fromZero: false,
+                            format: (v) => formatWhole(v.round()),
+                            style: AuraType.tall(
+                              54,
+                              color: AuraColors.volt,
+                              height: 0.9,
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              ' kcal · ${goal.proteinG} g protein',
+                              style: AuraType.body(16, color: AuraColors.soft),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ...[
+                    _DetailRow(
+                      label: 'Streak goal',
+                      value: '$streakGoal days',
+                      onTap: () => _editStreakGoal(context, streakGoal),
                     ),
-                    const SizedBox(height: 16),
                     _DetailRow(
                       label: 'Goal',
                       value: goal.goalType.label,
                       onTap: () => _pickOption<GoalType>(
                         context,
                         title: 'Main goal',
+                        says: 'What’s the goal?',
                         options: GoalType.values,
                         selected: goal.goalType,
                         describe: (o) => o.description,
@@ -186,6 +213,7 @@ class _EditDetailsScreenState extends ConsumerState<EditDetailsScreen> {
                       onTap: () => _pickOption<ActivityLevel>(
                         context,
                         title: 'Activity level',
+                        says: 'Be honest!',
                         options: ActivityLevel.values,
                         selected: profile.activityLevel,
                         describe: (o) => o.description,
@@ -197,15 +225,17 @@ class _EditDetailsScreenState extends ConsumerState<EditDetailsScreen> {
                       value: profile.dietType?.label ?? 'Not set',
                       onTap: () => _editDiet(context, profile.dietType),
                     ),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: () => exportMyData(context, ref),
-                      child: const Text('Export my data'),
-                    ),
-                  ],
+                  ].expand((row) => [row, const Divider()]).toList()
+                  ..removeLast(),
+                const SizedBox(height: 16),
+                AuraKey(
+                  'Export my data',
+                  icon: AuraIcons.download,
+                  tone: KeyTone.ice,
+                  onPressed: () => exportMyData(context, ref),
                 ),
-        ),
-      ),
+              ],
+            ),
     );
   }
 
@@ -223,154 +253,127 @@ class _EditDetailsScreenState extends ConsumerState<EditDetailsScreen> {
   Future<void> _pickOption<T extends StoredOption>(
     BuildContext context, {
     required String title,
+    required String says,
     required List<T> options,
     required T selected,
     String Function(T)? describe,
     required Future<void> Function(T) onPick,
   }) async {
-    final chosen = await showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AuraColors.surface,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 16),
-              for (final option in options)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: ChoiceCard(
-                    title: option.label,
-                    subtitle: describe?.call(option),
-                    selected: option == selected,
-                    onTap: () => Navigator.of(context).pop(option),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+    final chosen = await _pick<T>(
+      context,
+      title: title,
+      says: says,
+      options: [for (final o in options) (o, o.label, describe?.call(o))],
+      isSelected: (option) => option == selected,
     );
-    if (chosen != null) await onPick(chosen);
+    if (chosen != null) await onPick(chosen.value);
+  }
+
+  /// A sheet of answers, with Josh asking. Null when it's closed instead.
+  Future<({T value})?> _pick<T>(
+    BuildContext context, {
+    required String title,
+    required String says,
+    required List<(T, String, String?)> options,
+    required bool Function(T option) isSelected,
+  }) => showAuraSheet<({T value})>(
+    context,
+    says: says,
+    builder: (context) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHead(title),
+        const SizedBox(height: 6),
+        for (final (value, label, line) in options) ...[
+          const SizedBox(height: 8),
+          ChoiceCard(
+            title: label,
+            subtitle: line,
+            selected: isSelected(value),
+            onTap: () {
+              HapticFeedback.selectionClick().ignore();
+              Navigator.of(context).pop((value: value));
+            },
+          ),
+        ],
+      ],
+    ),
+  );
+
+  Future<void> _editStreakGoal(BuildContext context, int current) async {
+    final chosen = await _pick<int>(
+      context,
+      title: 'How long a streak?',
+      says: 'Dream big!',
+      options: [
+        for (final days in StreakGoal.choices)
+          (
+            days,
+            '$days days',
+            days == jeetFromDay ? 'All the way to Jeet' : null,
+          ),
+      ],
+      isSelected: (days) => days == current,
+    );
+    if (chosen == null) return;
+    await ref.read(streakGoalProvider.notifier).set(chosen.value);
   }
 
   Future<void> _editSex(BuildContext context, Sex? current) async {
-    final result = await showModalBottomSheet<({bool picked, Sex? sex})>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: AuraColors.surface,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Sex', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 16),
-              for (final sex in Sex.values)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: ChoiceCard(
-                    title: sex.label,
-                    selected: current == sex,
-                    onTap: () =>
-                        Navigator.of(context).pop((picked: true, sex: sex)),
-                  ),
-                ),
-              ChoiceCard(
-                title: 'I\'d rather not say',
-                selected: current == null,
-                onTap: () =>
-                    Navigator.of(context).pop((picked: true, sex: null)),
-              ),
-            ],
-          ),
+    final chosen = await _pick<Sex?>(
+      context,
+      title: 'Sex',
+      says: 'Just for the maths!',
+      options: [
+        for (final sex in Sex.values) (sex, sex.label, null),
+        (
+          null,
+          'I’d rather not say',
+          'We’ll use the middle of the two, and the higher safe minimum.',
         ),
-      ),
+      ],
+      isSelected: (sex) => sex == current,
     );
-    if (result != null && result.picked) {
-      await _save(updateSex: true, sex: result.sex);
-    }
+    if (chosen != null) await _save(updateSex: true, sex: chosen.value);
   }
 
   Future<void> _editDiet(BuildContext context, DietType? current) async {
-    final result = await showModalBottomSheet<({bool picked, DietType? diet})>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: AuraColors.surface,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Diet', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 16),
-              for (final diet in DietType.values)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: ChoiceCard(
-                    title: diet.label,
-                    selected: current == diet,
-                    onTap: () =>
-                        Navigator.of(context).pop((picked: true, diet: diet)),
-                  ),
-                ),
-              if (current != null)
-                Align(
-                  alignment: Alignment.center,
-                  child: TextButton(
-                    onPressed: () =>
-                        Navigator.of(context).pop((picked: true, diet: null)),
-                    child: const Text('Clear choice'),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+    final chosen = await _pick<DietType?>(
+      context,
+      title: 'Diet',
+      says: 'Now, the food!',
+      options: [
+        for (final diet in DietType.values) (diet, diet.label, null),
+        if (current != null) (null, 'No answer', null),
+      ],
+      isSelected: (diet) => diet == current,
     );
-    if (result != null && result.picked) {
-      await _save(updateDiet: true, diet: result.diet);
-    }
+    if (chosen != null) await _save(updateDiet: true, diet: chosen.value);
   }
 
   Future<void> _editWeight(BuildContext context, double currentKg) async {
-    final saved = await showModalBottomSheet<double>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AuraColors.surface,
+    final saved = await showAuraSheet<double>(
+      context,
+      says: 'I’m not looking!',
+      shy: true,
       builder: (context) => _WeightSheet(initialKg: currentKg),
     );
     if (saved != null) await _save(weightKg: saved);
   }
 
   Future<void> _editHeight(BuildContext context, double currentCm) async {
-    final saved = await showModalBottomSheet<double>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AuraColors.surface,
+    final saved = await showAuraSheet<double>(
+      context,
+      says: 'Stand up tall!',
       builder: (context) => _HeightSheet(initialCm: currentCm),
     );
     if (saved != null) await _save(heightCm: saved);
   }
 
   Future<void> _editBirthDate(BuildContext context, DateTime current) async {
-    final saved = await showModalBottomSheet<DateTime>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AuraColors.surface,
+    final saved = await showAuraSheet<DateTime>(
+      context,
+      says: 'When’s the big day?',
       builder: (context) => _BirthDateSheet(initial: current),
     );
     if (saved != null) await _save(birthDate: saved);
@@ -389,41 +392,33 @@ class _DetailRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Card(
-        child: InkWell(
-          borderRadius: const BorderRadius.all(Radius.circular(24)),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        style: text.labelLarge?.copyWith(
-                          color: AuraColors.muted,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(value, style: text.titleMedium),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right, color: AuraColors.muted),
-              ],
+  Widget build(BuildContext context) => MergeSemantics(
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: const BorderRadius.all(Radius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 62),
+        child: Row(
+          children: [
+            Text(
+              label,
+              style: AuraType.body(16, height: 1.3, color: AuraColors.soft),
             ),
-          ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                value,
+                textAlign: TextAlign.end,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            const SizedBox(width: 10),
+            const AuraIcon(AuraIcons.right, size: 20),
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _DecimalInputFormatter extends TextInputFormatter {
@@ -450,65 +445,34 @@ class _WeightSheet extends StatefulWidget {
 }
 
 class _WeightSheetState extends State<_WeightSheet> {
-  late final _controller = TextEditingController(
-    text: formatDecimal(widget.initialKg, places: 1),
-  );
+  late double _kg = widget.initialKg;
 
   @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  double? get _valid {
-    final v = double.tryParse(_controller.text);
-    return v != null && v >= minWeightKg && v <= maxWeightKg ? v : null;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final valid = _valid;
-    final problem = _controller.text.isNotEmpty && valid == null
-        ? 'Between ${formatDecimal(minWeightKg)} and ${formatDecimal(maxWeightKg)} kg'
-        : null;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        0,
-        24,
-        MediaQuery.viewInsetsOf(context).bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Weight', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [_DecimalInputFormatter()],
-            decoration: InputDecoration(
-              labelText: 'Weight',
-              suffixText: 'kg',
-              errorText: problem,
-            ),
-            onChanged: (_) => setState(() {}),
-            onSubmitted: (_) =>
-                valid == null ? null : Navigator.of(context).pop(valid),
-          ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: valid == null
-                ? null
-                : () => Navigator.of(context).pop(valid),
-            child: const Text('Save weight'),
-          ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SectionHead('Weight'),
+      const SizedBox(height: 14),
+      SpinWheel(
+        steps: [
+          for (
+            var tenths = (minWeightKg * 10).round();
+            tenths <= (maxWeightKg * 10).round();
+            tenths++
+          )
+            tenths / 10,
         ],
+        value: _kg,
+        unit: 'kg',
+        places: 1,
+        above: minWeightKg - 0.01,
+        max: maxWeightKg,
+        onChanged: (kg) => setState(() => _kg = kg),
       ),
-    );
-  }
+      const SizedBox(height: 16),
+      AuraKey('Save weight', onPressed: () => Navigator.of(context).pop(_kg)),
+    ],
+  );
 }
 
 class _HeightSheet extends StatefulWidget {
@@ -564,101 +528,87 @@ class _HeightSheetState extends State<_HeightSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        0,
-        24,
-        MediaQuery.viewInsetsOf(context).bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Height', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 16),
-          SegmentedButton<HeightUnit>(
-            segments: const [
-              ButtonSegment(
-                value: HeightUnit.feetInches,
-                label: Text('ft + in'),
-              ),
-              ButtonSegment(value: HeightUnit.cm, label: Text('cm')),
-            ],
-            selected: {_unit},
-            showSelectedIcon: false,
-            onSelectionChanged: (s) {
-              final next = s.single;
-              final current = _valueCm;
-              if (current != null) {
-                _cm.text = formatDecimal(current, places: 1);
-                final f = feetInchesFromCm(current);
-                _feet.text = f.feet.toString();
-                _inches.text = f.inches.toString();
-              }
-              setState(() => _unit = next);
-            },
-          ),
-          const SizedBox(height: 16),
-          if (_unit == HeightUnit.cm)
-            TextField(
-              controller: _cm,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              inputFormatters: [_DecimalInputFormatter()],
-              decoration: const InputDecoration(
-                labelText: 'Height',
-                suffixText: 'cm',
-              ),
-              onChanged: (_) => _recompute(),
-            )
-          else
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _feet,
-                    autofocus: true,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(1),
-                    ],
-                    decoration: const InputDecoration(
-                      labelText: 'Feet',
-                      suffixText: 'ft',
-                    ),
-                    onChanged: (_) => _recompute(),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _inches,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: [_DecimalInputFormatter()],
-                    decoration: const InputDecoration(
-                      labelText: 'Inches',
-                      suffixText: 'in',
-                    ),
-                    onChanged: (_) => _recompute(),
-                  ),
-                ),
-              ],
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHead('Height'),
+        const SizedBox(height: 14),
+        AuraSeg<HeightUnit>(
+          expand: true,
+          options: const {
+            HeightUnit.feetInches: 'Feet and inches',
+            HeightUnit.cm: 'Centimetres',
+          },
+          selected: _unit,
+          onSelect: (next) {
+            final current = _valueCm;
+            if (current != null) {
+              _cm.text = formatDecimal(current, places: 1);
+              final f = feetInchesFromCm(current);
+              _feet.text = f.feet.toString();
+              _inches.text = f.inches.toString();
+            }
+            setState(() => _unit = next);
+          },
+        ),
+        const SizedBox(height: 16),
+        if (_unit == HeightUnit.cm)
+          TextField(
+            controller: _cm,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [_DecimalInputFormatter()],
+            decoration: const InputDecoration(
+              labelText: 'Height',
+              suffixText: 'cm',
             ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _valueCm == null
-                ? null
-                : () => Navigator.of(context).pop(_valueCm),
-            child: const Text('Save height'),
+            onChanged: (_) => _recompute(),
+          )
+        else
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _feet,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(1),
+                  ],
+                  decoration: const InputDecoration(
+                    labelText: 'Feet',
+                    suffixText: 'ft',
+                  ),
+                  onChanged: (_) => _recompute(),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: _inches,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [_DecimalInputFormatter()],
+                  decoration: const InputDecoration(
+                    labelText: 'Inches',
+                    suffixText: 'in',
+                  ),
+                  onChanged: (_) => _recompute(),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        const SizedBox(height: 16),
+        AuraKey(
+          'Save height',
+          onPressed: _valueCm == null
+              ? null
+              : () => Navigator.of(context).pop(_valueCm),
+        ),
+      ],
     );
   }
 }
@@ -704,7 +654,7 @@ class _BirthDateSheetState extends State<_BirthDateSheet> {
     }
     final date = DateTime(y, m, d);
     final real = date.year == y && date.month == m && date.day == d;
-    final problem = real ? birthDateProblem(date) : 'That date doesn\'t exist';
+    final problem = real ? birthDateProblem(date) : 'That date doesn’t exist.';
     setState(() {
       _problem = problem;
       _date = problem == null ? date : null;
@@ -713,79 +663,67 @@ class _BirthDateSheetState extends State<_BirthDateSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        0,
-        24,
-        MediaQuery.viewInsetsOf(context).bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Birth date', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _day,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(2),
-                  ],
-                  decoration: const InputDecoration(labelText: 'Day'),
-                  onChanged: (_) => _changed(),
-                ),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHead('Birth date'),
+        const SizedBox(height: 14),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _day,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(2),
+                ],
+                decoration: const InputDecoration(labelText: 'Day'),
+                onChanged: (_) => _changed(),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  controller: _month,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(2),
-                  ],
-                  decoration: const InputDecoration(labelText: 'Month'),
-                  onChanged: (_) => _changed(),
-                ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                controller: _month,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(2),
+                ],
+                decoration: const InputDecoration(labelText: 'Month'),
+                onChanged: (_) => _changed(),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 2,
-                child: TextField(
-                  controller: _year,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(4),
-                  ],
-                  decoration: const InputDecoration(labelText: 'Year'),
-                  onChanged: (_) => _changed(),
-                ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: TextField(
+                controller: _year,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(4),
+                ],
+                decoration: const InputDecoration(labelText: 'Year'),
+                onChanged: (_) => _changed(),
               ),
-            ],
-          ),
-          if (_problem != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _problem!,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: AuraColors.error),
             ),
           ],
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _date == null
-                ? null
-                : () => Navigator.of(context).pop(_date),
-            child: const Text('Save birth date'),
-          ),
+        ),
+        if (_problem != null) ...[
+          const SizedBox(height: 8),
+          FormProblem(_problem!),
         ],
-      ),
+        const SizedBox(height: 16),
+        AuraKey(
+          'Save birth date',
+          onPressed: _date == null
+              ? null
+              : () => Navigator.of(context).pop(_date),
+        ),
+      ],
     );
   }
 }

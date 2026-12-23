@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/features/nutrition/log_meal_screen.dart';
+import 'package:aurafit/widgets/buddy_host.dart';
+import 'package:aurafit/widgets/keys.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -36,16 +38,13 @@ class DaySwitch extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return SegmentedButton<bool>(
-      showSelectedIcon: false,
-      segments: const [
-        ButtonSegment(value: true, label: Text('Yesterday')),
-        ButtonSegment(value: false, label: Text('Today')),
-      ],
-      selected: {!isToday},
-      onSelectionChanged: (choice) => ref
-          .read(viewingYesterdayProvider.notifier)
-          .show(yesterday: choice.first),
+    return AuraSeg<bool>(
+      options: const {true: 'Yesterday', false: 'Today'},
+      selected: !isToday,
+      onSelect: (yesterday) {
+        HapticFeedback.selectionClick().ignore();
+        ref.read(viewingYesterdayProvider.notifier).show(yesterday: yesterday);
+      },
     );
   }
 }
@@ -77,6 +76,8 @@ Future<bool> openMealLogger(BuildContext context, LogMealArgs args) async {
   final messenger = ScaffoldMessenger.of(context);
   final result = await context.push<UndoAction>(Routes.logMeal, extra: args);
   if (result == null) return false;
+  // Whoever's on the tab eats what was logged, once the page has closed.
+  StageHand.feedWhenBack();
   showUndoOn(messenger, result);
   return true;
 }
