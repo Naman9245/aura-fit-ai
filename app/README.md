@@ -49,6 +49,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `tool/screenshots_test.dart` | Draws every screen, at normal and large text |
 | `tool/story_frames_test.dart` | Plays the opening, day 60 and the start of the app, frame by frame, to `build/story/` |
 | `tool/render_buddies_test.dart` | Draws Josh and Jeet in poses and through their scenes, to `build/buddies/` |
+| `tool/time_buddies.py` | Times the drawing of Josh and Jeet on a connected phone's graphics chip, off the screen, and compares the pictures with the last kept run |
 | `tool/build_fonts.py` | Cuts the fonts down to the letters and widths the app uses |
 | `tool/render_icon_test.dart` | Draws the launcher icon, and the two of them for the home-screen widget |
 
