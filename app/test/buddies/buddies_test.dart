@@ -1,0 +1,333 @@
+import 'dart:math' as math;
+
+import 'package:aurafit/buddies/art.dart';
+import 'package:aurafit/buddies/buddy.dart';
+import 'package:aurafit/buddies/gaze.dart';
+import 'package:aurafit/buddies/maths.dart';
+import 'package:aurafit/buddies/play.dart';
+import 'package:aurafit/buddies/scenes.dart';
+import 'package:aurafit/buddies/shape.dart';
+import 'package:aurafit/buddies/stage.dart';
+import 'package:aurafit/buddies/stages.dart';
+import 'package:aurafit/features/opening/shutter.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Every number the drawing code gets has to be a real one: a single NaN
+/// makes him vanish.
+void _expectSound(Buddy buddy, String when) {
+  buddy.pack();
+  for (final (i, number) in buddy.packed.indexed) {
+    expect(number.isFinite, isTrue, reason: '${buddy.who.name}, $when: $i');
+  }
+  expect(buddy.high.y, greaterThan(buddy.low.y));
+}
+
+/// Plays [play] on until nothing's happening, and says how long it took.
+double _playOut(Play play, {double atMost = 30}) {
+  final start = play.t;
+  while (play.busy) {
+    play.step(1 / 60);
+    expect(play.t - start, lessThan(atMost), reason: 'it never ends');
+    for (final buddy in play.who) {
+      if (buddy.visible) _expectSound(buddy, 'at ${play.t}');
+    }
+  }
+  return play.t - start;
+}
+
+class _Hauling extends ShutterStage {
+  _Hauling(Who who) : super(random: math.Random(4)) {
+    buddy = Buddy(who, random: random);
+    play.who = [buddy];
+    resized(const Size(412, 915));
+  }
+
+  late final Buddy buddy;
+
+  @override
+  Lens get lens => Lens(ox: w / 2, oy: h * 0.68, ppm: 185);
+
+  /// Where the bar he pulls is, in metres.
+  double get barAt => (lens.oy - bar.x) / lens.ppm;
+}
+
+/// Somebody breathing, who counts how often he's moved on.
+class _Ticking extends Stage {
+  _Ticking() : super(random: math.Random(1)) {
+    play.who = [Buddy(Who.josh, random: random)];
+  }
+
+  int moves = 0;
+
+  @override
+  bool get mustRun => true;
+
+  // He waves to nobody now and then, which doesn't keep him up.
+  @override
+  void everyStep(double h) {
+    super.everyStep(h);
+    _since += h;
+    if (_since < 5) return;
+    _since = 0;
+    wake(0.4, true);
+  }
+
+  double _since = 0;
+
+  @override
+  Lens get lens => const Lens(ox: 100, oy: 200, ppm: 100);
+
+  @override
+  void advance(double dt, Offset origin) {
+    moves++;
+    super.advance(dt, origin);
+  }
+}
+
+void main() {
+  test('a spring goes a little past, then rests where it was sent', () {
+    final spring = Spring(0, 20, 0.4)..to(1);
+    var furthest = 0.0;
+    for (var i = 0; i < 480; i++) {
+      spring.step(1 / 240);
+      furthest = math.max(furthest, spring.x);
+    }
+    expect(furthest, inInclusiveRange(1.1, 1.4));
+    expect(spring.x, closeTo(1, 0.001));
+    expect(spring.v, closeTo(0, 0.01));
+  });
+
+  group('jumping', () {
+    for (final who in Who.values) {
+      test('${who.name} lands where he meant to, and squashes', () {
+        final buddy = Buddy(who, random: math.Random(1))..jump(0.3, 0.5);
+        expect(buddy.air, isTrue);
+        var highest = 0.0;
+        var flattest = 1.0;
+        for (var i = 0; i < 480; i++) {
+          buddy.step(1 / 240);
+          highest = math.max(highest, buddy.y);
+          flattest = math.min(flattest, buddy.sp.squash.x);
+        }
+        expect(highest, closeTo(0.3, 0.02));
+        expect(buddy.air, isFalse);
+        expect(buddy.y, closeTo(0, 0.001));
+        expect(buddy.x, closeTo(0.5, 0.01));
+        expect(flattest, lessThan(0.95));
+        _expectSound(buddy, 'after a jump');
+      });
+    }
+  });
+
+  group('the scenes play to the end', () {
+    test('the treadmill: every line in order, and the belt speeds up', () {
+      final play = Play();
+      final josh = Buddy(Who.josh, random: math.Random(2));
+      final jeet = Buddy(Who.jeet, random: math.Random(3))..visible = false;
+      final mill = Mill();
+      final fx = Fx(random: math.Random(4));
+      play.who = [josh, jeet];
+      final cues = <Cue>[];
+      play.go(millScene(play, josh, jeet, mill, fx, cues.add));
+      expect(_playOut(play), inInclusiveRange(10, 18));
+      expect(
+        cues.where((c) => c.words.isNotEmpty),
+        Cue.values.where((c) => c.words.isNotEmpty),
+      );
+      expect(mill.speed, 20);
+      expect(jeet.visible, isTrue);
+    });
+
+    test('the push: Josh ends up off the screen, and Jeet in the middle', () {
+      final play = Play();
+      final josh = Buddy(Who.josh, random: math.Random(2));
+      final jeet = Buddy(Who.jeet, random: math.Random(3))..visible = false;
+      play.who = [josh, jeet];
+      final cues = <Cue>[];
+      play.go(
+        pushScene(play, josh, jeet, Fx(random: math.Random(4)), cues.add),
+      );
+      expect(_playOut(play), inInclusiveRange(3, 7));
+      expect(cues, [Cue.start, Cue.hit, Cue.thud]);
+      expect(josh.visible, isFalse);
+      expect(josh.x, greaterThan(2));
+      expect(jeet.x, closeTo(0, 0.1));
+    });
+
+    test('day 60: Josh leaves with his suitcase, and it\'s Jeet\'s turn', () {
+      final play = Play();
+      final josh = Buddy(Who.josh, random: math.Random(2));
+      final jeet = Buddy(Who.jeet, random: math.Random(3));
+      play.who = [josh, jeet];
+      final cues = <Cue>[];
+      play.go(
+        sixtyScene(play, josh, jeet, Fx(random: math.Random(4)), cues.add),
+      );
+      expect(josh.gear, Gear.suitcase);
+      expect(_playOut(play), inInclusiveRange(4, 9));
+      expect(cues, [Cue.sixty, Cue.onABreak, Cue.slap, Cue.myTurn, Cue.done]);
+      expect(josh.visible, isFalse);
+      expect(jeet.visible, isTrue);
+    });
+  });
+
+  group('pulling the app down', () {
+    for (final who in Who.values) {
+      for (final heaves in [0, 1, 2]) {
+        test('${who.name}, $heaves heaves: his hands never leave the bar', () {
+          final stage = _Hauling(who);
+          final buddy = stage.buddy;
+          stage.play.go(stage.haul(buddy, heaves: heaves));
+          var held = 0;
+          while (!stage.landed) {
+            stage.play.step(1 / 120);
+            expect(stage.play.t, lessThan(6));
+            if (!buddy.hands.every((h) => h.stick)) continue;
+            held++;
+            for (final hand in buddy.hands) {
+              expect(hand.p.y, closeTo(stage.barAt - 0.035, 0.03));
+            }
+            // And the rest of him hangs under it.
+            expect(buddy.y, lessThan(stage.barAt - 0.9));
+          }
+          expect(held, greaterThan(40));
+          expect(stage.bar.x, closeTo(stage.h, 4));
+          stage.dispose();
+        });
+      }
+    }
+  });
+
+  group('on the app\'s screens', () {
+    void run(Stage stage, [double seconds = 2]) {
+      for (var t = 0.0; t < seconds; t += 1 / 60) {
+        stage.advance(1 / 60, Offset.zero);
+        for (final buddy in stage.play.who) {
+          if (buddy.visible) _expectSound(buddy, 'on $stage');
+        }
+      }
+    }
+
+    for (final who in Who.values) {
+      test('${who.name} holds the edge he looks over', () {
+        final stage = LedgeStage(who, random: math.Random(5))
+          ..resized(const Size(380, 90))
+          ..up();
+        run(stage);
+        expect(stage.buddy.gripping, isTrue);
+        for (final hand in stage.buddy.hands) {
+          expect(hand.p.y, closeTo(0.03, 0.02), reason: 'on the edge');
+        }
+        // Along it, a bite, a cheer, and away.
+        stage.to(0.9);
+        run(stage);
+        expect(stage.buddy.x * stage.ppm, closeTo(stage.x, 2));
+        stage
+          ..gulp()
+          ..cheer();
+        run(stage);
+        stage.down();
+        run(stage);
+        expect(stage.buddy.y, lessThan(stage.buddy.floor - 0.8));
+        stage.dispose();
+      });
+
+      test('${who.name} walks along the bar, and nobody\'s there before he '
+          'comes in', () {
+        final stage = StandStage(who, random: math.Random(6))
+          ..at = 0.2
+          ..resized(const Size(340, 180));
+        expect(stage.buddy.visible, isFalse);
+        stage.up();
+        run(stage);
+        expect(stage.buddy.visible, isTrue);
+        stage.to(0.8);
+        run(stage, 3);
+        expect(stage.buddy.x * stage.ppm, closeTo(stage.x, 2));
+        stage
+          ..gulp()
+          ..cheer();
+        run(stage);
+        stage.dispose();
+      });
+
+      for (final act in SoloAct.values) {
+        test('${who.name} on his own: ${act.name}', () {
+          final stage = SoloStage(who, act: act, random: math.Random(7))
+            ..resized(const Size(200, 190))
+            ..up();
+          run(stage, 4);
+          stage.poke();
+          run(stage, 1);
+          stage.dispose();
+        });
+      }
+    }
+  });
+
+  testWidgets('left alone he slows down, then stands still until a touch', (
+    tester,
+  ) async {
+    final stage = _Ticking();
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: GazeArea(child: StageView(stage: stage)),
+      ),
+    );
+    Future<int> movesIn(int seconds) async {
+      final before = stage.moves;
+      for (var i = 0; i < seconds * 60; i++) {
+        await tester.pump(const Duration(microseconds: 16667));
+      }
+      return stage.moves - before;
+    }
+
+    // Breathing: about half of the screen's frames.
+    expect(await movesIn(4), inInclusiveRange(110, 130));
+    await movesIn(18);
+    expect(await movesIn(4), inInclusiveRange(50, 66));
+    await movesIn(40);
+    expect(await movesIn(2), 0);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    // Any touch, and he's back at full speed.
+    await tester.tapAt(const Offset(50, 50));
+    await tester.pump();
+    expect(await movesIn(2), inInclusiveRange(110, 121));
+    await tester.pumpWidget(const SizedBox());
+    stage.dispose();
+  });
+
+  group('how sharp he\'s drawn', () {
+    setUp(Sharpness.now.reset);
+    tearDown(Sharpness.now.reset);
+
+    test('small, he\'s always at his sharpest', () {
+      expect(Sharpness.now.pick(90000), 1);
+    });
+
+    test('slow frames bring it down, smooth ones bring it back', () {
+      const huge = 2.4e6;
+      for (var i = 0; i < 40; i++) {
+        Sharpness.now.pick(huge);
+      }
+      final before = Sharpness.now.budget;
+      for (var i = 0; i < 40; i++) {
+        Sharpness.now
+          ..pace(34, 1000 / 60)
+          ..pick(huge);
+      }
+      final slow = Sharpness.now.budget;
+      expect(slow, lessThan(before));
+      expect(Sharpness.now.pick(huge), greaterThanOrEqualTo(0.2));
+      for (var i = 0; i < 400; i++) {
+        Sharpness.now
+          ..pace(16.6, 1000 / 60)
+          ..pick(huge);
+      }
+      expect(Sharpness.now.budget, greaterThan(slow));
+    });
+  });
+}
