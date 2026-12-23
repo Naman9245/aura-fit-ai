@@ -46,6 +46,23 @@ const _months = [
 String formatDate(DateTime date) =>
     '${date.day} ${_months[date.month - 1]} ${date.year}';
 
+const _weekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
+/// A weekday's name: "Thursday".
+String weekdayName(DateTime date) => _weekdays[date.weekday - 1];
+
+/// A day as you'd say it: "Thursday, 24 December".
+String formatDay(DateTime date) =>
+    '${weekdayName(date)}, ${formatDayMonth(date)}';
+
 /// A month's name: "March".
 String monthName(int month) => _months[month - 1];
 

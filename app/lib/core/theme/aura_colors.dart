@@ -1,62 +1,64 @@
 import 'package:flutter/painting.dart';
 
-/// The trainer design's dark look: a soft near-black with bright cards.
+/// The new look: white, with electric blue for what you tap, what you've
+/// picked and the numbers that matter, and pale ice for the cards. Josh and
+/// Jeet are the only other blue things on a screen.
 ///
-/// Text colours all pass WCAG AA on [black], [surface] and [surfaceStrong]:
-/// [foreground] is 16:1 on [black], [muted] 9.2:1 on [black] and 7:1 on
-/// [surfaceStrong], and [accent] 6.9:1 on [black]. Buttons put [black] text
-/// on [accent], since white on orange would only reach 2.9:1.
+/// Text passes WCAG AA wherever it's used: [ink] is 19:1 on [white] and 16:1
+/// on [ice], [volt] 7.7:1 and 6.6:1, [soft] 7.4:1 and 6.3:1, and [onVolt] is
+/// 5.2:1 on [volt]. [hint] (3.6:1) is only for placeholders and for things
+/// that aren't on yet.
 abstract final class AuraColors {
-  /// The background.
-  static const black = Color(0xFF17151F);
+  /// Every screen's background.
+  static const white = Color(0xFFFFFFFF);
 
-  /// Cards, fields and sheets.
-  static const surface = Color(0xFF24212E);
+  /// Buttons, anything picked, page titles and key numbers.
+  static const volt = Color(0xFF0628FD);
 
-  /// Tiles inside a card, and progress tracks.
-  static const surfaceStrong = Color(0xFF2F2B3B);
+  /// Progress tracks on a [volt] card.
+  static const deep = Color(0xFF0419C4);
 
-  /// Buttons, the selected tab and key numbers.
-  static const accent = Color(0xFFFF7A00);
+  /// Cards, fields, chips and speech bubbles.
+  static const ice = Color(0xFFE8EDFE);
 
-  /// Links and secondary highlights: 8.8:1 on [black].
-  static const accentSoft = Color(0xFFFF9F43);
+  /// Progress tracks, fine lines and buttons that are off.
+  static const mist = Color(0xFFD3DCFD);
 
-  /// Body text.
-  static const foreground = Color(0xFFF4F1EA);
+  /// Text.
+  static const ink = Color(0xFF060A33);
 
-  /// Secondary text and field outlines.
-  static const muted = Color(0xFFB9B4C7);
+  /// Quieter text.
+  static const soft = Color(0xFF4A5285);
 
-  /// Numbers that don't need reading, like days to come on the calendar:
-  /// 5.7:1 on [black].
-  static const faint = Color(0xFF948EA6);
+  /// Placeholders, and days that haven't come yet.
+  static const hint = Color(0xFF7C85B3);
 
-  /// The faint edge of a card: white at 8%.
-  static const border = Color(0x14FFFFFF);
+  /// Quieter text on [volt].
+  static const onVolt = Color(0xFFC9D3FF);
 
-  /// Field errors: 7.9:1 on [black].
-  static const error = Color(0xFFFF8A80);
+  /// The one button on an [ink] bar: Undo.
+  static const onInk = Color(0xFFAEBBFF);
 
-  // The bright cards. Text on any of them is [ink]: 9.95:1 on [sky], 6.5:1
-  // on [lilac], 11.5:1 on [mint], 13:1 on [yellow] and 6.9:1 on [accent].
+  /// What a field needs fixed: a calm amber brown, never red. 6:1 on
+  /// [white].
+  static const amber = Color(0xFF9C4A00);
 
-  /// Text and buttons on a bright card.
-  static const ink = Color(0xFF17151F);
+  /// The white veil over a screen that's behind a sheet or a dialog.
+  static const veil = Color(0xDBFFFFFF);
+}
 
-  /// Text on [ink]: 16:1.
-  static const paper = Color(0xFFF4F1EA);
+/// The soft blue light under things that float over the page.
+abstract final class AuraShadows {
+  static const lift = [
+    BoxShadow(color: Color(0x290628FD), offset: Offset(0, 10), blurRadius: 28),
+  ];
 
-  /// The card behind Josh when it isn't dark: his fur stands out on it.
-  static const sky = Color(0xFF8EC5FF);
+  static const bar = [
+    BoxShadow(color: Color(0x3D0628FD), offset: Offset(0, 18), blurRadius: 44),
+  ];
 
-  /// Lilac cards with no Josh on them.
-  static const lilac = Color(0xFF9B8CFF);
-
-  /// Lilac behind Josh: his fur gets lost on [lilac].
-  static const lilacLight = Color(0xFFCDC4FF);
-
-  static const mint = Color(0xFF7EE0C3);
-
-  static const yellow = Color(0xFFFFD66B);
+  /// Above a sheet's top edge.
+  static const sheet = [
+    BoxShadow(color: Color(0x240628FD), offset: Offset(0, -8), blurRadius: 36),
+  ];
 }

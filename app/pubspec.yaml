@@ -1,8 +1,8 @@
 name: aurafit
-description: "AURA FIT AI: log Indian meals in under a minute and get safe, personal targets."
+description: "AURA FIT AI: log a day of meals in under a minute, train with a plan, and get safe, personal targets."
 publish_to: 'none'
 
-version: 0.2.0+2
+version: 0.3.0+3
 
 environment:
   sdk: ^3.13.7
@@ -37,31 +37,48 @@ flutter:
   uses-material-design: true
   assets:
     - assets/foods.json
-    # 3D Josh's clips (tool/pack_josh3d.py packs them from design/josh3d).
-    - assets/josh3d/hero/
-    - assets/josh3d/cub/
-    - assets/josh3d/toned/
-    - assets/josh3d/strong/
-    - assets/josh3d/beast/
-    - assets/fonts/OFL-BarlowCondensed.txt
-    - assets/fonts/OFL-DMSans.txt
+    # The picture of light that shades Josh and Jeet (lib/buddies/art.dart),
+    # and the opening's treadmill.
+    - assets/buddies/
+    - assets/fonts/OFL-AnekLatin.txt
+    - assets/fonts/OFL-Anybody.txt
 
-  # Both under the SIL Open Font License (the OFL files above, shown on the
-  # app's licence page). DM Sans for reading; Barlow Condensed ExtraBold for
-  # big capital headings and numbers (AuraType.display).
+  # Draws Josh and Jeet.
+  shaders:
+    - shaders/buddy.frag
+
+  # All under the SIL Open Font License (the OFL files above, shown on the
+  # app's licence page), made small by tool/build_fonts.py. Anybody comes in
+  # three widths: Josh's wide letters, the tall ones for numbers and Jeet (with
+  # a lighter cut for small ones), and the heavy middle one. Anek Latin is for
+  # reading.
   fonts:
-    - family: DMSans
+    - family: AnybodyWide
       fonts:
-        - asset: assets/fonts/DMSans-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/DMSans-Medium.ttf
-          weight: 500
-        - asset: assets/fonts/DMSans-Bold.ttf
-          weight: 700
-    - family: BarlowCondensed
-      fonts:
-        - asset: assets/fonts/BarlowCondensed-ExtraBold.ttf
+        - asset: assets/fonts/AnybodyWide.ttf
           weight: 800
+    - family: AnybodyTall
+      fonts:
+        - asset: assets/fonts/AnybodyTall.ttf
+          weight: 900
+    - family: AnybodySmall
+      fonts:
+        - asset: assets/fonts/AnybodySmall.ttf
+          weight: 800
+    - family: AnybodyBlack
+      fonts:
+        - asset: assets/fonts/AnybodyBlack.ttf
+          weight: 900
+    - family: AnekLatin
+      fonts:
+        - asset: assets/fonts/AnekLatin-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/AnekLatin-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/AnekLatin-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/AnekLatin-Bold.ttf
+          weight: 700
 
 # The launcher icons, from the images tool/render_icon_test.dart draws:
 #   dart run flutter_launcher_icons
@@ -70,6 +87,6 @@ flutter_launcher_icons:
   ios: false
   min_sdk_android: 26
   image_path: assets/icon/icon.png
-  adaptive_icon_background: "#050816"
+  adaptive_icon_background: "#FFFFFF"
   adaptive_icon_foreground: assets/icon/icon_foreground.png
   adaptive_icon_monochrome: assets/icon/icon_monochrome.png
