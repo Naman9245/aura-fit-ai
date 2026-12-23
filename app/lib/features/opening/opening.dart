@@ -102,12 +102,14 @@ class OpeningStage extends ShutterStage {
   final ValueNotifier<bool> named = ValueNotifier(false);
 
   /// The dot's height over the floor in pixels, its size, and how squashed
-  /// it is. No size: it isn't there.
-  double _dotY = 0;
+  /// it is. Until it moves it's where the launch screen left it, from the
+  /// very first frame. No size: it isn't there.
+  double? _dotY;
   double _dotR = openingDotRadius;
   double _dotFlat = 1;
 
   double get _floor => (h * 0.685).roundToDouble();
+  double get _start => _floor - h / 2;
   double get _ppm => math.min(190 * u, h * 0.215);
 
   @override
@@ -122,8 +124,7 @@ class OpeningStage extends ShutterStage {
     final full = cut == OpeningCut.full;
     final c = buddy;
     // It starts where the launch screen left it: the middle of the screen.
-    final start = _floor - h / 2;
-    _dotY = start;
+    final start = _start;
     // It waits for the phone to fade its launch screen away, or there would
     // be two of them for a moment.
     yield full ? 0.24 : 0.17;
@@ -193,7 +194,7 @@ class OpeningStage extends ShutterStage {
     final r = _dotR;
     canvas
       ..save()
-      ..translate(w / 2, _floor - _dotY)
+      ..translate(w / 2, _floor - (_dotY ?? _start))
       ..scale(1 / math.sqrt(_dotFlat), _dotFlat)
       ..drawCircle(Offset.zero, r, Paint()..color = AuraColors.volt)
       ..restore();

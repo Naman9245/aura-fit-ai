@@ -1,4 +1,6 @@
 import 'package:aurafit/buddies/shape.dart';
+import 'package:aurafit/buddies/stage.dart';
+import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/features/opening/opening.dart';
 import 'package:aurafit/features/opening/shutter.dart';
 import 'package:aurafit/widgets/buddy_host.dart';
@@ -126,6 +128,25 @@ void main() {
         });
       }
     }
+
+    testWidgets('the dot is where the launch screen left it, from the first '
+        'frame', (tester) async {
+      const opening = Opening(OpeningCut.quick);
+      await _pump(tester, opening: opening);
+      // Before anything has moved: one round blue dot in the very middle.
+      final screen = tester.getSize(find.byType(ShutterHost));
+      expect(
+        find.descendant(
+          of: find.byType(StageView),
+          matching: find.byType(CustomPaint),
+        ),
+        paints
+          ..translate(x: screen.width / 2, y: screen.height / 2)
+          ..scale()
+          ..circle(radius: openingDotRadius, color: AuraColors.volt),
+      );
+      await _playThrough(tester);
+    });
 
     testWidgets('the app only ever comes down, once he has hold of it', (
       tester,

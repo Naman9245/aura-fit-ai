@@ -280,7 +280,8 @@ class _StageViewState extends State<StageView>
     _last = now;
     if (first) return;
     final stage = widget.stage;
-    _alone = stage.alone ? _alone + ms / 1000 : 0;
+    // A tab that was hidden comes back with one long frame: it isn't a wait.
+    _alone = stage.alone ? _alone + math.min(ms, 100) / 1000 : 0;
     if (_alone > _restsAfter) {
       _resting = true;
       _ticker.stop();
