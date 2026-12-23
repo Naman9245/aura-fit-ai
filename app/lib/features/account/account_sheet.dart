@@ -395,13 +395,17 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
       context: context,
       useRootNavigator: true,
       barrierDismissible: false,
-      builder: (_) => const AlertDialog(
-        content: Row(
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(width: 20),
-            Expanded(child: Text('Deleting your account…')),
-          ],
+      // Back doesn't close it: what follows closes it, and the sheet.
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(width: 20),
+              Expanded(child: Text('Deleting your account…')),
+            ],
+          ),
         ),
       ),
     ),

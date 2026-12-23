@@ -51,11 +51,23 @@ class _StubSpeech implements SpeechInput {
   };
 }
 
+/// Takes its time over a glass of water, as a busy phone does.
+class _SlowLog extends LogRepository {
+  _SlowLog(super._db);
+
+  @override
+  Future<UndoAction> addWater({required DateTime day, int ml = 250}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    return super.addWater(day: day, ml: ml);
+  }
+}
+
 Future<AppDatabase> _pumpToday(
   WidgetTester tester, {
   _StubParseRemote? parseRemote,
   _StubSpeech? speech,
   Future<void> Function(AppDatabase db)? extraSeed,
+  bool slow = false,
 }) async {
   tester.view
     ..physicalSize = const Size(1080, 2400)
@@ -95,6 +107,7 @@ Future<AppDatabase> _pumpToday(
     ProviderScope(
       overrides: [
         appDatabaseProvider.overrideWithValue(db),
+        if (slow) logRepositoryProvider.overrideWithValue(_SlowLog(db)),
         foodRepositoryProvider.overrideWithValue(foodRepo),
         if (parseRemote != null)
           mealParseRemoteProvider.overrideWithValue(parseRemote),
@@ -144,6 +157,43 @@ Finder _typeItBox() =>
     find.widgetWithText(TextField, '2 toast, 1 bowl of chilli, salad');
 
 void main() {
+  testWidgets('a quick second tap, or back, while a sheet saves closes only '
+      'that sheet', (tester) async {
+    await withClock(Clock.fixed(testNow), () async {
+      await _pumpToday(tester, slow: true);
+      Future<void> openWater() async {
+        await _scrollTo(tester, find.text('250 ml'));
+        await tester.tap(find.bySemanticsLabel(RegExp('^Water, ')).first);
+        await tester.pumpAndSettle();
+        expect(find.text('Log water'), findsOneWidget);
+      }
+
+      void expectWater(String litres) {
+        expect(tester.takeException(), isNull);
+        expect(find.text('Log water'), findsNothing);
+        expect(find.byType(AuraTabBar), findsOneWidget);
+        expect(
+          find.bySemanticsLabel(RegExp('^Water, $litres L of')),
+          findsOneWidget,
+        );
+      }
+
+      final glass = find.bySemanticsLabel('Add 250 ml, Glass');
+      await openWater();
+      final at = tester.getCenter(glass);
+      await tester.tapAt(at);
+      await tester.tapAt(at);
+      await tester.pumpAndSettle();
+      expectWater('0.25');
+
+      await openWater();
+      await tester.tapAt(tester.getCenter(glass));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expectWater('0.5');
+    });
+  });
+
   testWidgets(
     'Today searches foods offline, switches oil level, edits/deletes entries, and undoes 250 ml water',
     (tester) async {

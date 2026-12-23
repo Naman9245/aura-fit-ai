@@ -204,7 +204,10 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     });
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!mounted) return;
-      if (_restLeft > Duration.zero) return setState(() {});
+      final left = _restLeft;
+      // Still all of it: the phone's clock was set back, so it counts from now.
+      if (left == length) _restUntil = clock.now().add(length);
+      if (left > Duration.zero) return setState(() {});
       HapticFeedback.heavyImpact().ignore();
       _skipRest();
     });
@@ -214,7 +217,8 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     final until = _restUntil;
     if (until == null) return Duration.zero;
     final left = until.difference(clock.now());
-    return left.isNegative ? Duration.zero : left;
+    if (left.isNegative) return Duration.zero;
+    return left > _restFor ? _restFor : left;
   }
 
   void _skipRest() {

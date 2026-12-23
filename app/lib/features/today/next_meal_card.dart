@@ -207,7 +207,7 @@ class _LogSuggestionState extends ConsumerState<_LogSuggestion> {
           'Logged ${suggestion.title.toLowerCase()} to '
           '${meal.label.toLowerCase()}',
     );
-    if (mounted) Navigator.of(context).pop(undo);
+    if (mounted) closeIfOpen(context, undo);
   }
 
   @override

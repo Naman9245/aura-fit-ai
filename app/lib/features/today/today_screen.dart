@@ -135,7 +135,7 @@ class _TodayBody extends ConsumerWidget {
             diet: profile?.dietType,
           )
         : null;
-    void undo(UndoAction action) => showUndo(context, action);
+    final undo = undoBar(context);
     final log = ref.read(logRepositoryProvider);
 
     return SafeArea(

@@ -724,7 +724,7 @@ class _StepsCard extends ConsumerWidget {
               day: today,
               summary: summary,
               goal: goalSteps,
-              onUndo: (action) => showUndo(context, action),
+              onUndo: undoBar(context),
             ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

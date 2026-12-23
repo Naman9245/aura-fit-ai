@@ -562,10 +562,11 @@ class _MealSectionCard extends ConsumerWidget {
                 fill: true,
                 onPressed: () async {
                   StageHand.feed(context);
+                  final offerUndo = undoBar(context);
                   final undo = await ref
                       .read(logRepositoryProvider)
                       .repeatYesterdayMeal(day: day, meal: meal);
-                  if (undo != null && context.mounted) showUndo(context, undo);
+                  if (undo != null) offerUndo(undo);
                 },
               ),
             ),
@@ -574,8 +575,9 @@ class _MealSectionCard extends ConsumerWidget {
             InkWell(
               borderRadius: const BorderRadius.all(Radius.circular(16)),
               onTap: () async {
+                final offerUndo = undoBar(context);
                 final undo = await showEditMealEntrySheet(context, entry);
-                if (undo != null && context.mounted) showUndo(context, undo);
+                if (undo != null) offerUndo(undo);
               },
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(0, 6, 6, 6),
@@ -622,63 +624,79 @@ class _MealSectionCard extends ConsumerWidget {
   }
 
   Future<void> _saveMealDialog(BuildContext context, WidgetRef ref) async {
-    final ctrl = TextEditingController(text: 'My ${meal.label.toLowerCase()}');
     final messenger = ScaffoldMessenger.of(context);
-    final saved = await showDialog<bool>(
+    final log = ref.read(logRepositoryProvider);
+    final name = await showDialog<String>(
       context: context,
-      builder: (dlgCtx) => AlertDialog(
-        title: const Text('Save this meal'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Name, like Gym breakfast',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dlgCtx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () async {
-              final name = ctrl.text.trim();
-              if (name.isEmpty) return;
-              final nav = Navigator.of(dlgCtx);
-              await ref
-                  .read(logRepositoryProvider)
-                  .saveMealTemplate(
-                    name: name,
-                    items: [
-                      for (final e in entries)
-                        SavedMealDraftItem(
-                          foodId: e.foodId,
-                          name: e.name,
-                          portionUnit: e.portionUnit,
-                          portionCount: e.portionCount,
-                          oilLevel: e.oilLevel,
-                          grams: e.grams,
-                          kcal: e.kcal,
-                          proteinG: e.proteinG,
-                          carbsG: e.carbsG,
-                          fatG: e.fatG,
-                        ),
-                    ],
-                  );
-              nav.pop(true);
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+      builder: (_) => _NameMealDialog('My ${meal.label.toLowerCase()}'),
     );
-    ctrl.dispose();
-    if (saved == true) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Saved to your meals.')),
-      );
-    }
+    if (name == null) return;
+    await log.saveMealTemplate(
+      name: name,
+      items: [
+        for (final e in entries)
+          SavedMealDraftItem(
+            foodId: e.foodId,
+            name: e.name,
+            portionUnit: e.portionUnit,
+            portionCount: e.portionCount,
+            oilLevel: e.oilLevel,
+            grams: e.grams,
+            kcal: e.kcal,
+            proteinG: e.proteinG,
+            carbsG: e.carbsG,
+            fatG: e.fatG,
+          ),
+      ],
+    );
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Saved to your meals.')),
+    );
   }
+}
+
+/// Asks what to call a saved meal, and closes with the name.
+class _NameMealDialog extends StatefulWidget {
+  const _NameMealDialog(this.name);
+
+  final String name;
+
+  @override
+  State<_NameMealDialog> createState() => _NameMealDialogState();
+}
+
+class _NameMealDialogState extends State<_NameMealDialog> {
+  late final _name = TextEditingController(text: widget.name);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final name = _name.text.trim();
+    if (name.isNotEmpty) Navigator.of(context).pop(name);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Save this meal'),
+    content: TextField(
+      controller: _name,
+      autofocus: true,
+      textInputAction: TextInputAction.done,
+      onSubmitted: (_) => _save(),
+      decoration: const InputDecoration(labelText: 'Name, like Gym breakfast'),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      TextButton(onPressed: _save, child: const Text('Save')),
+    ],
+  );
 }
 
 /// An entry's portion, oil, where its numbers came from, and its protein:

@@ -206,61 +206,60 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
   }
 
   Future<void> _openFoodSheet(FoodItem food) async {
-    final added = await showAuraSheet<_Added>(
+    final start = _startOf(food);
+    final entry = await showAuraSheet<NewMealEntry>(
       context,
-      builder: (context) => _FoodPortionSheet(
-        food: food,
-        meal: _meal,
-        day: _day,
-        start: startPortion(
-          food,
-          ref.read(lastPortionsProvider).value?[food.id],
-        ),
-      ),
+      builder: (_) =>
+          _FoodPortionSheet(food: food, meal: _meal, day: _day, start: start),
     );
-    if (added != null && mounted) setState(() => _tray.add(added));
+    if (entry != null) await _add(entry);
   }
 
-  /// Adds [food] in one tap, as it was last logged or its usual portion.
-  Future<void> _quickAdd(FoodItem food) async {
-    final start = startPortion(
-      food,
-      ref.read(lastPortionsProvider).value?[food.id],
-    );
+  /// [food] as it was last logged, or its usual portion.
+  ({String unit, double count, OilLevel oil}) _startOf(FoodItem food) =>
+      startPortion(food, ref.read(lastPortionsProvider).value?[food.id]);
+
+  /// Adds [food] in one tap, as it starts.
+  Future<void> _quickAdd(FoodItem food) {
+    final start = _startOf(food);
     final oil = hasCookingOil(food) ? start.oil : null;
     final calc = food.calculate(
       unit: start.unit,
       count: start.count,
       oilLevel: oil,
     );
-    final undo = await ref
-        .read(logRepositoryProvider)
-        .logEntry(
-          NewMealEntry(
-            foodId: food.id,
-            name: food.name,
-            meal: _meal,
-            day: _day,
-            portionUnit: start.unit,
-            portionCount: start.count,
-            oilLevel: oil,
-            grams: calc.grams,
-            kcal: calc.kcal,
-            proteinG: calc.proteinG,
-            carbsG: calc.carbsG,
-            fatG: calc.fatG,
-            source: EntrySource.search,
-          ),
-        );
+    return _add(
+      NewMealEntry(
+        foodId: food.id,
+        name: food.name,
+        meal: _meal,
+        day: _day,
+        portionUnit: start.unit,
+        portionCount: start.count,
+        oilLevel: oil,
+        grams: calc.grams,
+        kcal: calc.kcal,
+        proteinG: calc.proteinG,
+        carbsG: calc.carbsG,
+        fatG: calc.fatG,
+        source: EntrySource.search,
+      ),
+    );
+  }
+
+  /// Logs [entry], and puts it on the tray.
+  Future<void> _add(NewMealEntry entry) async {
+    if (!mounted) return;
+    final undo = await ref.read(logRepositoryProvider).logEntry(entry);
     if (!mounted) return;
     HapticFeedback.selectionClick().ignore();
     setState(
       () => _tray.add(
         _Added(
-          foodId: food.id,
-          name: food.name,
-          kcal: calc.kcal,
-          proteinG: calc.proteinG,
+          foodId: entry.foodId,
+          name: entry.name,
+          kcal: entry.kcal,
+          proteinG: entry.proteinG,
           undo: undo,
         ),
       ),
@@ -315,10 +314,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
         foods: foods,
         rowFor: (food, refresh) => _FoodRow(
           food: food,
-          start: startPortion(
-            food,
-            ref.read(lastPortionsProvider).value?[food.id],
-          ),
+          start: _startOf(food),
           added: _tray.where((a) => a.foodId == food.id).length,
           onOpen: () async {
             await _openFoodSheet(food);
@@ -339,7 +335,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
 
   /// An omelette, chicken or paneer made from what went in.
   Future<void> _openBuilder(DishBuilder builder) async {
-    final added = await showAuraSheet<_Added>(
+    final entry = await showAuraSheet<NewMealEntry>(
       context,
       scrolls: false,
       builder: (context) => switch (builder) {
@@ -356,10 +352,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
         ),
       },
     );
-    if (added != null && mounted) {
-      HapticFeedback.selectionClick().ignore();
-      setState(() => _tray.add(added));
-    }
+    if (entry != null) await _add(entry);
   }
 
   Future<void> _openTray() => showAuraSheet<void>(
@@ -1522,39 +1515,23 @@ class _FoodPortionSheetState extends ConsumerState<_FoodPortionSheet> {
         const SizedBox(height: 16),
         AuraKey(
           'Add to ${widget.meal.label.toLowerCase()}',
-          onPressed: () async {
-            final nav = Navigator.of(context);
-            final undo = await ref
-                .read(logRepositoryProvider)
-                .logEntry(
-                  NewMealEntry(
-                    foodId: widget.food.id,
-                    name: widget.food.name,
-                    meal: widget.meal,
-                    day: widget.day,
-                    portionUnit: _unit,
-                    portionCount: _count,
-                    oilLevel: effectiveOil,
-                    grams: calc.grams,
-                    kcal: calc.kcal,
-                    proteinG: calc.proteinG,
-                    carbsG: calc.carbsG,
-                    fatG: calc.fatG,
-                    source: EntrySource.search,
-                  ),
-                );
-            if (mounted) {
-              nav.pop(
-                _Added(
-                  foodId: widget.food.id,
-                  name: widget.food.name,
-                  kcal: calc.kcal,
-                  proteinG: calc.proteinG,
-                  undo: undo,
-                ),
-              );
-            }
-          },
+          onPressed: () => Navigator.of(context).pop(
+            NewMealEntry(
+              foodId: widget.food.id,
+              name: widget.food.name,
+              meal: widget.meal,
+              day: widget.day,
+              portionUnit: _unit,
+              portionCount: _count,
+              oilLevel: effectiveOil,
+              grams: calc.grams,
+              kcal: calc.kcal,
+              proteinG: calc.proteinG,
+              carbsG: calc.carbsG,
+              fatG: calc.fatG,
+              source: EntrySource.search,
+            ),
+          ),
         ),
         const SizedBox(height: 4),
         AuraKey(
@@ -1839,7 +1816,6 @@ class _EditMealEntrySheetState extends ConsumerState<_EditMealEntrySheet> {
         AuraKey(
           'Save changes',
           onPressed: () async {
-            final nav = Navigator.of(context);
             await ref
                 .read(logRepositoryProvider)
                 .updateMealEntry(
@@ -1854,7 +1830,7 @@ class _EditMealEntrySheetState extends ConsumerState<_EditMealEntrySheet> {
                   carbsG: calc.carbsG,
                   fatG: calc.fatG,
                 );
-            if (mounted) nav.pop();
+            if (context.mounted) closeIfOpen(context);
           },
         ),
         const SizedBox(height: 4),
@@ -1863,11 +1839,10 @@ class _EditMealEntrySheetState extends ConsumerState<_EditMealEntrySheet> {
           icon: AuraIcons.trash,
           tone: KeyTone.link,
           onPressed: () async {
-            final nav = Navigator.of(context);
             final undo = await ref
                 .read(logRepositoryProvider)
                 .deleteMealEntry(widget.entry);
-            if (mounted) nav.pop(undo);
+            if (context.mounted) closeIfOpen(context, undo);
           },
         ),
       ],

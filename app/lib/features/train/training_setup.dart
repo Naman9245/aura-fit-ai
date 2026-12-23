@@ -150,11 +150,10 @@ Future<void> showTrainingSetupSheet(BuildContext context, WidgetRef ref) {
           initialExperience: profile?.experience,
           saveLabel: 'Save',
           onSave: (place, days, experience) async {
-            final navigator = Navigator.of(sheetContext);
             await ref
                 .read(profileRepositoryProvider)
                 .saveTraining(place: place, days: days, experience: experience);
-            navigator.pop();
+            if (sheetContext.mounted) closeIfOpen(sheetContext);
           },
         ),
       ],

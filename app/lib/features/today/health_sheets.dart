@@ -29,6 +29,18 @@ Future<void> showWaterSheet(
 }) async {
   final log = ref.read(logRepositoryProvider);
   final sofar = samples.fold<double>(0, (all, s) => all + s.value).round();
+  // One tap does it, however quick the second.
+  var busy = false;
+  Future<void> once(
+    BuildContext sheet,
+    Future<(UndoAction, bool)> Function() work,
+  ) async {
+    if (busy) return;
+    busy = true;
+    final done = await work();
+    if (sheet.mounted) closeIfOpen(sheet, done);
+  }
+
   final done = await showAuraSheet<(UndoAction, bool)>(
     context,
     says: 'Keep sipping!',
@@ -48,11 +60,10 @@ Future<void> showWaterSheet(
         ),
         const SizedBox(height: 14),
         _Cups(
-          onPick: (ml) async {
-            final sheet = Navigator.of(context);
-            final undo = await log.addWater(day: day, ml: ml);
-            sheet.pop((undo, true));
-          },
+          onPick: (ml) => once(
+            context,
+            () async => (await log.addWater(day: day, ml: ml), true),
+          ),
         ),
         if (samples.isNotEmpty) ...[
           const SizedBox(height: 16),
@@ -61,11 +72,10 @@ Future<void> showWaterSheet(
           for (final sample in samples)
             _Glass(
               sample: sample,
-              onRemove: () async {
-                final sheet = Navigator.of(context);
-                final undo = await log.deleteHealthSample(sample);
-                sheet.pop((undo, false));
-              },
+              onRemove: () => once(
+                context,
+                () async => (await log.deleteHealthSample(sample), false),
+              ),
             ),
         ],
       ],
@@ -362,8 +372,8 @@ class _WheelSheetState extends State<_WheelSheet> {
   Future<void> _close(Future<UndoAction> Function() work) async {
     if (_busy) return;
     setState(() => _busy = true);
-    final sheet = Navigator.of(context);
-    sheet.pop(await work());
+    final undo = await work();
+    if (mounted) closeIfOpen(context, undo);
   }
 
   @override

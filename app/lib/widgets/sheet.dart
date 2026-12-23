@@ -50,6 +50,16 @@ Future<T?> showAuraSheet<T>(
   }
 }
 
+/// Closes the sheet, dialog or page [context] is on with [result], after
+/// something it waited for. If it was closed meanwhile, with the back button,
+/// this does nothing: a plain pop would close whatever is under it.
+void closeIfOpen(BuildContext context, [Object? result]) {
+  if (!context.mounted) return;
+  if (ModalRoute.isCurrentOf(context) ?? false) {
+    Navigator.of(context).pop(result);
+  }
+}
+
 /// The sheet itself.
 class AuraSheet extends ConsumerWidget {
   const AuraSheet({

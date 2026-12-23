@@ -74,7 +74,7 @@ class _EditDetailsScreenState extends ConsumerState<EditDetailsScreen> {
     final p = _profile;
     final g = _goal;
     final w = _weightKg;
-    if (p == null || g == null || w == null || _saving) return;
+    if (!mounted || p == null || g == null || w == null || _saving) return;
     setState(() => _saving = true);
     try {
       await ref
@@ -92,7 +92,8 @@ class _EditDetailsScreenState extends ConsumerState<EditDetailsScreen> {
               experience: p.experience,
             ),
           );
-      await _reload();
+      // They can leave the page while it saves.
+      if (mounted) await _reload();
     } finally {
       if (mounted) setState(() => _saving = false);
     }

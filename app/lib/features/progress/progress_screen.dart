@@ -387,7 +387,7 @@ class _WeightCard extends ConsumerWidget {
       day: today,
       existing: todays,
       startKg: weighIns.isEmpty ? (basis ?? 60) : weighIns.last.weightKg,
-      onUndo: (action) => showUndo(context, action),
+      onUndo: undoBar(context),
     );
 
     return AuraCard(

@@ -250,13 +250,11 @@ class _BuiltFooter extends StatelessWidget {
   const _BuiltFooter({
     required this.dish,
     required this.meal,
-    required this.saving,
     required this.onAdd,
   });
 
   final BuiltDish? dish;
   final Meal meal;
-  final bool saving;
   final VoidCallback onAdd;
 
   @override
@@ -275,35 +273,11 @@ class _BuiltFooter extends StatelessWidget {
         ],
         AuraKey(
           'Add to ${meal.label.toLowerCase()}',
-          onPressed: dish == null || saving ? null : onAdd,
+          onPressed: dish == null ? null : onAdd,
         ),
       ],
     );
   }
-}
-
-/// Logs [dish], and closes [context]'s sheet with it.
-Future<void> _logBuilt(
-  BuildContext context,
-  WidgetRef ref,
-  BuiltDish dish, {
-  required Meal meal,
-  required DateTime day,
-}) async {
-  final nav = Navigator.of(context);
-  final undo = await ref
-      .read(logRepositoryProvider)
-      .logEntry(dish.entry(meal: meal, day: day));
-  if (!context.mounted) return;
-  nav.pop(
-    _Added(
-      foodId: null,
-      name: dish.name,
-      kcal: dish.nutrients.kcal,
-      proteinG: dish.nutrients.proteinG,
-      undo: undo,
-    ),
-  );
 }
 
 /// An omelette from its eggs and whites, what went in, and the fat. It
@@ -321,7 +295,6 @@ class _OmeletteSheet extends ConsumerStatefulWidget {
 class _OmeletteSheetState extends ConsumerState<_OmeletteSheet> {
   var _build = const OmeletteBuild();
   var _touched = false;
-  var _saving = false;
 
   @override
   void initState() {
@@ -418,14 +391,9 @@ class _OmeletteSheetState extends ConsumerState<_OmeletteSheet> {
       footer: _BuiltFooter(
         dish: dish,
         meal: widget.meal,
-        saving: _saving,
-        onAdd: () {
-          if (dish == null) return;
-          setState(() => _saving = true);
-          unawaited(
-            _logBuilt(context, ref, dish, meal: widget.meal, day: widget.day),
-          );
-        },
+        onAdd: () =>
+            Navigator.of(context)
+                .pop(dish?.entry(meal: widget.meal, day: widget.day)),
       ),
     );
   }
@@ -448,7 +416,6 @@ class _CutSheet extends ConsumerStatefulWidget {
 class _CutSheetState extends ConsumerState<_CutSheet> {
   late CutBuild _build;
   var _touched = false;
-  var _saving = false;
 
   bool get _chicken => widget.cuts.first.isChicken;
 
@@ -543,14 +510,9 @@ class _CutSheetState extends ConsumerState<_CutSheet> {
       footer: _BuiltFooter(
         dish: dish,
         meal: widget.meal,
-        saving: _saving,
-        onAdd: () {
-          if (dish == null) return;
-          setState(() => _saving = true);
-          unawaited(
-            _logBuilt(context, ref, dish, meal: widget.meal, day: widget.day),
-          );
-        },
+        onAdd: () =>
+            Navigator.of(context)
+                .pop(dish?.entry(meal: widget.meal, day: widget.day)),
       ),
     );
   }
