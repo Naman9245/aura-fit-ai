@@ -5,6 +5,7 @@ import 'package:aurafit/data/account.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/data/providers.dart';
+import 'package:aurafit/features/account/not_now.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
 import 'package:aurafit/main.dart';
 import 'package:aurafit/models/options.dart';
@@ -14,15 +15,16 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/app_harness.dart';
 import '../helpers/fake_account_service.dart';
 import '../helpers/fake_sync_remote.dart';
 
 Future<void> _tap(WidgetTester tester, String text) async {
-  final target = find.text(text);
-  await tester.ensureVisible(target);
-  await tester.tap(target);
+  await tester.ensureVisible(find.text(text));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(text));
   await tester.pumpAndSettle();
 }
 
@@ -99,18 +101,12 @@ void main() {
       await _type(tester, 'Email', 'nobody@example.com');
       await _type(tester, 'Password', 'whatever-it-is');
       await _tap(tester, 'Sign in');
-      expect(
-        find.text('That email and password don\'t match.'),
-        findsOneWidget,
-      );
+      expect(find.text('That email and password don’t match.'), findsOneWidget);
 
       await _type(tester, 'Email', 'priya@example.com');
       await _type(tester, 'Password', 'wrong-password');
       await _tap(tester, 'Sign in');
-      expect(
-        find.text('That email and password don\'t match.'),
-        findsOneWidget,
-      );
+      expect(find.text('That email and password don’t match.'), findsOneWidget);
       expect(find.text('Welcome back', skipOffstage: false), findsOneWidget);
     });
   });
@@ -152,7 +148,7 @@ void main() {
       await _type(tester, 'Password', 'short');
       await _tap(tester, 'Create account');
       expect(
-        find.textContaining('at least 8 characters that\'s hard'),
+        find.textContaining('at least 8 characters that’s hard'),
         findsOneWidget,
       );
       await _type(tester, 'Password', 'long-enough-password');
@@ -202,8 +198,8 @@ void main() {
     });
   });
 
-  testWidgets('"I already have an account" brings the plan down and skips '
-      'onboarding', (tester) async {
+  testWidgets('"Sign in" on Josh\'s hello brings the plan down and skips the '
+      'questions', (tester) async {
     await withClock(Clock.fixed(testNow), () async {
       accounts.addAccount('arjun@example.com', 'gym-every-day');
       // The plan Arjun made on his other phone.
@@ -243,8 +239,9 @@ void main() {
         startAt: Routes.onboarding,
         accounts: accounts,
         remote: remote,
+        still: true,
       );
-      await _tap(tester, 'I already have an account');
+      await _tap(tester, 'Sign in');
       expect(find.text('Welcome back'), findsOneWidget);
       await _agree(tester);
       await _type(tester, 'Email', 'arjun@example.com');
@@ -253,9 +250,12 @@ void main() {
 
       expect(find.text('Today'), findsWidgets);
       await _tap(tester, 'Targets');
-      expect(find.text('Your daily targets'), findsOneWidget);
+      expect(find.text('YOUR PLAN'), findsOneWidget);
       expect(find.text('To gain muscle'), findsOneWidget);
-      expect(find.text('2,950 kcal a day'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('2,950 kilocalories a day')),
+        findsOneWidget,
+      );
     });
   });
 
@@ -289,7 +289,7 @@ void main() {
       );
       await _agree(tester);
       await _tap(tester, 'Continue with Google');
-      expect(find.textContaining('You\'re offline'), findsOneWidget);
+      expect(find.textContaining('You’re offline'), findsOneWidget);
     });
   });
 
@@ -305,6 +305,7 @@ void main() {
           signedIn: const Account(id: 'email-1', email: 'priya@example.com'),
         ),
         remote: remote,
+        still: true,
       );
       await tester.tap(find.byTooltip('Account'));
       await tester.pumpAndSettle();
@@ -313,12 +314,13 @@ void main() {
 
       await _tap(tester, 'Sign out');
       expect(
-        find.textContaining('3 changes haven\'t reached your account yet'),
+        find.textContaining('3 changes haven’t reached your account yet'),
         findsOneWidget,
       );
       await _tap(tester, 'Sign out anyway');
 
-      expect(find.text('What\'s your main goal?'), findsOneWidget);
+      // Josh starts over.
+      expect(find.text('Let’s go'), findsOneWidget);
       final left = await tester.runAsync(
         () async => [
           ...await db.select(db.profiles).get(),
@@ -367,7 +369,7 @@ void main() {
       await _tap(tester, 'Sign in');
 
       expect(
-        find.text('This phone has another account\'s plan'),
+        find.text('This phone has another account’s plan'),
         findsOneWidget,
       );
       expect(
@@ -391,11 +393,12 @@ void main() {
         seed: _onboarded,
         accounts: accounts..signInAs(priya),
         remote: remote,
+        still: true,
       );
       await tester.tap(find.byTooltip('Account'));
       await tester.pumpAndSettle();
       await _tap(tester, 'Delete account');
-      expect(find.textContaining('It can\'t be undone'), findsOneWidget);
+      expect(find.textContaining('It can’t be undone'), findsOneWidget);
       return db;
     }
 
@@ -407,7 +410,7 @@ void main() {
         await _tap(tester, 'Delete everything');
 
         expect(accounts.deleted, ['email-1']);
-        expect(find.text('What\'s your main goal?'), findsOneWidget);
+        expect(find.text('Let’s go'), findsOneWidget);
         expect(
           find.text('Your account and everything in it are deleted.'),
           findsOneWidget,
@@ -526,17 +529,16 @@ void main() {
         final reports = _FakeCrashReports();
         await openSheet(tester, reports);
 
-        final toggle = find.widgetWithText(
-          SwitchListTile,
-          'Send crash reports',
-        );
+        expect(find.text('Send crash reports'), findsOneWidget);
+        final toggle = find.byType(Switch);
         await tester.ensureVisible(toggle);
-        expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+        await tester.pumpAndSettle();
+        expect(tester.widget<Switch>(toggle).value, isTrue);
         await tester.tap(toggle);
         await tester.pumpAndSettle();
 
         expect(reports.on, isFalse);
-        expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+        expect(tester.widget<Switch>(toggle).value, isFalse);
       });
     });
 
@@ -549,6 +551,22 @@ void main() {
         expect(find.text('Delete account'), findsOneWidget);
         expect(find.text('Send crash reports'), findsNothing);
       });
+    });
+  });
+
+  testWidgets('"Not now" at the top opens the app', (tester) async {
+    await withClock(Clock.fixed(testNow), () async {
+      await pumpAura(
+        tester,
+        startAt: Routes.signIn,
+        seed: _onboarded,
+        accounts: accounts,
+        remote: remote,
+      );
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+      expect(find.text('TODAY'), findsOneWidget);
+      expect(await NotNow.saidLately(), isTrue);
     });
   });
 
@@ -580,6 +598,19 @@ void main() {
       final (location, extra) = await startFor();
       expect(location, Routes.signIn);
       expect((extra! as SignInArgs).reason, SignInReason.savePlan);
+    });
+
+    test('is Today for a week after "Not now"', () async {
+      SharedPreferences.setMockInitialValues({});
+      await _onboarded(ProfileRepository(db));
+      await withClock(Clock.fixed(testNow), NotNow.remember);
+      Future<String> startOn(int day) => withClock(
+        Clock.fixed(testNow.add(Duration(days: day))),
+        () async => (await startFor()).$1,
+      );
+      expect(await startOn(0), Routes.today);
+      expect(await startOn(6), Routes.today);
+      expect(await startOn(8), Routes.signIn);
     });
 
     test('is sign-in again when the session ended', () async {

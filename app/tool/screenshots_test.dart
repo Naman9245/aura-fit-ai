@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:aurafit/app.dart';
+import 'package:aurafit/buddies/art.dart';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/data/account.dart';
 import 'package:aurafit/data/db/app_database.dart';
@@ -11,8 +12,7 @@ import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
 import 'package:aurafit/features/shell/app_shell.dart';
 import 'package:aurafit/models/options.dart';
-import 'package:aurafit/widgets/josh_clips.dart';
-import 'package:aurafit/widgets/josh_player.dart';
+import 'package:aurafit/services/meal_text_parser.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
@@ -32,193 +32,323 @@ import '../test/helpers/fake_sync_remote.dart';
 //
 // The pictures land in build/screenshots/.
 
+// For a quick look, draw them smaller, or only at one text size:
+//
+//   SHOTS_SHARP=1.4 SHOTS_TEXT=1 flutter test tool/screenshots_test.dart
+
 const _out = 'build/screenshots';
 final _app = GlobalKey();
+final double _sharp =
+    double.tryParse(Platform.environment['SHOTS_SHARP'] ?? '') ?? 2.625;
+final String? _onlyText = Platform.environment['SHOTS_TEXT'];
+
+/// The phone's size: SHOTS_SIZE=360x640 for a small one.
+final _phone = () {
+  final wanted = (Platform.environment['SHOTS_SIZE'] ?? '411x914').split('x');
+  return Size(double.parse(wanted[0]), double.parse(wanted[1]));
+}();
 
 void main() {
-  for (final (scale, suffix) in [(1.0, ''), (1.3, '_large_text')]) {
-    testWidgets('render the intro$suffix', (tester) async {
+  for (final (scale, suffix) in [
+    if (_onlyText != '1.3') (1.0, ''),
+    if (_onlyText != '1') (1.3, '_large_text'),
+  ]) {
+    _look('questions$suffix', (tester) async {
       await withClock(Clock.fixed(DateTime(2026, 11, 22, 9)), () async {
-        await _loadFonts();
-        // Josh at rest: he moves for ever otherwise.
-        tester.platformDispatcher.accessibilityFeaturesTestValue =
-            const FakeAccessibilityFeatures(disableAnimations: true);
-        addTearDown(
-          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-        );
+        await _still(tester);
         await _pump(tester, scale, startAt: Routes.intro);
-
-        await _shot(tester, '00a_intro_hello$suffix');
-        await _tap(tester, 'Hi Josh');
-        await _shot(tester, '00b_intro_plan$suffix');
-        await _tap(tester, 'Next');
-        await _shot(tester, '00c_intro_coach$suffix');
-        await _tap(tester, 'Next');
-        await _shot(tester, '00d_intro_food$suffix');
-        await _tap(tester, 'Next');
-        await _shot(tester, '00e_intro_together$suffix');
+        await _shot(tester, '01_hello$suffix');
+        await _tap(tester, 'Let’s go');
+        await _shot(tester, '02_goal$suffix');
+        await _tap(tester, 'Lose fat');
+        await _shot(tester, '03_birth_date$suffix');
+        await _keys(tester, '1051996');
+        await _shot(tester, '03a_birth_date_typed$suffix');
+        await _tap(tester, 'Continue');
+        await _shot(tester, '04_sex$suffix');
+        await _tap(tester, 'Female');
+        await _keys(tester, '300');
+        await _shot(tester, '05_body_wrong$suffix');
+        await _tap(tester, 'Use feet');
+        await _keys(tester, '5150');
+        await _shot(tester, '05a_body_feet$suffix');
       });
     });
 
-    testWidgets('render the tabs$suffix', (tester) async {
+    _look('plan and streak$suffix', (tester) async {
+      await withClock(Clock.fixed(DateTime(2026, 11, 22, 9)), () async {
+        await _still(tester);
+        await _pump(tester, scale, startAt: Routes.intro);
+        await _tap(tester, 'Let’s go');
+        await _tap(tester, 'Lose fat');
+        await _keys(tester, '1051996');
+        await _tap(tester, 'Continue');
+        await _tap(tester, 'Female');
+        await _keys(tester, '15550');
+        await _shot(tester, '05b_body$suffix');
+        await _tap(tester, 'Continue');
+        await _shot(tester, '06_activity$suffix');
+        await _tap(tester, 'Mostly sitting');
+        await _shot(tester, '07_diet$suffix');
+        await _tap(tester, 'Vegetarian');
+        await _shot(tester, '08_plan$suffix');
+        await _tap(tester, 'Start my journey');
+        await _shot(tester, '09_streak$suffix');
+        await _tap(tester, 'Let’s go!');
+        await _shot(tester, '10_first_today$suffix');
+      });
+    });
+
+    _look('today$suffix', (tester) async {
       final now = DateTime(2026, 11, 26, 13);
       await withClock(Clock.fixed(now), () async {
-        await _loadFonts();
-        tester.platformDispatcher.accessibilityFeaturesTestValue =
-            const FakeAccessibilityFeatures(disableAnimations: true);
-        addTearDown(
-          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
-        );
-        await _pump(
-          tester,
-          scale,
-          startAt: Routes.today,
-          seed: (db) => _seedDiary(db, now),
-        );
-
+        await _tabs(tester, scale, now);
         await _shot(tester, '20_today$suffix');
-        await _scroll(tester, -700);
+        await _scroll(tester, -560);
         await _shot(tester, '21_today_more$suffix');
-        await _tapTab(tester, 'Food');
-        await _shot(tester, '22_food$suffix');
-        await _tap(tester, 'Search Indian foods');
-        await _shot(tester, '22_log_start$suffix');
-        await tester.enterText(_field('Search Indian foods & staples'), 'egg');
-        await _shot(tester, '22a_log_search$suffix');
-        await _tap(tester, 'Eggs');
-        await _shot(tester, '22f_eggs_sheet$suffix');
-        await _tap(tester, 'Build your omelette');
-        await _shot(tester, '22g_omelette$suffix');
-        // Tapping above a sheet closes it: the builder, then the eggs.
-        await tester.tapAt(const Offset(20, 20));
-        await tester.pumpAndSettle();
-        await tester.tapAt(const Offset(20, 20));
-        await tester.pumpAndSettle();
-        await tester.enterText(
-          _field('Search Indian foods & staples'),
-          'egg curry',
-        );
-        await _tap(tester, 'Egg Curry (AndaTari)');
-        await _shot(tester, '22b_food_sheet$suffix');
-        Navigator.of(tester.element(find.text('OIL & GHEE'))).pop();
-        await tester.pumpAndSettle();
-        await tester.enterText(
-          _field('Search Indian foods & staples'),
-          'aloo paratha',
-        );
-        await _tap(tester, 'Aloo Paratha');
-        await _shot(tester, '22d_paratha_sheet$suffix');
-        Navigator.of(tester.element(find.text('OIL & GHEE'))).pop();
-        await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Add Aloo Paratha').first);
-        await tester.pumpAndSettle();
-        await _shot(tester, '22e_tray$suffix');
-        await _tap(tester, 'Quick add');
-        await _shot(tester, '22c_quick_add$suffix');
-        await tester.pageBack();
-        await tester.pumpAndSettle();
         await _scroll(tester, -900);
-        await _shot(tester, '23_food_meals$suffix');
+        await _shot(tester, '21a_today_end$suffix');
+      });
+    });
+
+    _look('progress$suffix', (tester) async {
+      final now = DateTime(2026, 11, 26, 13);
+      await withClock(Clock.fixed(now), () async {
+        await _tabs(tester, scale, now);
         await _tapTab(tester, 'Progress');
         await _shot(tester, '24_progress$suffix');
+        await _scroll(tester, -620);
+        await _shot(tester, '25_progress_weight$suffix');
         await tester.tap(find.bySemanticsLabel('24 November: logged'));
         await tester.pumpAndSettle();
         await _shot(tester, '24a_progress_day$suffix');
-        Navigator.of(tester.element(find.text('TUESDAY 24 NOVEMBER'))).pop();
-        await tester.pumpAndSettle();
-        await _scroll(tester, -700);
-        await _shot(tester, '25_progress_weight$suffix');
+      });
+    });
+
+    _look('train$suffix', (tester) async {
+      final now = DateTime(2026, 11, 26, 13);
+      await withClock(Clock.fixed(now), () async {
+        await _tabs(tester, scale, now);
         await _tapTab(tester, 'Train');
         await _shot(tester, '26_train$suffix');
-        await _scroll(tester, -700);
+        await tester.tap(find.bySemanticsLabel(RegExp('^sunday')));
+        await _shot(tester, '26z_train_rest$suffix');
+        await tester.tap(find.bySemanticsLabel(RegExp('^thursday')));
+        await tester.pumpAndSettle();
+        await _scroll(tester, -560);
         await _shot(tester, '26a_train_exercises$suffix');
+        await _scroll(tester, 900);
+        await tester.tap(find.byTooltip('Your training').last);
+        await _shot(tester, '26d_training_sheet$suffix');
+      });
+    });
+
+    _look('workout$suffix', (tester) async {
+      final now = DateTime(2026, 11, 26, 13);
+      await withClock(Clock.fixed(now), () async {
+        await _tabs(tester, scale, now);
+        await _tapTab(tester, 'Train');
         await _tap(tester, 'Edit workout');
         await _shot(tester, '26b_edit_workout$suffix');
         await _tap(tester, 'Add exercise');
         await _shot(tester, '26c_exercise_picker$suffix');
-        Navigator.of(tester.element(find.text('ADD AN EXERCISE'))).pop();
+        Navigator.of(tester.element(find.text('Add an exercise'))).pop();
         await tester.pumpAndSettle();
         await tester.pageBack();
         await tester.pumpAndSettle();
-        await _scroll(tester, 700);
         await _tap(tester, 'Start workout');
+        await _shot(tester, '27_workout$suffix');
         await tester.tap(find.bySemanticsLabel('Mark set 1 done').first);
         await tester.pumpAndSettle();
-        await _shot(tester, '27_workout$suffix');
+        await _shot(tester, '27a_workout_rest$suffix');
+        await tester.tap(find.byTooltip(RegExp('^How to do')).first);
+        await _shot(tester, '27b_how_to$suffix');
+        Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+        await tester.pumpAndSettle();
+        await _tap(tester, 'Finish early');
+        await _shot(tester, '27c_workout_done$suffix');
       });
     });
 
-    testWidgets('render every screen$suffix', (tester) async {
-      await withClock(Clock.fixed(DateTime(2026, 11, 22, 9)), () async {
-        await _loadFonts();
-        await _pump(tester, scale);
+    _look('food$suffix', (tester) async {
+      final now = DateTime(2026, 11, 26, 13);
+      await withClock(Clock.fixed(now), () async {
+        await _tabs(tester, scale, now);
+        await _tapTab(tester, 'Food');
+        await _shot(tester, '22_food$suffix');
+        await _scroll(tester, -560);
+        await _shot(tester, '23_food_meals$suffix');
+      });
+    });
 
-        await _shot(tester, '01_goal$suffix');
-        await _tap(tester, 'Lose fat');
-        await _shot(tester, '02_goal_chosen$suffix');
-        await _tap(tester, 'Continue');
+    _look('logging$suffix', (tester) async {
+      final now = DateTime(2026, 11, 26, 13);
+      await withClock(Clock.fixed(now), () async {
+        await _tabs(tester, scale, now);
+        await _tapTab(tester, 'Food');
+        await _tap(tester, 'Search 527 foods');
+        await _shot(tester, '30_log_start$suffix');
+        await tester.enterText(_search, 'egg');
+        await _shot(tester, '31_log_search$suffix');
+        await _tap(tester, 'Eggs');
+        await _shot(tester, '32_eggs$suffix');
+        await _tap(tester, 'Build your omelette');
+        await _shot(tester, '33_omelette$suffix');
+        // Tapping above a sheet closes it: the builder, then the eggs.
+        await tester.tapAt(const Offset(20, 10));
+        await tester.pumpAndSettle();
+        await tester.tapAt(const Offset(20, 10));
+        await tester.pumpAndSettle();
+        await tester.enterText(_search, 'egg curry');
+        await _tap(tester, 'Egg Curry (AndaTari)');
+        await _shot(tester, '34_dish$suffix');
+        await tester.tapAt(const Offset(20, 10));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Add Egg Curry (AndaTari)').first);
+        await _shot(tester, '35_tray$suffix');
+      });
+    });
 
-        await tester.enterText(_field('Day'), '10');
-        await tester.enterText(_field('Month'), '5');
-        await tester.enterText(_field('Year'), '1996');
-        await _shot(tester, '03_birth_date$suffix');
-        await _tap(tester, 'Continue');
-
-        await _tap(tester, 'Female');
-        await _shot(tester, '04_sex$suffix');
-        await _tap(tester, 'Continue');
-
-        await tester.enterText(_field('Feet'), '5');
-        await tester.enterText(_field('Inches'), '1');
-        await _shot(tester, '05a_body_feet$suffix');
-        await _tap(tester, 'cm');
-        await tester.enterText(_field('Height'), '155');
-        await tester.enterText(_field('Weight'), '50');
-        await _shot(tester, '05_body$suffix');
-        await tester.enterText(_field('Height'), '300');
-        await _shot(tester, '06_body_error$suffix');
-        await tester.enterText(_field('Height'), '155');
-        await _tap(tester, 'Continue');
-
-        await _tap(tester, 'Mostly sitting');
-        await _shot(tester, '07_activity$suffix');
-        await _tap(tester, 'Continue');
-
-        await _tap(tester, 'Vegetarian');
-        await _shot(tester, '08_diet$suffix');
-        await _tap(tester, 'See my targets');
-
-        await _shot(tester, '10_targets_floor$suffix');
-        await _tap(tester, 'How we calculated this');
-        await _shot(tester, '11_how$suffix');
-        await _scroll(tester, -900);
-        await _shot(tester, '12_how_more$suffix');
-        await _scroll(tester, -1500);
-        await _shot(tester, '13_how_end$suffix');
+    _look('other ways$suffix', (tester) async {
+      final now = DateTime(2026, 11, 26, 13);
+      await withClock(Clock.fixed(now), () async {
+        await _tabs(tester, scale, now);
+        await _tapTab(tester, 'Food');
+        await _tap(tester, 'Search 527 foods');
+        await tester.enterText(_search, 'qwerty');
+        await _shot(tester, '36_no_match$suffix');
+        await _tap(tester, 'Saved');
+        await _shot(tester, '37_saved$suffix');
+        await _tap(tester, 'Quick add');
+        await _shot(tester, '38_quick_add$suffix');
+        await _tap(tester, 'AI');
+        await tester.enterText(
+          find.byType(TextField).first,
+          '2 toast, 1 bowl of lentils, special curry',
+        );
+        await _tap(tester, 'Read it');
+        await _shot(tester, '39_check$suffix');
+        await _scroll(tester, -400);
+        await _shot(tester, '39a_check_more$suffix');
         await tester.pageBack();
         await tester.pumpAndSettle();
+        await _tapTab(tester, 'Today');
+        await tester.ensureVisible(find.text('Weight'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('of 2.24 L').first);
+        await _shot(tester, '40_water$suffix');
+        await tester.tapAt(const Offset(20, 10));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Weight'));
+        await tester.tap(find.text('Weight'));
+        await _shot(tester, '41_weigh_in$suffix');
+      });
+    });
 
+    _look('account$suffix', (tester) async {
+      final now = DateTime(2026, 11, 26, 13);
+      await withClock(Clock.fixed(now), () async {
+        await _tabs(tester, scale, now);
+        await tester.tap(find.byTooltip(RegExp('^Account')).first);
+        await _shot(tester, '50_account_local$suffix');
+        await _tap(tester, 'My details');
+        await _shot(tester, '51_my_details$suffix');
+        await _tap(tester, 'Goal');
+        await _shot(tester, '52_edit_goal$suffix');
+        await tester.tapAt(const Offset(200, 8));
+        await tester.pumpAndSettle();
+        await _tap(tester, 'Height');
+        await _shot(tester, '53_edit_height$suffix');
+        await tester.tapAt(const Offset(200, 8));
+        await tester.pumpAndSettle();
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await _targets(tester);
+        await _shot(tester, '54_targets$suffix');
+        await _tap(tester, 'How we calculated this');
+        await _shot(tester, '55_how$suffix');
+        await _scroll(tester, -900);
+        await _shot(tester, '55a_how_more$suffix');
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      });
+    });
+
+    _look('signing in$suffix', (tester) async {
+      final now = DateTime(2026, 11, 26, 13);
+      await withClock(Clock.fixed(now), () async {
+        await _tabs(tester, scale, now);
+        await _targets(tester);
         await _tap(tester, 'Save my plan');
-        await _shot(tester, '14_sign_in$suffix');
+        await _shot(tester, '56_sign_in$suffix');
         await tester.tap(find.byType(Checkbox));
         await tester.enterText(_field('Email'), 'priya@example.com');
         await tester.enterText(_field('Password'), 'long-enough-password');
-        await _shot(tester, '15_sign_in_filled$suffix');
+        await _shot(tester, '57_sign_in_filled$suffix');
         await _tap(tester, 'Create account');
         await tester.enterText(_field('Code'), FakeAccountService.code);
-        await _shot(tester, '16_code$suffix');
+        await _shot(tester, '58_code$suffix');
         await _tap(tester, 'Confirm');
-        await _shot(tester, '17_targets_saved$suffix');
-        await tester.tap(find.byTooltip('Account'));
-        await _shot(tester, '18_account$suffix');
+        await _scroll(tester, 600);
+        await tester.tap(find.byTooltip('Account').last);
+        await _shot(tester, '59_account$suffix');
         await _tap(tester, 'Sign out');
-        await _shot(tester, '19_sign_out$suffix');
+        await _shot(tester, '59a_sign_out$suffix');
       });
     });
   }
 }
 
+/// A test that draws shadows as the phone does: tests draw them as solid
+/// blocks unless they're told not to.
+void _look(String name, Future<void> Function(WidgetTester tester) body) =>
+    testWidgets(name, (tester) async {
+      debugDisableShadows = false;
+      try {
+        await body(tester);
+      } finally {
+        debugDisableShadows = true;
+      }
+    });
+
+/// The way to the plan: a chip, or only its icon at large text.
+Future<void> _targets(WidgetTester tester) async {
+  await tester.pumpAndSettle();
+  final chip = find.text('Targets');
+  await tester.tap(chip.evaluate().isEmpty ? find.byTooltip('Targets') : chip);
+  await tester.pumpAndSettle();
+}
+
+/// Everything where it settles: Josh and Jeet move for ever otherwise.
+Future<void> _still(WidgetTester tester) async {
+  await _loadFonts();
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+}
+
+/// Taps [digits] on the questions' own number keys.
+Future<void> _keys(WidgetTester tester, String digits) async {
+  for (final digit in digits.split('')) {
+    await tester.tap(find.bySemanticsLabel(digit).last);
+    await tester.pumpAndSettle();
+  }
+}
+
+/// The app at Today, with a fortnight logged.
+Future<void> _tabs(WidgetTester tester, double scale, DateTime now) async {
+  await _still(tester);
+  await _pump(
+    tester,
+    scale,
+    startAt: Routes.today,
+    seed: (db) => _seedDiary(db, now),
+  );
+}
+
 Finder _field(String label) => find.widgetWithText(TextField, label);
+
+final Finder _search = find.widgetWithText(TextField, 'Search foods');
 
 Future<void> _tapTab(WidgetTester tester, String label) async {
   await tester.tap(
@@ -317,6 +447,7 @@ Future<void> _tap(WidgetTester tester, String text) async {
   // Rebuild first, so a button enabled by the last change is tappable.
   await tester.pumpAndSettle();
   await tester.ensureVisible(find.text(text));
+  await tester.pumpAndSettle();
   await tester.tap(find.text(text));
   await tester.pumpAndSettle();
 }
@@ -324,12 +455,14 @@ Future<void> _tap(WidgetTester tester, String text) async {
 Future<void> _pump(
   WidgetTester tester,
   double textScale, {
-  String startAt = Routes.onboarding,
+  required String startAt,
   Future<void> Function(AppDatabase db)? seed,
 }) async {
   tester.view
-    ..physicalSize = const Size(1080, 2400)
-    ..devicePixelRatio = 2.625;
+    ..physicalSize = _phone * _sharp
+    ..devicePixelRatio = _sharp
+    ..viewPadding = FakeViewPadding(top: 30 * _sharp, bottom: 16 * _sharp)
+    ..padding = FakeViewPadding(top: 30 * _sharp, bottom: 16 * _sharp);
   addTearDown(tester.view.reset);
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -342,10 +475,10 @@ Future<void> _pump(
   );
   addTearDown(db.close);
   if (seed != null) await tester.runAsync(() => seed(db));
-  // Josh's resting frames, decoded for real: in a test's fake time they'd
+  // What draws Josh and Jeet, loaded for real: in a test's fake time it'd
   // never finish.
-  JoshFrames.debugReset();
-  await tester.runAsync(() => JoshFrames.warm(allJoshClips));
+  BuddyArt.forget();
+  await tester.runAsync(BuddyArt.load);
   await tester.pumpWidget(
     RepaintBoundary(
       key: _app,
@@ -354,6 +487,7 @@ Future<void> _pump(
           appDatabaseProvider.overrideWithValue(db),
           // Signing in and syncing with stand-ins, so no network is needed.
           accountServiceProvider.overrideWithValue(FakeAccountService()),
+          mealParseRemoteProvider.overrideWithValue(const _Reader()),
           syncRemoteProvider.overrideWithValue(FakeSyncRemote()),
         ],
         child: AuraApp(startAt: startAt),
@@ -361,6 +495,58 @@ Future<void> _pump(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// Reads any meal without a network, as the same three dishes: two from the
+/// list, and one it has to guess.
+class _Reader implements MealParseRemote {
+  const _Reader();
+
+  @override
+  bool get isConfigured => true;
+
+  @override
+  Future<List<RawAiMealItem>> parseText(String text) async => const [
+    RawAiMealItem(
+      name: 'Toast',
+      searchQuery: 'whole wheat bread',
+      quantity: 2,
+      unit: 'slice',
+      oilLevel: OilLevel.low,
+      estimatedGrams: 60,
+      kcal: 150,
+      proteinG: 6,
+      carbsG: 28,
+      fatG: 1.6,
+      confidence: ParseConfidence.high,
+    ),
+    RawAiMealItem(
+      name: 'Lentils',
+      searchQuery: 'moong dal',
+      quantity: 1,
+      unit: 'katori',
+      oilLevel: OilLevel.home,
+      estimatedGrams: 150,
+      kcal: 160,
+      proteinG: 9,
+      carbsG: 22,
+      fatG: 4,
+      confidence: ParseConfidence.high,
+    ),
+    RawAiMealItem(
+      name: 'Special curry',
+      searchQuery: 'zzz mystery',
+      quantity: 1,
+      unit: 'bowl',
+      oilLevel: OilLevel.home,
+      estimatedGrams: 200,
+      kcal: 260,
+      proteinG: 8,
+      carbsG: 20,
+      fatG: 15,
+      confidence: ParseConfidence.low,
+    ),
+  ];
 }
 
 /// Drags the topmost list by [dy].
@@ -407,11 +593,11 @@ Future<void> _loadFonts() async {
       '$fonts/roboto-$weight.ttf',
   ]);
   await family('MaterialIcons', ['$fonts/materialicons-regular.otf']);
-  await family('DMSans', [
-    for (final weight in ['Regular', 'Medium', 'Bold'])
-      'assets/fonts/DMSans-$weight.ttf',
+  await family('AnekLatin', [
+    for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold'])
+      'assets/fonts/AnekLatin-$weight.ttf',
   ]);
-  await family('BarlowCondensed', [
-    'assets/fonts/BarlowCondensed-ExtraBold.ttf',
-  ]);
+  for (final width in ['Wide', 'Tall', 'Small', 'Black']) {
+    await family('Anybody$width', ['assets/fonts/Anybody$width.ttf']);
+  }
 }

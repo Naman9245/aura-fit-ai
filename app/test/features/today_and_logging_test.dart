@@ -141,7 +141,7 @@ Future<void> _openTab(WidgetTester tester, String label) async {
 
 /// The Food tab's box for typing a meal.
 Finder _typeItBox() =>
-    find.widgetWithText(TextField, '2 roti, 1 katori rajma, salad');
+    find.widgetWithText(TextField, '2 toast, 1 bowl of chilli, salad');
 
 void main() {
   testWidgets(
@@ -151,23 +151,29 @@ void main() {
         final db = await _pumpToday(tester);
 
         // Ideas for the next meal, breakfast at 9 (PRD C5).
-        await _scrollTo(tester, find.text('NEXT MEAL · BREAKFAST'));
-        expect(find.text('NEXT MEAL · BREAKFAST'), findsOneWidget);
+        await _scrollTo(tester, find.text('Next meal'));
+        expect(find.text('Next meal'), findsOneWidget);
 
         // 1-tap +250 ml water and 1-tap Undo (PRD N5, N11).
         await _scrollTo(tester, find.text('250 ml'));
         await tester.tap(find.text('250 ml'));
         // The litres count up to the new amount.
         await tester.pumpAndSettle();
-        expect(find.textContaining('0.25 L /'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel(RegExp('^Water, 0.25 L of')),
+          findsOneWidget,
+        );
         await tester.tap(find.text('Undo'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('0 L /'), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp('^Water, 0 L of')), findsOneWidget);
 
-        // Search & log Phulka with Home style ghee (PRD N1, N9).
+        // Search & log Phulka with Home style ghee (PRD N1, N9), from the
+        // button at the top.
+        await tester.drag(_verticalScrollable().last, const Offset(0, 3000));
+        await tester.pumpAndSettle();
         await _tap(tester, 'Log food');
         await tester.enterText(
-          find.widgetWithText(TextField, 'Search Indian foods & staples'),
+          find.widgetWithText(TextField, 'Search foods'),
           'phulka',
         );
         await tester.pumpAndSettle();
@@ -203,9 +209,10 @@ void main() {
         );
 
         // Log 6 boiled eggs via the scrollable wheel without opening keyboard.
-        await _tap(tester, 'Search Indian foods');
+        await tester.tap(find.textContaining(RegExp(r'^Search \d+ foods$')));
+        await tester.pumpAndSettle();
         await tester.enterText(
-          find.widgetWithText(TextField, 'Search Indian foods & staples'),
+          find.widgetWithText(TextField, 'Search foods'),
           'boiled whole egg',
         );
         await tester.pumpAndSettle();
@@ -233,7 +240,7 @@ void main() {
   );
 
   testWidgets(
-    'repeats yesterday\'s breakfast in 1 tap and shows 7-day average on an over-target day',
+    'repeats yesterday’s breakfast in 1 tap and shows 7-day average on an over-target day',
     (tester) async {
       await withClock(Clock.fixed(testNow), () async {
         final yesterday = DateTime(
@@ -277,24 +284,21 @@ void main() {
         // Log a big wedding feast via Quick add offline (PRD N12, D2, D4).
         await _tap(tester, 'Quick add');
         await tester.enterText(
-          find.widgetWithText(TextField, 'Dish name'),
+          find.widgetWithText(TextField, 'Dish name (optional)'),
           'Wedding thali feast',
         );
         await tester.enterText(
           find.widgetWithText(TextField, 'Calories'),
           '2100',
         );
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Protein (opt)'),
-          '55',
-        );
+        await tester.enterText(find.widgetWithText(TextField, 'Protein'), '55');
         await _tap(tester, 'Add to breakfast');
 
         // Today has the calm amber feedback and the 7-day average.
         await _openTab(tester, 'Today');
-        expect(find.textContaining('kcal over target'), findsOneWidget);
+        expect(find.textContaining('kcal\nover'), findsOneWidget);
         expect(
-          find.textContaining('One day doesn\'t change the week'),
+          find.textContaining('One day doesn’t change the week'),
           findsOneWidget,
         );
         await _scrollTo(tester, find.textContaining('2 days logged'));
@@ -347,7 +351,7 @@ void main() {
         );
         await _tap(tester, 'Read it');
 
-        expect(find.text('Check and adjust before saving'), findsOneWidget);
+        expect(find.text('Check your breakfast'), findsOneWidget);
         expect(find.textContaining('Verified food match'), findsOneWidget);
         await _scrollTo(
           tester,
@@ -357,10 +361,7 @@ void main() {
           find.textContaining('AI estimate, tap to adjust'),
           findsOneWidget,
         );
-        expect(
-          find.textContaining('Low confidence — check portion'),
-          findsOneWidget,
-        );
+        expect(find.textContaining('Not sure about this one'), findsOneWidget);
 
         await _tap(tester, 'Save 2 items (404 kcal)');
         await _scrollTo(tester, find.text('Hostel special curry'));
@@ -379,9 +380,12 @@ void main() {
         await tester.enterText(_typeItBox(), '1 katori dal');
         await _tap(tester, 'Read it');
 
-        expect(find.text('You\'re offline right now.'), findsOneWidget);
+        expect(find.text('You’re offline right now.'), findsOneWidget);
         await _tap(tester, 'Quick add');
-        expect(find.widgetWithText(TextField, 'Dish name'), findsOneWidget);
+        expect(
+          find.widgetWithText(TextField, 'Dish name (optional)'),
+          findsOneWidget,
+        );
       });
     },
   );
@@ -419,10 +423,11 @@ void main() {
 
         await _openTab(tester, 'Food');
         await _tap(tester, 'Lunch');
-        await _tap(tester, 'Search Indian foods');
+        await tester.tap(find.textContaining(RegExp(r'^Search \d+ foods$')));
+        await tester.pumpAndSettle();
         // Before typing: what's usual at lunch, then the thali rows.
-        expect(find.text('OFTEN AT LUNCH'), findsOneWidget);
-        expect(find.text('BUILD A THALI'), findsOneWidget);
+        expect(find.text('Often at lunch'), findsOneWidget);
+        expect(find.text('Build a plate'), findsOneWidget);
         // Phulka starts where it was last time.
         expect(find.textContaining('3 small rotis'), findsWidgets);
 
@@ -433,7 +438,7 @@ void main() {
         expect(find.text('Added'), findsWidgets);
 
         // A dal from the thali row.
-        await _tap(tester, 'Dal');
+        await _tap(tester, 'Lentils & beans');
         await tester.tap(find.byTooltip('Add Toor Dal Tadka (Home Style)'));
         await tester.pumpAndSettle();
         // A vegetarian's protein row: the paneer card, and no chicken.
@@ -444,7 +449,7 @@ void main() {
 
         // Searching still works, with + on every result.
         await tester.enterText(
-          find.widgetWithText(TextField, 'Search Indian foods & staples'),
+          find.widgetWithText(TextField, 'Search foods'),
           'plain curd',
         );
         await tester.pumpAndSettle();
@@ -457,7 +462,7 @@ void main() {
         // The tray: take the curd back off.
         await tester.tap(find.text('3 added to lunch'));
         await tester.pumpAndSettle();
-        expect(find.text('ADDED TO LUNCH'), findsOneWidget);
+        expect(find.text('Added to lunch'), findsOneWidget);
         await tester.tap(find.byTooltip('Remove Plain Curd / Dahi (Home Set)'));
         await tester.pumpAndSettle();
         expect(
@@ -520,7 +525,7 @@ void main() {
       await tester.tap(find.byTooltip('Speak your meal'));
       await tester.pumpAndSettle();
       // Heard, then read straight away.
-      expect(find.text('Check and adjust before saving'), findsOneWidget);
+      expect(find.text('Check your breakfast'), findsOneWidget);
       expect(
         find.text('2 roti and 1 katori hostel special curry'),
         findsOneWidget,

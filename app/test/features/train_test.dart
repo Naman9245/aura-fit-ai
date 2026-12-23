@@ -26,6 +26,13 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
+/// The page itself, not the row of days on it.
+Finder _page() => find
+    .byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    )
+    .last;
+
 void main() {
   testWidgets('a gym plan: Sunday rest, Monday upper body, logged set by set', (
     tester,
@@ -47,17 +54,20 @@ void main() {
         ),
       );
 
-      expect(find.text('WHERE DO YOU TRAIN?'), findsOneWidget);
+      expect(find.text('Where do you train?'), findsOneWidget);
       await _tap(tester, find.text('At a gym'));
       await _tap(tester, find.text('A year or more'));
       await _tap(tester, find.text('4 days'));
       await _tap(tester, find.text('Build my plan'));
 
-      expect(find.text('Gym · 4 days'), findsOneWidget);
-      expect(find.text('REST DAY'), findsOneWidget);
+      // The big words are read out as one.
+      expect(find.bySemanticsLabel(RegExp('REST DAY')), findsOneWidget);
+      await tester.drag(_page(), const Offset(0, 900));
+      await tester.pumpAndSettle();
+      expect(find.text('Gym · 4 days a week'), findsOneWidget);
 
       await _tap(tester, find.bySemanticsLabel(RegExp('^monday')));
-      expect(find.text('UPPER BODY A'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('UPPER BODY A')), findsOneWidget);
       expect(find.text('Machine Chest Press'), findsNothing);
       expect(find.text('Barbell Bench Press'), findsOneWidget);
 
@@ -73,7 +83,7 @@ void main() {
       expect(find.textContaining('1 / '), findsOneWidget);
 
       await _tap(tester, find.text('Finish early'));
-      expect(find.text('WORKOUT DONE'), findsOneWidget);
+      expect(find.bySemanticsLabel('Workout done'), findsOneWidget);
       await _tap(tester, find.text('Done'));
 
       final sessions = await tester.runAsync(
@@ -126,9 +136,9 @@ void main() {
       );
 
       await _tap(tester, find.bySemanticsLabel(RegExp('^saturday')));
-      expect(find.text('LEG DAY'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('LEG DAY')), findsOneWidget);
       await _tap(tester, find.text('Edit workout'));
-      expect(find.text('EDIT LEG DAY'), findsOneWidget);
+      expect(find.text('Edit Leg Day'), findsOneWidget);
       expect(
         find.textContaining('For Wednesdays and Saturdays'),
         findsOneWidget,
@@ -136,7 +146,7 @@ void main() {
 
       await _tap(tester, find.byTooltip('Remove Leg Extension'));
       await _tap(tester, find.bySemanticsLabel('Swap Walking Lunge'));
-      expect(find.text('SWAP WALKING LUNGE'), findsOneWidget);
+      expect(find.text('Swap Walking Lunge'), findsOneWidget);
       await _tap(tester, find.text('Bulgarian Split Squat'));
       await _tap(tester, find.text('Add exercise'));
       await tester.enterText(
@@ -148,7 +158,9 @@ void main() {
       await _tap(tester, find.byTooltip('More sets of Barbell Hip Thrust'));
       await _tap(tester, find.text('Save changes'));
 
-      expect(find.text('LEG DAY'), findsOneWidget);
+      await tester.drag(_page(), const Offset(0, 2000));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(RegExp('LEG DAY')), findsOneWidget);
       expect(find.text('Leg Extension'), findsNothing);
       expect(find.text('Walking Lunge'), findsNothing);
       expect(find.text('Bulgarian Split Squat'), findsOneWidget);
@@ -174,8 +186,8 @@ void main() {
       expect(find.text('Barbell Hip Thrust'), findsOneWidget);
 
       await _tap(tester, find.text('Edit workout'));
-      await _tap(tester, find.text('Josh\'s plan'));
-      await _tap(tester, find.text('Use Josh\'s'));
+      await _tap(tester, find.text('Josh’s plan'));
+      await _tap(tester, find.text('Use Josh’s'));
       expect(find.text('Leg Extension'), findsOneWidget);
       expect(find.text('Barbell Hip Thrust'), findsNothing);
     });

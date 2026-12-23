@@ -1,19 +1,28 @@
 import 'package:aurafit/core/router.dart';
+import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/models/options.dart';
+import 'package:aurafit/widgets/choice_card.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/app_harness.dart';
 
-Finder _field(String label) => find.widgetWithText(TextField, label);
-
 Future<void> _tap(WidgetTester tester, String text) async {
   final target = find.text(text);
   await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
   await tester.tap(target);
   await tester.pumpAndSettle();
+}
+
+/// Josh's hello, then his first question.
+Future<AppDatabase> _start(WidgetTester tester) async {
+  final db = await pumpAura(tester, startAt: Routes.onboarding, still: true);
+  await _tap(tester, 'Let’s go');
+  expect(find.text('What’s your main goal?'), findsOneWidget);
+  return db;
 }
 
 Future<void> _continue(WidgetTester tester) => _tap(tester, 'Continue');
@@ -24,16 +33,37 @@ bool _continueEnabled(WidgetTester tester) =>
         .onPressed !=
     null;
 
-Future<void> _enterBirthDate(
-  WidgetTester tester,
-  String day,
-  String month,
-  String year,
-) async {
-  await tester.enterText(_field('Day'), day);
-  await tester.enterText(_field('Month'), month);
-  await tester.enterText(_field('Year'), year);
+/// Taps [keys] on the page's own number keys: "x" deletes.
+Future<void> _keys(WidgetTester tester, String keys) async {
+  for (final key in keys.split('')) {
+    final label = switch (key) {
+      'x' => 'Delete',
+      '.' => 'Point',
+      _ => key,
+    };
+    await tester.tap(find.bySemanticsLabel(label).last);
+    await tester.pumpAndSettle();
+  }
+}
+
+/// Taps a box to change it.
+Future<void> _box(WidgetTester tester, String name) async {
+  await tester.tap(find.bySemanticsLabel(RegExp('^$name, ')));
   await tester.pumpAndSettle();
+}
+
+String _in(WidgetTester tester, String name) =>
+    tester.getSemantics(find.bySemanticsLabel(RegExp('^$name, '))).label;
+
+/// Through the first three questions.
+Future<AppDatabase> _toBody(WidgetTester tester, {String sex = 'Male'}) async {
+  final db = await _start(tester);
+  await _tap(tester, 'Lose fat');
+  await _keys(tester, '01011995');
+  await _continue(tester);
+  await _tap(tester, sex);
+  expect(find.text('Your height and weight'), findsOneWidget);
+  return db;
 }
 
 void main() {
@@ -41,47 +71,53 @@ void main() {
     tester,
   ) async {
     await withClock(Clock.fixed(testNow), () async {
-      final db = await pumpAura(tester, startAt: Routes.onboarding);
-
-      expect(find.text('What\'s your main goal?'), findsOneWidget);
-      expect(_continueEnabled(tester), isFalse);
+      final db = await _start(tester);
+      // An answer brings the next question by itself.
       await _tap(tester, 'Lose fat');
-      await _continue(tester);
 
-      await _enterBirthDate(tester, '10', '5', '1996');
-      expect(find.text('10 May 1996: you\'re 30.'), findsOneWidget);
+      expect(find.text('When were you born?'), findsOneWidget);
+      expect(_continueEnabled(tester), isFalse);
+      // The keys move on to the month and the year by themselves.
+      await _keys(tester, '1051996');
+      expect(find.text('10 May 1996: you’re 30.'), findsOneWidget);
       await _continue(tester);
 
       await _tap(tester, 'Female');
-      await _continue(tester);
-
-      await _tap(tester, 'cm');
-      await tester.enterText(_field('Height'), '155');
-      await tester.enterText(_field('Weight'), '50');
-      await tester.pumpAndSettle();
+      await _keys(tester, '15550');
+      expect(find.text('5 ft 1 in, 110 lb'), findsOneWidget);
       await _continue(tester);
 
       await _tap(tester, 'Mostly sitting');
-      await _continue(tester);
 
-      // Diet is the last question until workouts ship (PRD A2, T1).
-      expect(find.text('How do you train?'), findsNothing);
+      // The last question. It goes straight to the plan.
       await _tap(tester, 'Vegetarian');
-      await _tap(tester, 'See my targets');
-
-      expect(find.text('Your daily targets'), findsOneWidget);
-      expect(find.text('1,200 kcal a day'), findsOneWidget);
-      expect(find.textContaining('Raised to the safe minimum'), findsOneWidget);
+      expect(find.text('YOUR PLAN'), findsOneWidget);
+      expect(find.text('To lose fat'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('1,200 kilocalories a day')),
+        findsOneWidget,
+      );
+      expect(find.text('Raised to the safe minimum'), findsOneWidget);
       expect(
         find.textContaining('The formula gave 1,111 kcal'),
         findsOneWidget,
       );
-      expect(find.text('90 g'), findsOneWidget, reason: '1.8 g × 50 kg');
-      expect(find.text('1.75 L'), findsOneWidget, reason: '35 ml × 50 kg');
+      expect(find.text('90'), findsOneWidget, reason: '1.8 g × 50 kg');
+      expect(find.text('1.75'), findsOneWidget, reason: '35 ml × 50 kg');
       expect(find.text('8,000'), findsOneWidget);
+      // When to see a doctor is on the plan itself.
+      expect(find.textContaining('isn’t a medical device'), findsOneWidget);
 
+      // Jeet asks for a streak, and the app opens.
+      await _tap(tester, 'Start my journey');
+      expect(find.text('How long a streak?'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('60 days'));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'Let’s go!');
+      expect(find.text('TODAY'), findsOneWidget);
+
+      await _tap(tester, 'Targets');
       await _tap(tester, 'How we calculated this');
-      expect(find.text('4. The safe minimum'), findsOneWidget);
       expect(
         find.textContaining('1,111 kcal is below 1,200 kcal'),
         findsOneWidget,
@@ -90,8 +126,6 @@ void main() {
         find.text('10 × 50 kg + 6.25 × 155 cm − 5 × 30 years − 161'),
         findsOneWidget,
       );
-      expect(find.text('= 1,158 kcal'), findsOneWidget, reason: 'BMR 1,157.75');
-      expect(find.text('= 1,389 kcal'), findsOneWidget, reason: '× 1.2');
       // Google Play's health policy: the screen says it isn't medical advice.
       await tester.scrollUntilVisible(
         find.textContaining('not medical advice'),
@@ -109,35 +143,30 @@ void main() {
   });
 
   group('birth date', () {
-    Future<void> toBirthDate(WidgetTester tester) async {
-      await _tap(tester, 'Lose fat');
-      await _continue(tester);
-    }
-
     testWidgets('refuses anyone under 18', (tester) async {
       await withClock(Clock.fixed(testNow), () async {
-        await pumpAura(tester, startAt: Routes.onboarding);
-        await toBirthDate(tester);
+        await _start(tester);
+        await _tap(tester, 'Lose fat');
 
-        await _enterBirthDate(tester, '23', '11', '2008');
-
-        expect(find.text('AURA is for adults, 18 and over'), findsOneWidget);
+        await _keys(tester, '23112008');
+        expect(find.text('AURA is for adults, 18 and over.'), findsOneWidget);
         expect(_continueEnabled(tester), isFalse);
 
         // Their 18th birthday was yesterday.
-        await _enterBirthDate(tester, '21', '11', '2008');
+        await _box(tester, 'Day');
+        await _keys(tester, '21');
+        expect(find.text('21 November 2008: you’re 18.'), findsOneWidget);
         expect(_continueEnabled(tester), isTrue);
       });
     });
 
     testWidgets('refuses a date that doesn\'t exist', (tester) async {
       await withClock(Clock.fixed(testNow), () async {
-        await pumpAura(tester, startAt: Routes.onboarding);
-        await toBirthDate(tester);
+        await _start(tester);
+        await _tap(tester, 'Lose fat');
 
-        await _enterBirthDate(tester, '31', '2', '1999');
-
-        expect(find.text('That date doesn\'t exist'), findsOneWidget);
+        await _keys(tester, '3121999');
+        expect(find.text('That date doesn’t exist.'), findsOneWidget);
         expect(_continueEnabled(tester), isFalse);
       });
     });
@@ -145,86 +174,99 @@ void main() {
 
   testWidgets('height and weight must be in range', (tester) async {
     await withClock(Clock.fixed(testNow), () async {
-      await pumpAura(tester, startAt: Routes.onboarding);
-      await _tap(tester, 'Lose fat');
-      await _continue(tester);
-      await _enterBirthDate(tester, '1', '1', '1995');
-      await _continue(tester);
-      await _tap(tester, 'I\'d rather not say');
-      await _continue(tester);
+      await _toBody(tester, sex: 'I’d rather not say');
 
-      await _tap(tester, 'cm');
-      await tester.enterText(_field('Height'), '300');
-      await tester.enterText(_field('Weight'), '70.5');
-      await tester.pumpAndSettle();
-      expect(find.text('Between 120 and 230 cm'), findsOneWidget);
+      await _keys(tester, '30070.5');
+      expect(find.text('Height is between 120 and 230 cm.'), findsOneWidget);
       expect(_continueEnabled(tester), isFalse);
 
-      await tester.enterText(_field('Height'), '172.5');
-      await tester.pumpAndSettle();
-      expect(find.text('Between 120 and 230 cm'), findsNothing);
+      // A box that's tapped can be typed over, point and all.
+      await _box(tester, 'Height');
+      await _keys(tester, '172.5');
+      expect(_in(tester, 'Height'), 'Height, 172.5');
       expect(_continueEnabled(tester), isTrue);
 
       // Only one decimal place goes in.
-      await tester.enterText(_field('Weight'), '70.55');
-      await tester.pumpAndSettle();
-      expect(find.text('70.5'), findsOneWidget);
+      await _box(tester, 'Weight');
+      await _keys(tester, '70.55');
+      expect(_in(tester, 'Weight'), 'Weight, 70.5');
+      await _keys(tester, 'xxxx');
+      expect(_in(tester, 'Weight'), 'Weight, empty');
+      expect(_continueEnabled(tester), isFalse);
+      await _keys(tester, '71');
 
       // Switching to feet and inches carries the height across.
-      await _tap(tester, 'ft + in');
-      expect(find.text('= 172.5 cm'), findsOneWidget);
+      await _tap(tester, 'Use feet');
+      expect(find.text('172.5 cm, 157 lb'), findsOneWidget);
+      expect(_continueEnabled(tester), isTrue);
+    });
+  });
+
+  testWidgets('a point typed after moving on goes with the height', (
+    tester,
+  ) async {
+    await withClock(Clock.fixed(testNow), () async {
+      await _toBody(tester);
+      // 172 fills the box, so the keys have already moved to the weight.
+      await _keys(tester, '172.5');
+      expect(_in(tester, 'Height'), 'Height, 172.5');
+      expect(_in(tester, 'Weight'), 'Weight, empty');
     });
   });
 
   testWidgets('height can be given in feet and inches', (tester) async {
     await withClock(Clock.fixed(testNow), () async {
-      final db = await pumpAura(tester, startAt: Routes.onboarding);
-      await _tap(tester, 'Lose fat');
-      await _continue(tester);
-      await _enterBirthDate(tester, '1', '1', '1995');
-      await _continue(tester);
-      await _tap(tester, 'Male');
-      await _continue(tester);
+      final db = await _toBody(tester);
+      await _tap(tester, 'Use feet');
 
-      await tester.enterText(_field('Feet'), '5');
-      await tester.enterText(_field('Inches'), '13');
-      await tester.enterText(_field('Weight'), '70');
-      await tester.pumpAndSettle();
-      expect(find.text('Inches go up to 11'), findsOneWidget);
+      await _keys(tester, '51370');
+      expect(find.text('Inches go up to 11.'), findsOneWidget);
       expect(_continueEnabled(tester), isFalse);
 
-      await tester.enterText(_field('Inches'), '7');
-      await tester.pumpAndSettle();
-      expect(find.text('= 170.2 cm'), findsOneWidget);
+      await _box(tester, 'Inches');
+      await _keys(tester, '7');
+      expect(find.text('170.2 cm, 154 lb'), findsOneWidget);
       await _continue(tester);
       await _tap(tester, 'Mostly sitting');
-      await _continue(tester);
-      await _tap(tester, 'See my targets');
+      await _tap(tester, 'Skip this one');
+      expect(find.text('YOUR PLAN'), findsOneWidget);
 
       final profile = await tester.runAsync(
         () => db.select(db.profiles).getSingle(),
       );
       expect(profile!.heightCm, 170.2);
+      expect(profile.dietType, isNull);
     });
   });
 
   testWidgets('going back keeps the answers', (tester) async {
     await withClock(Clock.fixed(testNow), () async {
-      await pumpAura(tester, startAt: Routes.onboarding);
+      await _start(tester);
       await _tap(tester, 'Gain muscle');
+      await _keys(tester, '1431998');
       await _continue(tester);
-      await _enterBirthDate(tester, '14', '3', '1998');
-      await _continue(tester);
+      expect(find.text('What’s your sex?'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
-      expect(find.text('14 March 1998: you\'re 28.'), findsOneWidget);
+      expect(find.text('14 March 1998: you’re 28.'), findsOneWidget);
 
       // The phone's back button steps back too.
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('What\'s your main goal?'), findsOneWidget);
-      expect(_continueEnabled(tester), isTrue, reason: 'Gain muscle is kept');
+      expect(find.text('What’s your main goal?'), findsOneWidget);
+      expect(
+        tester
+            .widget<ChoiceCard>(find.widgetWithText(ChoiceCard, 'Gain muscle'))
+            .selected,
+        isTrue,
+        reason: 'Gain muscle is kept',
+      );
+
+      // And from the first question, back to his hello.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Let’s go'), findsOneWidget);
     });
   });
 
@@ -245,9 +287,12 @@ void main() {
       await withClock(Clock.fixed(testNow), () async {
         await pumpAura(tester, startAt: Routes.targets, seed: seed);
 
-        expect(find.text('Your daily targets'), findsOneWidget);
+        expect(find.text('YOUR PLAN'), findsOneWidget);
         expect(find.text('To lose fat'), findsOneWidget);
-        expect(find.text('1,200 kcal a day'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel(RegExp('1,200 kilocalories a day')),
+          findsOneWidget,
+        );
       });
     });
 
@@ -264,18 +309,18 @@ void main() {
           await _tap(tester, 'Change my details');
           expect(find.text('My details'), findsOneWidget);
           await _tap(tester, '50 kg');
-          await tester.enterText(_field('Weight'), '60');
+          // Tapping the number on the wheel types an exact one.
+          await tester.tap(find.text('50.0'));
           await tester.pumpAndSettle();
+          await tester.enterText(find.byType(TextField), '60');
+          await tester.pumpAndSettle();
+          await _tap(tester, 'Set');
           await _tap(tester, 'Save weight');
 
           await tester.pageBack();
           await tester.pumpAndSettle();
-          await tester.ensureVisible(
-            find.text('Your daily targets', skipOffstage: false),
-          );
-          await tester.pumpAndSettle();
-          expect(find.text('Your daily targets'), findsOneWidget);
-          expect(find.text('108 g'), findsOneWidget, reason: '1.8 g × 60 kg');
+          expect(find.text('YOUR PLAN'), findsOneWidget);
+          expect(find.text('108'), findsOneWidget, reason: '1.8 g × 60 kg');
           final goals = await tester.runAsync(() => db.select(db.goals).get());
           expect(goals, hasLength(2));
           expect(goals!.where((g) => g.endedAt == null), hasLength(1));

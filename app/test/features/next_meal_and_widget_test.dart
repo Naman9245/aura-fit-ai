@@ -6,7 +6,8 @@ import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/home_widget.dart';
-import 'package:aurafit/widgets/bright_card.dart';
+import 'package:aurafit/widgets/cards.dart';
+import 'package:aurafit/features/today/next_meal_card.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,15 +59,13 @@ Finder _scrollable() => find.byWidgetPredicate(
   (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
 );
 
+/// The next-meal card, for [meal].
+Finder _nextMeal(String meal) =>
+    find.descendant(of: find.byType(NextMealCard), matching: find.text(meal));
+
 /// The first meal on the next-meal card.
-Finder _firstSuggestion(String kicker) => find
-    .descendant(
-      of: find.ancestor(
-        of: find.text(kicker),
-        matching: find.byType(BrightCard),
-      ),
-      matching: find.byIcon(Icons.chevron_right_rounded),
-    )
+Finder _firstSuggestion() => find
+    .descendant(of: find.byType(NextMealCard), matching: find.byType(KcalMark))
     .first;
 
 void main() {
@@ -78,13 +77,14 @@ void main() {
 
         // 9 in the morning, nothing logged: breakfast ideas.
         await tester.scrollUntilVisible(
-          find.text('NEXT MEAL · BREAKFAST'),
+          _nextMeal('Breakfast'),
           300,
           scrollable: _scrollable().first,
         );
         expect(find.textContaining('kcal and'), findsOneWidget);
-        await tester.ensureVisible(_firstSuggestion('NEXT MEAL · BREAKFAST'));
-        await tester.tap(_firstSuggestion('NEXT MEAL · BREAKFAST'));
+        await tester.ensureVisible(_firstSuggestion());
+        await tester.pumpAndSettle();
+        await tester.tap(_firstSuggestion());
         await tester.pumpAndSettle();
 
         expect(find.text('Log to breakfast'), findsOneWidget);
@@ -98,11 +98,11 @@ void main() {
         expect(find.textContaining('to breakfast'), findsOneWidget);
         // Breakfast is in: lunch is next.
         await tester.scrollUntilVisible(
-          find.text('NEXT MEAL · LUNCH'),
+          _nextMeal('Lunch'),
           300,
           scrollable: _scrollable().first,
         );
-        expect(find.text('NEXT MEAL · LUNCH'), findsOneWidget);
+        expect(_nextMeal('Lunch'), findsOneWidget);
 
         await tester.tap(find.text('Undo'));
         await tester.pumpAndSettle();
@@ -139,37 +139,37 @@ void main() {
       );
       expect(await _proteinTarget(tester, db), target);
       await tester.scrollUntilVisible(
-        find.text('2 g to go'),
+        find.text('Protein to go'),
         300,
         scrollable: _scrollable().first,
       );
-      expect(find.text('2 g to go'), findsOneWidget);
-      expect(find.text('Target reached'), findsNothing);
+      expect(find.text('${target - 2} of $target g eaten'), findsOneWidget);
+      expect(find.text('Protein, all in'), findsNothing);
 
       await tester.scrollUntilVisible(
-        find.text('NEXT MEAL · BREAKFAST'),
+        _nextMeal('Breakfast'),
         300,
         scrollable: _scrollable().first,
       );
-      await tester.ensureVisible(_firstSuggestion('NEXT MEAL · BREAKFAST'));
-      await tester.tap(_firstSuggestion('NEXT MEAL · BREAKFAST'));
+      await tester.ensureVisible(_firstSuggestion());
+      await tester.pumpAndSettle();
+      await tester.tap(_firstSuggestion());
       await tester.pumpAndSettle();
       await tester.tap(find.text('Log to breakfast'));
       // The pulse plays, then settles.
       await tester.pumpAndSettle();
 
       await tester.scrollUntilVisible(
-        find.text('Target reached'),
+        find.text('Protein, all in'),
         -300,
         scrollable: _scrollable().first,
       );
-      expect(find.text('Target reached'), findsOneWidget);
-      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+      expect(find.text('Protein, all in'), findsOneWidget);
     });
   });
 
   testWidgets(
-    'the home-screen widget gets the day\'s numbers, and its taps work',
+    'the home-screen widget gets the day’s numbers, and its taps work',
     (tester) async {
       await withClock(Clock.fixed(testNow), () async {
         // The app opened from +250 ml on the widget.
@@ -196,18 +196,19 @@ void main() {
         expect(last.kcalTarget, goal!.caloriesKcal);
         expect(last.proteinTarget, goal.proteinG);
         expect(last.kcalEaten, 0);
+        expect(last.toMap()['who'], 'josh', reason: 'until day 60');
 
         // Log food, while the app is open: the logger, once.
         widget.tap(WidgetAction.logFood);
         await tester.pumpAndSettle();
-        expect(find.text('LOG BREAKFAST'), findsOneWidget);
+        expect(find.text('Log breakfast'), findsOneWidget);
         widget.tap(WidgetAction.logFood);
         await tester.pumpAndSettle();
-        expect(find.text('LOG BREAKFAST'), findsOneWidget);
+        expect(find.text('Log breakfast'), findsOneWidget);
 
         // Something logged there reaches the widget.
         await tester.enterText(
-          find.widgetWithText(TextField, 'Search Indian foods & staples'),
+          find.widgetWithText(TextField, 'Search foods'),
           'phulka',
         );
         await tester.pumpAndSettle();
