@@ -270,6 +270,28 @@ void main() {
       expect(play.waiting, isTrue);
     });
 
+    test('Jeet\'s hand hangs over the buttons, clear of his face', () {
+      final (play, cues, _) = start();
+      while (!play.waiting || cues.last != Cue.itsEasy) {
+        if (play.waiting) play.tapped();
+        on(play, 0.1);
+        expect(play.t, lessThan(60));
+      }
+      final jeet = play.who[1];
+      final shape = jeet.shape;
+      for (var i = 0; i < 240; i++) {
+        on(play, 1 / 60);
+        final hand = jeet.hands[0].p;
+        expect(hand.y, greaterThan(1.14 + shape.armRadius.z));
+        // Where his arm is by the time it's as high as his eye.
+        final eye = jeet.body(-shape.eyeX, shape.eyeY, 0.25);
+        final from = jeet.body(-shape.shoulder.x, shape.shoulder.y, 0);
+        final up = (eye.y - from.y) / (hand.y - from.y);
+        final arm = from.x + (hand.x - from.x) * limit(up, 0, 1);
+        expect(arm + shape.armRadius.y, lessThan(eye.x - 0.057));
+      }
+    });
+
     test('at top speed it always stops, however quick the taps', () {
       final (play, cues, mill) = start();
       while (!cues.contains(Cue.whoa)) {

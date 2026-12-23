@@ -393,28 +393,30 @@ Scene millScene(
   jeet
     ..say(0.7, Mouth.smirk)
     ..arms(Arms.hips, only: 1, w: 22, z: 0.45);
+  // His hand hangs over the buttons, well clear of his face.
   void overButtons(double up) => jeet.arm(
     0,
-    V3(1.36, 1.64 + up, 0.55),
+    V3(1.19, 1.30 + up, 0.36),
     world: true,
     w: 22,
     z: 0.6,
-    elbow: const V3(-1, 0.4, 0),
-    point: const V3(-0.6, 0.5, 0.4),
+    elbow: const V3(-0.4, 1, 0),
+    point: const V3(-0.8, -0.1, 0.45),
     pointWorld: true,
   );
+  jeet.tilt(-6);
   overButtons(0);
   yield 0.75;
   yield* untilTapped(play, () sync* {
-    // His hand hangs over the buttons. What could go wrong?
-    for (final up in const [-0.09, 0.0]) {
+    // What could go wrong?
+    for (final up in const [-0.06, 0.0]) {
       overButtons(up);
       jeet.squash(-0.5);
       yield 0.42;
     }
   });
-  overButtons(0);
-  yield 0.05;
+  overButtons(0.10);
+  yield 0.09;
   jeet.tilt(-15, 20, 0.45);
   jeet.feet[1].at = const V3(-0.05, 0, 0.20);
   jeet.feet[1].pitch.t = -28;

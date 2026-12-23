@@ -4,6 +4,9 @@
 //   flutter test tool/story_frames_test.dart --plain-name treadmill
 //
 // The sheets land in build/story. FRAMES_SIZE=360x640 tries another phone.
+// Small things go unseen in a sheet, so FRAMES_BIG=1 also saves every frame
+// on its own, about as big as on a phone. That's slow: FRAMES_ONLY=7,8 takes
+// only those stops of a "holds" film, counted from 0.
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -42,8 +45,14 @@ Size _screen = () {
   return Size(double.parse(wanted[0]), double.parse(wanted[1]));
 }();
 double _text = double.tryParse(Platform.environment['FRAMES_TEXT'] ?? '') ?? 1;
+final bool _big = Platform.environment['FRAMES_BIG'] == '1';
 final double _sharp =
-    double.tryParse(Platform.environment['FRAMES_SHARP'] ?? '') ?? 1;
+    double.tryParse(Platform.environment['FRAMES_SHARP'] ?? '') ??
+    (_big ? 2 : 1);
+final Set<int> _only = {
+  for (final n in (Platform.environment['FRAMES_ONLY'] ?? '').split(','))
+    ?int.tryParse(n),
+};
 final _root = GlobalKey();
 
 /// Frames of one scene, side by side.
@@ -121,6 +130,16 @@ class _Film {
   }
 
   Future<void> save({int across = 7, double width = 270}) async {
+    if (_big) {
+      await tester.runAsync(() async {
+        for (final (i, (_, image)) in _frames.indexed) {
+          final data = await image.toByteData(format: ui.ImageByteFormat.png);
+          File('build/story/$name/$i.png')
+            ..createSync(recursive: true)
+            ..writeAsBytesSync(data!.buffer.asUint8List());
+        }
+      });
+    }
     final height = width * _screen.height / _screen.width;
     final rows = (_frames.length / across).ceil();
     final size = Size(across * (width + 8) + 8, rows * (height + 8) + 8);
@@ -300,15 +319,18 @@ void main() {
 
   // How each of them waits, on more than one phone.
   for (final (size, text) in const [
+    (Size(412, 915), 1.0),
     (Size(412, 915), 2.0),
     (Size(360, 640), 1.0),
     (Size(320, 568), 1.3),
   ]) {
     _film('holds ${size.width.round()} at $text', (tester, film) async {
       _onPhone(size, text);
+      var stop = 0;
       Future<void> hold() async {
         await film.toHold();
-        await film.shoot();
+        if (_only.isEmpty || _only.contains(stop)) await film.shoot();
+        stop++;
         await film.tap();
       }
 
@@ -321,12 +343,13 @@ void main() {
       for (var i = 0; i < 10; i++) {
         await hold();
       }
-      await film.at([film._now + 3]);
+      await film.to(film._now + 3);
+      if (_only.isEmpty) await film.shoot();
       await _tap(tester, find.text('Let’s go'));
-      await tester.pump();
       await hold();
       await hold();
-      await film.at([film._now + 1.5]);
+      await film.to(film._now + 1.5);
+      if (_only.isEmpty) await film.shoot();
       await film.save();
     });
 
@@ -349,8 +372,9 @@ void main() {
       await film.toHold();
       await film.tap();
     }
-    await film.tap([0.3, 3]); // It's easy, just...
-    await film.tap([0.15, 0.35, 0.7, 1.1, 5, 5.3]); // Whoa, whoa, whoa!
+    await film.tap([0.3, 3, 3.4]); // It's easy, just...
+    // Whoa, whoa, whoa!
+    await film.tap([0, 0.08, 0.16, 0.24, 0.35, 0.5, 0.7, 1.1, 5, 5.3]);
     await film.tap([0.3, 0.45, 0.6, 0.75, 1, 1.6, 6]); // SMACK!
     await film.tap([0.4, 1, 1.6, 2, 2.6, 3.6]); // Hi, I'm Josh.
     await film.save();

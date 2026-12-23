@@ -324,12 +324,13 @@ class StoryStage extends ShutterStage {
 
   void _millFront(Canvas canvas, Lens v) {
     _part(canvas, v, _front, _frontBox);
-    // The speed, on its little screen.
+    // The speed, in the middle of its little screen.
+    final size = 0.160 * v.ppm;
     final number = TextPainter(
       text: TextSpan(
         text: '${mill.speed.round()}',
         style: AuraType.wide(
-          0.150 * v.ppm,
+          size,
           color: AuraColors.white.withValues(alpha: v.alpha.clamp(0, 1)),
           height: 1,
         ),
@@ -339,16 +340,16 @@ class StoryStage extends ShutterStage {
     canvas
       ..save()
       ..translate(
-        v.ox + 0.905 * v.ppm + mill.jx,
-        v.oy - 1.012 * v.ppm + mill.jy,
+        v.ox + 0.795 * v.ppm + mill.jx,
+        v.oy - 0.968 * v.ppm + mill.jy,
       )
       ..transform(
         Matrix4(
           1,
-          -0.045,
+          -0.024,
           0,
           0, //
-          -0.24,
+          -0.38,
           1,
           0,
           0,
@@ -362,7 +363,11 @@ class StoryStage extends ShutterStage {
           1,
         ).storage,
       );
-    number.paint(canvas, Offset(-number.width / 2, -number.height / 2));
+    // Digits stand on the line, so their middle isn't the line's.
+    final middle =
+        number.computeDistanceToActualBaseline(TextBaseline.alphabetic) -
+        0.337 * size;
+    number.paint(canvas, Offset(-number.width / 2, -middle));
     canvas.restore();
     number.dispose();
   }
