@@ -7,6 +7,7 @@ import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/account/not_now.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
+import 'package:aurafit/features/story/story_seen.dart';
 import 'package:aurafit/main.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:clock/clock.dart';
@@ -573,7 +574,10 @@ void main() {
   group('the first screen', () {
     late AppDatabase db;
 
-    setUp(() => db = AppDatabase(NativeDatabase.memory()));
+    setUp(() {
+      db = AppDatabase(NativeDatabase.memory());
+      SharedPreferences.setMockInitialValues({'story.seen': true});
+    });
     tearDown(() => db.close());
 
     Future<(String, Object?)> startFor({Account? signedIn}) {
@@ -601,7 +605,6 @@ void main() {
     });
 
     test('is Today for a week after "Not now"', () async {
-      SharedPreferences.setMockInitialValues({});
       await _onboarded(ProfileRepository(db));
       await withClock(Clock.fixed(testNow), NotNow.remember);
       Future<String> startOn(int day) => withClock(
@@ -611,6 +614,20 @@ void main() {
       expect(await startOn(0), Routes.today);
       expect(await startOn(6), Routes.today);
       expect(await startOn(8), Routes.signIn);
+    });
+
+    test('is the story for a plan older than Josh and Jeet, once', () async {
+      SharedPreferences.setMockInitialValues({});
+      await _onboarded(ProfileRepository(db));
+      final (location, extra) = await startFor();
+      expect(location, Routes.intro);
+      // It opens what they'd have had.
+      final then = extra! as StoryThen;
+      expect(then.location, Routes.signIn);
+      expect((then.extra! as SignInArgs).reason, SignInReason.savePlan);
+
+      await StorySeen.remember();
+      expect((await startFor()).$1, Routes.signIn);
     });
 
     test('is sign-in again when the session ended', () async {

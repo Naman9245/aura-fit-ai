@@ -25,6 +25,7 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
   - Josh runs on a treadmill, talking in a cloud, with his speed in huge numbers behind him. Jeet bounces in, backs him up, says hello, and leans on the machine. It jumps from 6 to 20, and Josh tumbles into the glass: SMACK, cracks and stars.
   - He peels off, says hello, and jumps up behind the edge of the page. He looks over it while you answer **six questions**: his eyes follow your finger, he cheers a different way for each answer, and he shuts his eyes for your weight. What you pick turns solid blue, and numbers have their own keys.
   - He drops back down beside **your plan**. Then Jeet runs in and pushes him off the screen, asks how long a streak you're going for, jumps up, grabs the app and hauls it down like a shutter.
+  - Someone who had the app before Josh and Jeet gets it once after the update, without the questions.
   - It can be skipped at any point, and watched again from the account sheet.
 - **Every other start.** The dot on Android's launch screen jumps, lands as Josh (or Jeet, after day 60), and he pulls the app down: about three seconds on the day's first open, with the app's name, and under two after that.
   - The app is built above the screen meanwhile, so it adds no wait. On a slow frame it slows down for a moment rather than skipping part of itself.

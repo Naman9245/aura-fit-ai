@@ -7,6 +7,7 @@ import 'package:aurafit/features/progress/progress_screen.dart';
 import 'package:aurafit/features/shell/app_shell.dart';
 import 'package:aurafit/features/story/handover_screen.dart';
 import 'package:aurafit/features/story/story_screen.dart';
+import 'package:aurafit/features/story/story_seen.dart';
 import 'package:aurafit/features/targets/how_we_calculated_screen.dart';
 import 'package:aurafit/features/targets/targets_screen.dart';
 import 'package:aurafit/features/today/today_screen.dart';
@@ -49,9 +50,14 @@ GoRouter buildRouter({
     GoRoute(
       path: Routes.intro,
       pageBuilder: (context, state) => _AtOncePage(
-        child: StoryScreen(
-          from: state.extra == true ? StoryStart.replay : StoryStart.opening,
-        ),
+        child: switch (state.extra) {
+          final StoryThen then => StoryScreen(
+            from: StoryStart.update,
+            then: then,
+          ),
+          true => const StoryScreen(from: StoryStart.replay),
+          _ => const StoryScreen(),
+        },
       ),
     ),
     GoRoute(

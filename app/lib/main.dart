@@ -9,6 +9,7 @@ import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/account/not_now.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
 import 'package:aurafit/features/opening/opening.dart';
+import 'package:aurafit/features/story/story_seen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -48,7 +49,16 @@ Future<void> main() async {
 /// The first screen and its arguments, decided before the first frame from
 /// the phone alone, so it never waits on the network: the opening story with
 /// no plan yet, sign-in for a plan kept only here, else Today.
+///
+/// A plan from before Josh and Jeet gets their story once, ahead of that.
 Future<(String, Object?)> startingPoint(ProviderContainer container) async {
+  final (location, extra) = await _firstScreen(container);
+  final asks = location == Routes.intro || location == Routes.onboarding;
+  if (asks || await StorySeen.already()) return (location, extra);
+  return (Routes.intro, StoryThen(location, extra));
+}
+
+Future<(String, Object?)> _firstScreen(ProviderContainer container) async {
   final hasProfile = await container
       .read(profileRepositoryProvider)
       .hasProfile();

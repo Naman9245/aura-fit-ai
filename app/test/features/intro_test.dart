@@ -1,9 +1,11 @@
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/data/account.dart';
 import 'package:aurafit/data/profile_repository.dart';
+import 'package:aurafit/features/account/sign_in_screen.dart';
 import 'package:aurafit/features/opening/shutter.dart';
 import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/features/story/story_pages.dart';
+import 'package:aurafit/features/story/story_seen.dart';
 import 'package:aurafit/features/story/story_words.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:clock/clock.dart';
@@ -164,6 +166,49 @@ void main() {
       await tester.tap(find.text('Targets'));
       await tester.pumpAndSettle();
       expect(find.text('YOUR PLAN'), findsOneWidget);
+    });
+  });
+
+  testWidgets('someone with a plan from before Josh gets the story once, '
+      'without the questions', (tester) async {
+    await withClock(Clock.fixed(testNow), () async {
+      await _open(tester, extra: const StoryThen(Routes.today), plan: true);
+      await _playTo(tester, _line('Want to get fit?'));
+      expect(await StorySeen.already(), isFalse);
+      await tester.tap(find.text('Skip'));
+      await _playTo(tester, _line('New look, same plan.'), atMost: 4);
+      expect(await StorySeen.already(), isTrue);
+
+      await _playTo(tester, find.text('Let’s go'));
+      await _play(tester, 0.6);
+      await tester.tap(find.text('Let’s go'));
+      await _playTo(tester, find.byType(PushWords), atMost: 1);
+      await _play(tester, 6);
+      expect(find.text('What’s your main goal?'), findsNothing);
+      await tester.tap(find.text('Let’s go!'));
+      await _play(tester, 4.5);
+      expect(tester.getTopLeft(find.text('TODAY')).dy, greaterThan(0));
+      await tester.pumpAndSettle();
+    });
+  });
+
+  testWidgets('and then the page they’d have started on', (tester) async {
+    await withClock(Clock.fixed(testNow), () async {
+      await pumpAura(
+        tester,
+        startAt: Routes.intro,
+        startExtra: const StoryThen(
+          Routes.signIn,
+          SignInArgs(reason: SignInReason.savePlan),
+        ),
+        seed: _seed,
+        accounts: FakeAccountService(),
+        remote: FakeSyncRemote(),
+        still: true,
+      );
+      expect(_line('New look, same plan.'), findsOneWidget);
+      await _tap(tester, 'Skip');
+      expect(find.text('Save your plan'), findsOneWidget);
     });
   });
 

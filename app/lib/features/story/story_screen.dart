@@ -17,6 +17,7 @@ import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/features/story/story.dart';
 import 'package:aurafit/features/story/story_pages.dart';
 import 'package:aurafit/features/story/story_questions.dart';
+import 'package:aurafit/features/story/story_seen.dart';
 import 'package:aurafit/features/story/story_stage.dart';
 import 'package:aurafit/features/story/story_words.dart';
 import 'package:aurafit/widgets/keys.dart';
@@ -36,6 +37,10 @@ enum StoryStart {
   /// Someone who has seen it: Josh's hello, then the questions.
   questions,
 
+  /// Someone whose plan is older than Josh and Jeet, once: all of it but the
+  /// questions, and then their own app.
+  update,
+
   /// Opened again from the account sheet. It skips the questions and goes
   /// back where it came from.
   replay,
@@ -46,9 +51,16 @@ enum StoryStart {
 /// questions are answered, then lands beside the plan. Jeet pushes him off,
 /// asks for a streak and pulls the app down like a shutter.
 class StoryScreen extends ConsumerStatefulWidget {
-  const StoryScreen({super.key, this.from = StoryStart.opening});
+  const StoryScreen({
+    super.key,
+    this.from = StoryStart.opening,
+    this.then = const StoryThen(Routes.today),
+  });
 
   final StoryStart from;
+
+  /// What opens at the end.
+  final StoryThen then;
 
   @override
   ConsumerState<StoryScreen> createState() => _StoryScreenState();
@@ -63,10 +75,14 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
   bool _begun = false;
   bool _saving = false;
   bool _saved = false;
+  bool _seen = false;
   int? _streak;
   Timer? _patience;
 
   bool get _replay => widget.from == StoryStart.replay;
+
+  /// They have a plan already, so there's nothing to ask.
+  bool get _planned => _replay || widget.from == StoryStart.update;
 
   @override
   void initState() {
@@ -106,6 +122,10 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
 
   void _changed() {
     if (!mounted) return;
+    if (_story.hello > 0 && !_seen) {
+      _seen = true;
+      unawaited(StorySeen.remember());
+    }
     // With less motion, a scene can finish while its view is being built.
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
@@ -215,7 +235,7 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
     if (_replay && context.canPop()) {
       context.pop();
     } else {
-      context.go(Routes.today);
+      context.go(widget.then.location, extra: widget.then.extra);
     }
   }
 
@@ -329,6 +349,7 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
       _ when !s.started => null,
       StoryPart.mill => ('Skip', s.greet),
       StoryPart.hello when _replay => ('Close', () => _open()),
+      StoryPart.hello when _planned => ('Skip', () => _open()),
       StoryPart.hello when _canSignIn => ('Sign in', _signIn),
       StoryPart.push || StoryPart.streak => ('Skip', () => _open()),
       _ => null,
@@ -336,7 +357,7 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
     final (String, VoidCallback)? key = !s.keyUp
         ? null
         : switch (part) {
-            StoryPart.hello => ('Let’s go', _replay ? s.push : s.climb),
+            StoryPart.hello => ('Let’s go', _planned ? s.push : s.climb),
             StoryPart.plan => ('Start my journey', s.push),
             _ => null,
           };
@@ -344,7 +365,9 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
     return [
       // The phone's launch screen leaves a dot here. The scene grows out of
       // it as soon as it's ready.
-      if (!s.started && widget.from == StoryStart.opening)
+      if (!s.started &&
+          (widget.from == StoryStart.opening ||
+              widget.from == StoryStart.update))
         const Center(
           key: ValueKey('dot'),
           child: SizedBox.square(
@@ -442,9 +465,11 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
                     unit: u,
                     line: s.hello < 2
                         ? null
-                        : _replay
-                        ? 'Good to see you again.'
-                        : 'Six quick questions, about a minute.',
+                        : switch (widget.from) {
+                            StoryStart.update => 'New look, same plan.',
+                            StoryStart.replay => 'Good to see you again.',
+                            _ => 'Six quick questions, about a minute.',
+                          },
                   )
                 : null,
           ),
