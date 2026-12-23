@@ -16,6 +16,7 @@ import 'package:aurafit/features/train/training_setup.dart';
 import 'package:aurafit/features/train/workout_screen.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/step_counter.dart';
+import 'package:aurafit/services/today.dart';
 import 'package:aurafit/services/workouts.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:aurafit/widgets/buddy_host.dart';
@@ -23,7 +24,6 @@ import 'package:aurafit/widgets/cards.dart';
 import 'package:aurafit/widgets/keys.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:aurafit/widgets/sheet.dart';
-import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -44,7 +44,7 @@ class _TrainScreenState extends ConsumerState<TrainScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final today = diaryDay(clock.now());
+    final today = ref.watch(todayProvider);
     final plan = ref.watch(trainingPlanProvider);
     final profile = ref.watch(profileProvider).value;
     final weekday = _picked ?? today.weekday;
@@ -709,9 +709,6 @@ class _StepsCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final summary = ref.watch(daySummaryProvider(today)).value;
     final status = ref.watch(stepStatusProvider).value ?? StepStatus.none;
-    final byPhone =
-        summary?.stepsSamples.any((s) => s.source == SampleSource.phone) ??
-        false;
     final goalSteps = ref.watch(explainedGoalProvider).value?.goal.steps ?? 0;
     final steps = summary?.steps ?? 0;
     return AuraCard(
@@ -771,11 +768,17 @@ class _StepsCard extends ConsumerWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            status.counting
-                ? (byPhone
-                      ? 'Counted by your phone. Tap to correct it.'
-                      : 'Your phone counts them from now. Tap to add more.')
-                : 'Tap to log today’s steps.',
+            !status.counting
+                ? 'Tap to log today’s steps.'
+                : switch (summary?.stepsBy) {
+                    StepsBy.phone =>
+                      'Counted by your phone. Tap to correct it.',
+                    StepsBy.hand =>
+                      'Set by you, and your phone adds what you walk after.',
+                    StepsBy.removed =>
+                      'You removed today’s steps. Tap to count them again.',
+                    _ => 'Your phone counts them from now. Tap to add more.',
+                  },
             style: AuraType.body(14, height: 1.3, color: AuraColors.soft),
           ),
           if (status.available && !status.allowed) ...[

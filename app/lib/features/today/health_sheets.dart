@@ -4,6 +4,7 @@ import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/providers.dart';
+import 'package:aurafit/services/step_counter.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:aurafit/widgets/buddy_host.dart';
 import 'package:aurafit/widgets/cards.dart';
@@ -231,7 +232,9 @@ class _CupPainter extends CustomPainter {
   bool shouldRepaint(_CupPainter old) => old.level != level;
 }
 
-/// Steps walked on [day], on a wheel, so no keyboard is needed.
+/// Steps walked on [day], on a wheel, so no keyboard is needed. What's set
+/// here is the last word: the phone only adds what's walked after it, and
+/// steps removed stay off until its count is asked for again.
 Future<void> showStepsSheet(
   BuildContext context,
   WidgetRef ref, {
@@ -241,11 +244,23 @@ Future<void> showStepsSheet(
   required ValueChanged<UndoAction> onUndo,
 }) async {
   final log = ref.read(logRepositoryProvider);
+  final counting = ref.read(stepStatusProvider).value?.counting ?? false;
+  final by = summary.stepsBy;
+  final own = by == StepsBy.hand || by == StepsBy.removed;
+  var phones = false;
   final undo = await _showWheelSheet(
     context,
     title: 'Steps walked',
     trailing: 'Goal ${formatWhole(goal)}',
-    note: 'Set them here if your phone missed some.',
+    note: !counting
+        ? 'Set how many you walked.'
+        : switch (by) {
+            StepsBy.hand =>
+              'You set these. Your phone adds what you walk after that.',
+            StepsBy.removed =>
+              'You removed these, so your phone leaves them alone.',
+            _ => 'Your phone counts these. Set them yourself if it’s wrong.',
+          },
     says: 'One more lap?',
     unit: 'steps',
     steps: [for (var s = 500; s <= 30000; s += 500) s.toDouble()],
@@ -253,10 +268,21 @@ Future<void> showStepsSheet(
     max: 100000,
     save: 'Save steps',
     onSave: (v) => log.setStepsForDay(day: day, steps: v.round()),
-    remove: summary.stepsSamples.isEmpty ? null : 'Remove steps',
-    onRemove: () => log.deleteHealthSample(summary.stepsSamples.first),
+    links: [
+      if (summary.steps > 0) ('Remove steps', () => log.removeSteps(day: day)),
+      if (counting && own)
+        (
+          'Use my phone’s count',
+          () {
+            phones = true;
+            return log.usePhoneSteps(day: day);
+          },
+        ),
+    ],
   );
   if (undo == null) return;
+  // It's asked for now, not at the next look in a few minutes.
+  if (phones && context.mounted) ref.invalidate(phoneStepsProvider);
   onUndo(undo);
 }
 
@@ -287,15 +313,20 @@ Future<void> showWeightSheet(
     max: 400,
     save: 'Save weight',
     onSave: (v) => log.saveWeightForDay(day: day, weightKg: v),
-    remove: existing == null ? null : 'Remove weigh-in',
-    onRemove: () => log.deleteWeightLog(existing!),
+    links: [
+      if (existing != null)
+        ('Remove weigh-in', () => log.deleteWeightLog(existing)),
+    ],
   );
   if (undo == null) return;
   onUndo(undo);
 }
 
-/// A sheet with one wheel, a button to save it, and maybe one to remove
-/// what's there.
+/// What a sheet's quieter button says, and does.
+typedef _Link = (String, Future<UndoAction> Function());
+
+/// A sheet with one wheel, a button to save it, and [links] under that for
+/// what else can be done with what's there.
 Future<UndoAction?> _showWheelSheet(
   BuildContext context, {
   required String title,
@@ -307,8 +338,7 @@ Future<UndoAction?> _showWheelSheet(
   required double max,
   required String save,
   required Future<UndoAction> Function(double value) onSave,
-  required String? remove,
-  required Future<UndoAction> Function() onRemove,
+  required List<_Link> links,
   String? note,
   bool shy = false,
   int places = 0,
@@ -323,8 +353,7 @@ Future<UndoAction?> _showWheelSheet(
     note: note,
     save: save,
     onSave: onSave,
-    remove: remove,
-    onRemove: onRemove,
+    links: links,
     start: start,
     wheel: (value, onChanged) => SpinWheel(
       steps: steps,
@@ -345,8 +374,7 @@ class _WheelSheet extends StatefulWidget {
     required this.note,
     required this.save,
     required this.onSave,
-    required this.remove,
-    required this.onRemove,
+    required this.links,
     required this.start,
     required this.wheel,
   });
@@ -356,8 +384,7 @@ class _WheelSheet extends StatefulWidget {
   final String? note;
   final String save;
   final Future<UndoAction> Function(double value) onSave;
-  final String? remove;
-  final Future<UndoAction> Function() onRemove;
+  final List<_Link> links;
   final double start;
   final Widget Function(double value, ValueChanged<double> onChanged) wheel;
 
@@ -395,14 +422,13 @@ class _WheelSheetState extends State<_WheelSheet> {
         widget.save,
         onPressed: _busy ? null : () => _close(() => widget.onSave(_value)),
       ),
-      if (widget.remove != null) ...[
-        const SizedBox(height: 4),
+      if (widget.links.isNotEmpty) const SizedBox(height: 4),
+      for (final (label, work) in widget.links)
         AuraKey(
-          widget.remove!,
+          label,
           tone: KeyTone.link,
-          onPressed: _busy ? null : () => _close(widget.onRemove),
+          onPressed: _busy ? null : () => _close(work),
         ),
-      ],
     ],
   );
 }

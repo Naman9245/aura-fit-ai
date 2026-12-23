@@ -330,7 +330,8 @@ class DataRestorer {
       }
 
       // Water and steps. A day's steps add up across readings, so steps
-      // for a day this phone already has would count twice: they stay out.
+      // for a day this phone already had would count twice: they stay out.
+      final hadSteps = <DateTime, bool>{};
       for (final h in rows('health_samples')) {
         final id = h['id'] as String?;
         final day = _day(h['day']);
@@ -339,7 +340,8 @@ class DataRestorer {
             day == null ||
             metric == null ||
             await _has(_db.healthSamples, id) ||
-            (metric == HealthMetric.steps && await _stepsOn(day))) {
+            (metric == HealthMetric.steps &&
+                (hadSteps[day] ??= await _stepsOn(day)))) {
           alreadyHere++;
           continue;
         }

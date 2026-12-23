@@ -35,9 +35,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'helpers/app_harness.dart' show testNow;
+import 'helpers/app_harness.dart' show closeAfter, testNow;
 import 'helpers/fake_account_service.dart';
 import 'helpers/fake_sync_remote.dart';
+import 'helpers/streak_days.dart';
 
 final List<int> _seeds = [
   for (final seed in (Platform.environment['MONKEY_SEEDS'] ?? '1,2,3,4').split(
@@ -92,7 +93,9 @@ Future<void> _walk(WidgetTester tester, math.Random random, int seed) async {
       }
     }
     await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 5));
+    // What's still being saved or synced goes on to its end: with 60 days of
+    // logs that's hundreds of rows, on storage as slow as this.
+    await tester.pump(const Duration(minutes: 5));
   });
 }
 
@@ -201,7 +204,7 @@ Future<void> _open(
       closeStreamsSynchronously: true,
     ),
   );
-  addTearDown(db.close);
+  closeAfter(db);
   if (days > 0) await tester.runAsync(() => _seed(db, days));
   storage.slow = true;
 
@@ -222,7 +225,8 @@ Future<void> _open(
   );
 }
 
-/// A plan, and a meal on each of the last [days] days.
+/// A plan, a meal on each of the last [days] days, and a streak that long.
+/// Before day 60 today isn't in it yet, so it can come to count.
 Future<void> _seed(AppDatabase db, int days) async {
   await ProfileRepository(db).saveProfile(
     ProfileAnswers(
@@ -236,6 +240,12 @@ Future<void> _seed(AppDatabase db, int days) async {
     ),
   );
   final log = LogRepository(db);
+  final short = days < 60 ? 1 : 0;
+  await logStreak(
+    db,
+    last: DateTime(testNow.year, testNow.month, testNow.day - short),
+    days: days - short,
+  );
   for (var i = 0; i < days; i++) {
     await log.logEntry(
       NewMealEntry(

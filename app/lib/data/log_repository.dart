@@ -2,6 +2,7 @@ import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/db/converters.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/rounding.dart';
+import 'package:aurafit/services/streak.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
@@ -136,10 +137,29 @@ class DaySummary {
   int get steps =>
       stepsSamples.fold<double>(0, (sum, s) => sum + s.value).round();
 
+  StepsBy get stepsBy {
+    if (stepsSamples.isEmpty) return StepsBy.nobody;
+    final typed = stepsSamples.where((s) => s.source != SampleSource.phone);
+    if (typed.isEmpty) return StepsBy.phone;
+    return steps == 0 ? StepsBy.removed : StepsBy.hand;
+  }
+
   List<MealEntryRow> entriesFor(Meal meal) => [
     for (final entry in entries)
       if (entry.meal == meal) entry,
   ];
+}
+
+/// How a day's steps came in.
+enum StepsBy {
+  nobody,
+  phone,
+
+  /// Typed in, with what the phone counted since on top.
+  hand,
+
+  /// Taken off, which the phone leaves alone.
+  removed,
 }
 
 /// Rolling 7-day average worked out directly from logs, never stored (PRD D2).
@@ -262,8 +282,8 @@ class LogRepository {
         });
   }
 
-  /// Every diary day with a meal logged on it, for Josh's streak and the
-  /// Progress calendar. A day leaves only if every meal on it is deleted.
+  /// Every diary day with a meal logged on it, for the Progress calendar. A
+  /// day leaves only if every meal on it is deleted.
   Stream<Set<DateTime>> watchLoggedDays() {
     final day = _db.mealEntries.day;
     final query = _db.selectOnly(_db.mealEntries, distinct: true)
@@ -273,6 +293,36 @@ class LogRepository {
       (rows) => {for (final row in rows) row.readWithConverter(day)!},
     );
   }
+
+  /// What every day has of what the streak needs: water, steps and weight.
+  /// Steps that were taken off are kept as a nought, so they aren't any.
+  Stream<StreakDiary> watchStreakDiary() => _db
+      .customSelect(
+        // A row a day: someone may have years of them.
+        "SELECT day, MAX(need = 'water_ml') AS water, "
+        "MAX(need = 'steps') AS steps, MAX(need = 'weight') AS weight, "
+        "MAX(source <> 'phone') AS by_hand FROM ("
+        'SELECT day, metric AS need, source FROM health_samples '
+        'WHERE deleted_at IS NULL AND value > 0 '
+        "UNION ALL SELECT day, 'weight', 'manual' FROM weight_logs "
+        'WHERE deleted_at IS NULL) GROUP BY day',
+        readsFrom: {_db.healthSamples, _db.weightLogs},
+      )
+      .watch()
+      .map(
+        (rows) => StreakDiary([
+          for (final row in rows)
+            (
+              day: DateTime.parse('${row.read<String>('day')}T00:00:00Z'),
+              has: {
+                if (row.read<bool>('water')) StreakNeed.water,
+                if (row.read<bool>('steps')) StreakNeed.steps,
+                if (row.read<bool>('weight')) StreakNeed.weight,
+              },
+              byHand: row.read<bool>('by_hand'),
+            ),
+        ]),
+      );
 
   /// Weigh-ins on or after [from], oldest first, for the weight trend
   /// (PRD D3).
@@ -763,134 +813,182 @@ class LogRepository {
     );
   }
 
-  /// Sets [steps] walked on [day] (entered by hand at launch, PRD N5).
+  /// Puts [steps] down for [day] by hand (PRD N5), in place of what the day
+  /// had. The phone only adds what's walked after that ([phoneStepsFrom]).
   Future<UndoAction> setStepsForDay({
     required DateTime day,
     required int steps,
   }) async {
-    final d = diaryDay(day);
-    final now = clock.now();
-    final safeSteps = _clampRound(steps.toDouble(), 0, 100000, 0);
-    final existing =
-        await (_db.select(_db.healthSamples)..where(
-              (s) =>
-                  s.day.equalsValue(d) &
-                  s.metric.equalsValue(HealthMetric.steps) &
-                  s.deletedAt.isNull(),
-            ))
-            .get();
-
-    if (existing.isEmpty) {
-      final id = _uuid.v7();
-      await _db
-          .into(_db.healthSamples)
-          .insert(
-            HealthSamplesCompanion.insert(
-              id: id,
-              metric: HealthMetric.steps,
-              day: d,
-              value: safeSteps,
-              measuredAt: now,
-              source: SampleSource.manual,
-              createdAt: now,
-              updatedAt: now,
-            ),
-          );
-      return UndoAction(
-        message: 'Saved ${safeSteps.round()} steps',
-        undo: () => _softDeleteHealthSample(id),
-      );
-    }
-
-    final first = existing.first;
-    final previousValue = first.value;
-    await _db.transaction(() async {
-      await (_db.update(
-        _db.healthSamples,
-      )..where((s) => s.id.equals(first.id))).write(
-        HealthSamplesCompanion(
-          value: Value(safeSteps),
-          updatedAt: Value(now),
-          dirty: const Value(true),
-        ),
-      );
-      for (final extra in existing.skip(1)) {
-        await _softDeleteHealthSample(extra.id);
-      }
-    });
+    final typed = _clampRound(steps.toDouble(), 0, 100000, 0);
+    final (had, undo) = await _replaceSteps(day, typed);
     return UndoAction(
-      message: 'Updated steps to ${safeSteps.round()}',
-      undo: () async {
-        final restoreAt = clock.now();
-        await (_db.update(
-          _db.healthSamples,
-        )..where((s) => s.id.equals(first.id))).write(
-          HealthSamplesCompanion(
-            value: Value(previousValue),
-            updatedAt: Value(restoreAt),
-            dirty: const Value(true),
-          ),
-        );
-      },
+      message: had.isEmpty
+          ? 'Saved ${typed.round()} steps'
+          : 'Updated steps to ${typed.round()}',
+      undo: undo,
     );
   }
 
-  /// Saves the steps the phone counted on [day]. Only ever raises the day's
-  /// steps: a higher number typed in by hand stays. Returns whether it
-  /// changed anything.
-  Future<bool> savePhoneSteps({
-    required DateTime day,
-    required int steps,
-  }) async {
-    final d = diaryDay(day);
-    final now = clock.now();
-    final counted = _clampRound(steps.toDouble(), 0, 100000, 0);
-    if (counted <= 0) return false;
-    final existing =
-        await (_db.select(_db.healthSamples)..where(
+  /// Takes [day]'s steps off. A nought stays in their place, which tells the
+  /// phone to leave that day alone: with nothing there, it would put its own
+  /// count straight back.
+  Future<UndoAction> removeSteps({required DateTime day}) async {
+    final (had, undo) = await _replaceSteps(day, 0);
+    final gone = had.fold<double>(0, (sum, s) => sum + s.value).round();
+    return UndoAction(message: 'Removed $gone steps', undo: undo);
+  }
+
+  /// Goes back to the phone's own count for [day], in place of what was
+  /// typed in or taken off. The next count brings all of the day in.
+  Future<UndoAction> usePhoneSteps({required DateTime day}) async {
+    final (_, undo) = await _replaceSteps(day, null);
+    return UndoAction(message: 'Back to your phone’s count', undo: undo);
+  }
+
+  /// [day]'s live steps: at most what was typed in, and the phone's count.
+  Future<List<HealthSampleRow>> _stepsOn(DateTime day) =>
+      (_db.select(_db.healthSamples)
+            ..where(
               (s) =>
-                  s.day.equalsValue(d) &
+                  s.day.equalsValue(day) &
                   s.metric.equalsValue(HealthMetric.steps) &
                   s.deletedAt.isNull(),
-            ))
-            .get();
-    if (existing.isEmpty) {
+            )
+            ..orderBy([(s) => OrderingTerm.asc(s.measuredAt)]))
+          .get();
+
+  /// Leaves [day] with one number of steps, typed in now, or with none at
+  /// all. Gives back what was there, and how to undo it.
+  Future<(List<HealthSampleRow>, Future<void> Function())> _replaceSteps(
+    DateTime day,
+    double? typed,
+  ) async {
+    final d = diaryDay(day);
+    final had = await _db.transaction(() async {
+      final now = clock.now();
+      final rows = await _stepsOn(d);
+      for (final extra in rows.skip(typed == null ? 0 : 1)) {
+        await _softDeleteHealthSample(extra.id);
+      }
+      if (typed != null) {
+        await _writeSteps(d, rows.firstOrNull, typed, SampleSource.manual, now);
+      }
+      return rows;
+    });
+    return (had, () => _putStepsBack(d, had));
+  }
+
+  /// Puts [steps] in [row], or in a new one for [day].
+  Future<void> _writeSteps(
+    DateTime day,
+    HealthSampleRow? row,
+    double steps,
+    SampleSource source,
+    DateTime now,
+  ) async {
+    if (row == null) {
       await _db
           .into(_db.healthSamples)
           .insert(
             HealthSamplesCompanion.insert(
               id: _uuid.v7(),
               metric: HealthMetric.steps,
-              day: d,
-              value: counted,
+              day: day,
+              value: steps,
               measuredAt: now,
-              source: SampleSource.phone,
+              source: source,
               createdAt: now,
               updatedAt: now,
             ),
           );
-      return true;
+      return;
     }
-    final total = existing.fold<double>(0, (sum, s) => sum + s.value);
-    if (counted <= total) return false;
-    await _db.transaction(() async {
-      await (_db.update(
-        _db.healthSamples,
-      )..where((s) => s.id.equals(existing.first.id))).write(
-        HealthSamplesCompanion(
-          value: Value(counted),
-          source: const Value(SampleSource.phone),
-          measuredAt: Value(now),
-          updatedAt: Value(now),
-          dirty: const Value(true),
-        ),
-      );
-      for (final extra in existing.skip(1)) {
-        await _softDeleteHealthSample(extra.id);
-      }
-    });
-    return true;
+    await (_db.update(
+      _db.healthSamples,
+    )..where((s) => s.id.equals(row.id))).write(
+      HealthSamplesCompanion(
+        value: Value(steps),
+        source: Value(source),
+        measuredAt: Value(now),
+        updatedAt: Value(now),
+        dirty: const Value(true),
+      ),
+    );
   }
+
+  /// Makes [day]'s steps exactly what they were: [had], and nothing that
+  /// came in since.
+  Future<void> _putStepsBack(DateTime day, List<HealthSampleRow> had) =>
+      _db.transaction(() async {
+        final now = clock.now();
+        final back = {for (final row in had) row.id};
+        for (final row in await _stepsOn(day)) {
+          if (!back.contains(row.id)) await _softDeleteHealthSample(row.id);
+        }
+        for (final row in had) {
+          await (_db.update(
+            _db.healthSamples,
+          )..where((s) => s.id.equals(row.id))).write(
+            HealthSamplesCompanion(
+              value: Value(row.value),
+              source: Value(row.source),
+              measuredAt: Value(row.measuredAt),
+              deletedAt: const Value(null),
+              updatedAt: Value(now),
+              dirty: const Value(true),
+            ),
+          );
+        }
+      });
+
+  /// From when the phone's own count is wanted on [day]: all of it, or only
+  /// what came after a number was typed in. Null once the steps were taken
+  /// off: that day is left as it is.
+  Future<DateTime?> phoneStepsFrom(DateTime day) async {
+    final d = diaryDay(day);
+    return _countsFrom(d, await _stepsOn(d));
+  }
+
+  static DateTime? _countsFrom(DateTime day, List<HealthSampleRow> steps) {
+    final typed = steps.where((s) => s.source != SampleSource.phone);
+    if (typed.isEmpty) return day;
+    if (typed.every((s) => s.value == 0)) return null;
+    return typed.last.measuredAt;
+  }
+
+  /// Saves the [steps] the phone counted on [day] since [from], which is
+  /// what [phoneStepsFrom] said. A day's count only goes up. Returns whether
+  /// it changed anything.
+  Future<bool> savePhoneSteps({
+    required DateTime day,
+    required DateTime from,
+    required int steps,
+  }) => _db.transaction(() async {
+    final d = diaryDay(day);
+    final rows = await _stepsOn(d);
+    // Typed in or taken off while the phone was counting: that's the last
+    // word, and the next count goes by it.
+    if (_countsFrom(d, rows) != from) return false;
+    final counted = _clampRound(steps.toDouble(), 0, 100000, 0);
+    final byPhone = [
+      for (final row in rows)
+        if (row.source == SampleSource.phone) row,
+    ];
+    if (counted <= byPhone.fold<double>(0, (sum, s) => sum + s.value)) {
+      return false;
+    }
+    for (final extra in byPhone.skip(1)) {
+      await _softDeleteHealthSample(extra.id);
+    }
+    await _writeSteps(
+      d,
+      byPhone.firstOrNull,
+      counted,
+      SampleSource.phone,
+      clock.now(),
+    );
+    return true;
+  });
 
   /// Logs or updates the weigh-in for [day] with Undo (PRD N11).
   Future<UndoAction> saveWeightForDay({

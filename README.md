@@ -116,14 +116,16 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
   - When every set reached the top of the range, the weight goes up a step (double progression).
   - A rest timer after each set that keeps time with the app closed, and what's up next.
   - Finishing saves it, with confetti. Leaving part-way asks whether to save.
-- **Step counter.** "Count my steps" uses Google Play services' step recording, which keeps counting with the app closed, and the phone's own step sensor as a backup; whichever counted more wins. Steps refresh when the app opens and every 5 minutes while it's open. It only ever raises a day's steps, so a number you typed stays.
+- **Step counter.** "Count my steps" uses Google Play services' step recording, which keeps counting with the app closed, and the phone's own step sensor as a backup; whichever counted more wins. Steps refresh when the app opens and every 5 minutes while it's open. A number you typed stays, and the phone adds what you walk after it. Steps you remove stay removed, until you tap "Use my phone's count".
 
 ### Progress
 
-- **The road to day 60.** A day counts when you log a meal or a workout. Missing a day only pauses the streak; it never resets.
-  - Josh stands on the road at today's day, with marks at 5, 10, 21, 30 and 60. Hold him and drag him along it, and it says when you'd get there.
-  - Jeet waits at the end, half see-through. On day 60 Josh comes in with sunglasses and a suitcase, they high-five, and he's off on his break. The app turns into Jeet's: his face, his tall letters, and a new road to day 365.
-- **Calendar.** Days logged and days missed ("no guilt"). Tap any day to see how it went, over that day's goals.
+- **The streak** is days in a row. A day counts once **water, steps and weight** are all logged; food doesn't have to be. Miss a day and it starts again from 0, and your best one is kept. Today never breaks it: until it counts, the streak is what yesterday left.
+- **The road to day 60.**
+  - Josh stands on the road at the streak's day, with marks at 5, 10, 21, 30 and 60. Hold him and drag him along it, and it says when you'd get there.
+  - Under him is what today still needs. Tap it to log it, and he runs on to the new day when the last one is in.
+  - Jeet waits at the end, half see-through. On day 60 Josh comes in with sunglasses and a suitcase, they high-five, and he's off on his break. The app turns into Jeet's: his face, his tall letters, and a new road to day 365. He stays, even if a streak ends later.
+- **Calendar.** Days that count are blue, and days in a row are joined into one bar, over the ends of weeks and months too. Tap any day to see which of the three it had, and how it went over that day's goals.
 - **Weight trend.** The last 12 weeks, with the 7-day average line, in plain words ("1.2 kg down since 3 September").
 
 ### Account and privacy
@@ -330,7 +332,6 @@ The database checks run in CI. On a Supabase project, paste `supabase/tests/secu
 - [ ] **Safety:**
   - A pain or injury question that leaves out exercises and suggests a physiotherapist.
   - One review of the plans by a certified strength coach.
-- [ ] **The streak by plan days.** Once people train, count days on plan (rest days included), as the plan doc proposes.
 
 ### PRD P1 (about three months after launch)
 

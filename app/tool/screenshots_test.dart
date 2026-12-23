@@ -25,6 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../test/helpers/fake_account_service.dart';
 import '../test/helpers/fake_sync_remote.dart';
+import '../test/helpers/streak_days.dart';
 
 // Draws every screen on a phone-sized screen with the phone's real font,
 // at normal and large text, to look the app over without a phone:
@@ -120,11 +121,59 @@ void main() {
         await _shot(tester, '24_progress$suffix');
         await _scroll(tester, -620);
         await _shot(tester, '25_progress_weight$suffix');
-        await tester.tap(find.bySemanticsLabel('24 November: logged'));
+        await tester.tap(
+          find.bySemanticsLabel('24 November: counts for your streak'),
+        );
         await tester.pumpAndSettle();
         await _shot(tester, '24a_progress_day$suffix');
       });
     });
+
+    // The streak on its first day, with today still to finish, after a
+    // missed day, and started again in Jeet's app.
+    for (final (name, runs, today) in <(String, List<(int, int)>, bool)>[
+      ('new', [], false),
+      ('pending', [(1, 12)], true),
+      ('broken', [(3, 9)], false),
+      ('jeet', [(1, 2), (4, 64)], true),
+    ]) {
+      _look('streak $name$suffix', (tester) async {
+        final now = DateTime(2026, 11, 26, 18);
+        await withClock(Clock.fixed(now), () async {
+          // ignore: invalid_use_of_visible_for_testing_member, this is a test
+          SharedPreferences.setMockInitialValues({
+            'handover_seen': name == 'jeet',
+          });
+          await _still(tester);
+          await _pump(
+            tester,
+            scale,
+            startAt: Routes.today,
+            seed: (db) async {
+              await _seedPlan(db);
+              final log = LogRepository(db);
+              final day = DateTime(now.year, now.month, now.day);
+              await log.deleteWeightLog((await log.getDay(day)).weightLog!);
+              for (final (ago, days) in runs) {
+                await logStreak(
+                  db,
+                  last: DateTime(now.year, now.month, now.day - ago),
+                  days: days,
+                );
+              }
+              if (!today) return;
+              await log.addWater(day: day);
+              await log.setStepsForDay(day: day, steps: 6400);
+            },
+          );
+          await _shot(tester, '27_${name}_today$suffix');
+          await _tapTab(tester, 'Progress');
+          await _shot(tester, '27_${name}_road$suffix');
+          await _scroll(tester, -620);
+          await _shot(tester, '27_${name}_calendar$suffix');
+        });
+      });
+    }
 
     _look('train$suffix', (tester) async {
       final now = DateTime(2026, 11, 26, 13);
@@ -378,8 +427,8 @@ Future<void> _keys(WidgetTester tester, String digits) async {
   }
 }
 
-/// The app at Today, with a fortnight logged, or [streak] days in a row with
-/// the day-60 goodbye already seen.
+/// The app at Today, with a fortnight logged, or [streak] days in a row. The
+/// day-60 goodbye has been seen if it's more than that.
 Future<void> _tabs(
   WidgetTester tester,
   double scale,
@@ -395,21 +444,11 @@ Future<void> _tabs(
     startAt: Routes.today,
     seed: (db) async {
       await _seedDiary(db, now);
-      for (var i = 1; i < streak; i++) {
-        await LogRepository(db).logEntry(
-          NewMealEntry(
-            name: 'Toast',
-            meal: Meal.breakfast,
-            day: DateTime(now.year, now.month, now.day - i),
-            grams: 60,
-            kcal: 150,
-            proteinG: 6,
-            carbsG: 28,
-            fatG: 2,
-            source: EntrySource.search,
-          ),
-        );
-      }
+      await logStreak(
+        db,
+        last: DateTime(now.year, now.month, now.day - 1),
+        days: streak - 1,
+      );
     },
   );
 }
@@ -425,20 +464,23 @@ Future<void> _tapTab(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
-/// Two weeks of meals this month, water and steps today, and twelve weeks
-/// of weigh-ins, as someone a fortnight in would have.
+/// The answers a plan is made from, and with them today's first weigh-in.
+Future<void> _seedPlan(AppDatabase db) => ProfileRepository(db).saveProfile(
+  ProfileAnswers(
+    goal: GoalType.loseFat,
+    birthDate: DateTime(1996, 5, 10),
+    sex: Sex.female,
+    heightCm: 160,
+    weightKg: 63.9,
+    activity: ActivityLevel.lightlyActive,
+    diet: DietType.veg,
+  ),
+);
+
+/// Two weeks of meals this month, three streaks with today in the last one,
+/// and twelve weeks of weigh-ins, as someone a fortnight in would have.
 Future<void> _seedDiary(AppDatabase db, DateTime now) async {
-  await ProfileRepository(db).saveProfile(
-    ProfileAnswers(
-      goal: GoalType.loseFat,
-      birthDate: DateTime(1996, 5, 10),
-      sex: Sex.female,
-      heightCm: 160,
-      weightKg: 63.9,
-      activity: ActivityLevel.lightlyActive,
-      diet: DietType.veg,
-    ),
-  );
+  await _seedPlan(db);
   final log = LogRepository(db);
   final today = DateTime(now.year, now.month, now.day);
   Future<void> meal(
@@ -482,6 +524,9 @@ Future<void> _seedDiary(AppDatabase db, DateTime now) async {
   );
   await meal(today, Meal.lunch, 'Moong Dal', 160, 10);
   await meal(today, Meal.snack, 'Curd', 98, 5);
+  for (final (last, days) in [(12, 4), (20, 5), (25, 3)]) {
+    await logStreak(db, last: DateTime(now.year, now.month, last), days: days);
+  }
   for (var i = 0; i < 6; i++) {
     await log.addWater(day: today);
   }

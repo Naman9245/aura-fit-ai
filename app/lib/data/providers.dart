@@ -8,7 +8,8 @@ import 'package:aurafit/data/workout_repository.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/workouts.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
-import 'package:clock/clock.dart';
+import 'package:aurafit/services/streak.dart';
+import 'package:aurafit/services/today.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// The phone's database. Tests override it with an in-memory one.
@@ -89,20 +90,24 @@ final mealDaysProvider = StreamProvider<Set<DateTime>>(
   (ref) => ref.watch(logRepositoryProvider).watchLoggedDays(),
 );
 
-/// Every day with a meal or a workout logged: Josh's streak and the
-/// Progress calendar.
+/// Every day with a meal or a workout logged, for the Progress calendar.
 final loggedDaysProvider = Provider<AsyncValue<Set<DateTime>>>((ref) {
   final meals = ref.watch(mealDaysProvider).value;
   final workouts = ref.watch(workoutDaysProvider).value;
   return AsyncData({...?meals, ...?workouts});
 });
 
+/// What every day has of what the streak needs: water, steps and weight.
+final streakDiaryProvider = StreamProvider<StreakDiary>(
+  (ref) => ref.watch(logRepositoryProvider).watchStreakDiary(),
+);
+
 /// How far back the weight trend looks: 12 weeks.
 const weightTrendDays = 84;
 
 /// Weigh-ins over the last [weightTrendDays], oldest first (PRD D3).
 final weighInsProvider = StreamProvider<List<WeightLogRow>>((ref) {
-  final today = diaryDay(clock.now());
+  final today = ref.watch(todayProvider);
   final from = DateTime(
     today.year,
     today.month,

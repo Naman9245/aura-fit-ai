@@ -97,7 +97,7 @@ class _FoodScreenState extends ConsumerState<FoodScreen> {
   @override
   Widget build(BuildContext context) {
     final yesterday = ref.watch(viewingYesterdayProvider);
-    final day = viewedDay(yesterday: yesterday);
+    final day = ref.watch(viewedDayProvider);
     final summary = ref.watch(daySummaryProvider(day)).value;
     final entries = summary?.entries ?? const <MealEntryRow>[];
     final recents = ref.watch(recentFoodsProvider).value ?? const [];

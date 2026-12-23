@@ -33,6 +33,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../test/helpers/fake_account_service.dart';
 import '../test/helpers/fake_sync_remote.dart';
+import '../test/helpers/streak_days.dart';
 
 final _screen = () {
   final wanted = (Platform.environment['FRAMES_SIZE'] ?? '412x915').split('x');
@@ -78,6 +79,20 @@ class _Film {
         _root.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final image = await tester.runAsync(() => box.toImage(pixelRatio: _sharp));
     _frames.add((_now, image!));
+  }
+
+  /// The next [count] frames, one by one: for what's too quick to see.
+  Future<void> each(int count) async {
+    for (var i = 0; i < count; i++) {
+      await tester.pump(const Duration(microseconds: 16667));
+      _now += 1 / 60;
+      final box =
+          _root.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await tester.runAsync(
+        () => box.toImage(pixelRatio: _sharp),
+      );
+      _frames.add((_now, image!));
+    }
   }
 
   Future<void> at(List<double> times) async {
@@ -148,6 +163,7 @@ Future<void> _open(
   Opening? opening,
   bool plan = false,
   int days = 0,
+  bool today = true,
 }) async {
   await tester.runAsync(_loadFonts);
   tester.view
@@ -181,23 +197,14 @@ Future<void> _open(
     );
   }
   if (days > 0) {
-    final log = LogRepository(db);
+    // A streak of that many days, with today in it, or with only its weight
+    // to go.
     await tester.runAsync(() async {
-      for (var i = 0; i < days; i++) {
-        await log.logEntry(
-          NewMealEntry(
-            name: 'Toast',
-            meal: Meal.breakfast,
-            day: DateTime(2026, 11, 22 - i),
-            grams: 60,
-            kcal: 150,
-            proteinG: 6,
-            carbsG: 28,
-            fatG: 2,
-            source: EntrySource.search,
-          ),
-        );
-      }
+      final day = DateTime(2026, 11, 22);
+      await logStreak(db, last: day, days: days);
+      if (today) return;
+      final log = LogRepository(db);
+      await log.deleteWeightLog((await log.getDay(day)).weightLog!);
     });
   }
   BuddyArt.forget();
@@ -325,6 +332,37 @@ void main() {
         2.65, 2.7, 2.75, 2.8, 2.85, 2.9, 3.0, 3.1, 3.4, 4.2,
       ])
         t + d,
+    ]);
+    await film.save();
+  });
+
+  _film('progress', (tester, film) async {
+    await _open(tester, at: Routes.today, plan: true, days: 9);
+    await film.to(1.5);
+    await _tap(tester, find.bySemanticsLabel('Progress'));
+    await film.each(28);
+    await film.at([
+      for (final d in [0.6, 0.8, 1.0, 1.4, 1.8, 2.4, 3.2]) 1.5 + d,
+    ]);
+    await film.save();
+  });
+
+  // The day's last one logged from the road: he comes back to a new day.
+  _film('today counts', (tester, film) async {
+    await _open(
+      tester,
+      at: Routes.progress,
+      plan: true,
+      days: 10,
+      today: false,
+    );
+    await film.at([1, 2.5]);
+    await _tap(tester, find.bySemanticsLabel('Weight, not logged'));
+    await film.at([2.8, 3.4]);
+    await _tap(tester, find.text('Save weight'));
+    await film.at([
+      for (var d = 0.05; d < 1.5; d += 0.09) 3.4 + d,
+      5.2, 5.6, 6.2, //
     ]);
     await film.save();
   });
