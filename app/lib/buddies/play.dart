@@ -5,11 +5,18 @@ import 'package:aurafit/buddies/maths.dart';
 import 'package:flutter/painting.dart';
 
 /// A scene, written in the order it happens. It yields what to wait for: a
-/// number of seconds, a check that turns true, or another [Job] to finish.
+/// number of seconds, a check that turns true, another [Job] to finish, or a
+/// tap.
 typedef Scene = Iterable<Object>;
 
 /// Something to wait for in a [Scene].
 typedef Until = bool Function();
+
+/// What a [Scene] can wait for that comes from outside it.
+enum Wait {
+  /// A tap on the screen, however long it takes.
+  tap,
+}
 
 /// One scene as it plays.
 class Job {
@@ -24,6 +31,9 @@ class Job {
   /// Something that runs for ever, like rocking on his feet: it doesn't
   /// keep the drawing at full speed.
   bool idle = false;
+
+  /// Got to where only a tap takes it on.
+  bool _forTap = false;
 }
 
 /// Where a stage is drawn from.
@@ -73,7 +83,42 @@ class Play {
   void Function(double h)? each;
 
   /// Whether something is happening that isn't [Job.idle].
-  bool get busy => _jobs.any((j) => !j.idle);
+  bool get busy => _jobs.any((j) => !j.idle && !j._forTap);
+
+  /// Whether a scene has got to where only a tap takes it on.
+  bool get waiting => _jobs.any((j) => j._forTap);
+
+  /// How long it has waited there, in seconds.
+  double get waited => t - _waitsFrom;
+  double _waitsFrom = 0;
+
+  /// Runs when a scene starts waiting for a tap, and when it goes on.
+  void Function()? onWait;
+
+  /// A tap that came before the scene had got there.
+  bool _early = false;
+
+  /// When the last tap counted, or the scene began.
+  double _tappedAt = 0;
+
+  /// Straight to the end, so nothing waits for a tap.
+  bool _settling = false;
+
+  /// The screen was tapped. A scene that waits for it goes on, and one still
+  /// on its way there won't stop when it is. The second half of a double tap
+  /// doesn't count: it would jump over what comes next.
+  void tapped() {
+    if (t - _tappedAt < 0.3) return;
+    if (!waiting) {
+      _early = true;
+      return;
+    }
+    _tappedAt = t;
+    for (final j in _jobs) {
+      j._forTap = false;
+    }
+    onWait?.call();
+  }
 
   Lens lens(Lens v) {
     final z = zoom.x;
@@ -105,6 +150,8 @@ class Play {
       j.on = false;
     }
     _jobs.clear();
+    _early = false;
+    _tappedAt = t;
   }
 
   void _pump(Job j) {
@@ -131,6 +178,17 @@ class Play {
           j._until = () => other.done || !other.on;
         case final num seconds:
           j._at += seconds;
+        case Wait.tap when _settling:
+          break;
+        case Wait.tap when _early:
+          _early = false;
+          _tappedAt = t;
+        case Wait.tap:
+          _waitsFrom = t;
+          j
+            .._forTap = true
+            .._until = () => !j._forTap;
+          onWait?.call();
         case final other:
           throw ArgumentError('A scene can\'t wait for $other');
       }
@@ -140,6 +198,9 @@ class Play {
   /// On by [seconds], in steps of about 1/240 s.
   void step(double seconds) {
     final dt = math.min(seconds, 0.05) * rate;
+    // Two frames can carry the same time. Speeds are worked out per second,
+    // so a step of none would leave everyone nowhere, for good.
+    if (dt <= 0) return;
     final n = math.max(1, (dt * 240).round());
     final h = dt / n;
     for (var i = 0; i < n; i++) {
@@ -161,12 +222,14 @@ class Play {
 
   /// Straight to where things settle, for phones that ask for less motion.
   void settle([double seconds = 12]) {
+    _settling = true;
     for (var left = seconds; left > 0 && busy; left -= 1 / 60) {
       step(1 / 60);
     }
     for (var i = 0; i < 60; i++) {
       step(1 / 60);
     }
+    _settling = false;
   }
 }
 

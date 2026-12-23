@@ -12,7 +12,7 @@ import 'package:aurafit/features/story/story_stage.dart';
 import 'package:aurafit/features/story/story_words.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart';
 
 /// How far the opening has got.
 enum StoryPart {
@@ -55,8 +55,13 @@ class StorySays {
 
 /// The opening, scene by scene: who does what on [stage], and what's on the
 /// screen round them. The screen draws it, and tells it what was tapped.
+///
+/// It goes at the pace of whoever's watching: every scene ends in a wait,
+/// for a tap anywhere or for a key.
 class Story extends ChangeNotifier {
-  Story(this.stage);
+  Story(this.stage) {
+    stage.play.onWait = notifyListeners;
+  }
 
   final StoryStage stage;
 
@@ -68,6 +73,23 @@ class Story extends ChangeNotifier {
   /// Nothing's on the screen until it starts.
   bool started = false;
   StoryPart part = StoryPart.hello;
+
+  /// This scene is over, and the next one comes with a tap.
+  bool get waiting => _play.waiting;
+
+  /// The screen was tapped: on to the next scene.
+  void tap() {
+    if (waiting) HapticFeedback.selectionClick().ignore();
+    _play.tapped();
+    stage.wake();
+  }
+
+  @override
+  void dispose() {
+    // The stage goes on without the story, to pull the app down.
+    stage.play.onWait = null;
+    super.dispose();
+  }
 
   // The treadmill: the round floor behind it, its speed in huge numbers,
   // the rays as he flies, and what he leaves on the glass.
@@ -169,16 +191,22 @@ class Story extends ChangeNotifier {
 
   int _clouds = 1;
 
-  static List<(double, AuraIcons, String)> _perksOf(Cue cue) => switch (cue) {
+  /// The line that's up.
+  Cue? _saying;
+
+  /// The good reasons that go with a line, and when each comes. With room
+  /// for only one at a time, there's time to read the first.
+  List<(double, AuraIcons, String)> _perksOf(Cue cue) => switch (cue) {
     Cue.sleepBetter => const [(0.52, AuraIcons.moon, 'Better sleep')],
-    Cue.moveEasier => const [
+    Cue.moveEasier => [
       (0.16, AuraIcons.bolt, 'More energy'),
-      (0.64, AuraIcons.dumbbell, 'Strong body'),
+      (stage.perksFit > 1 ? 0.64 : 1.6, AuraIcons.dumbbell, 'Strong body'),
     ],
     _ => const [],
   };
 
   void _cue(Cue cue) {
+    if (cue != Cue.beep) _saying = cue;
     switch (cue) {
       case Cue.hush:
         _set(() {
@@ -195,10 +223,14 @@ class Story extends ChangeNotifier {
       default:
         if (cue.words.isEmpty) return;
         for (final (wait, icon, words) in _perksOf(cue)) {
-          _play.go(_perk(wait, icon, words), idle: true);
+          _play.go(_perk(cue, wait, icon, words), idle: true);
         }
         _set(() {
-          if (cue == Cue.itsEasy) perks = const [];
+          // On a short screen the last ones make room for the new.
+          if (cue == Cue.itsEasy ||
+              (cue == Cue.moveEasier && stage.perksFit < 3)) {
+            perks = const [];
+          }
           cloud = CloudWords(
             cue.words,
             at: stage.over(cue.jeet ? _jeet : _josh),
@@ -216,11 +248,10 @@ class Story extends ChangeNotifier {
     }
   }
 
-  Scene _perk(double wait, AuraIcons icon, String words) sync* {
+  Scene _perk(Cue cue, double wait, AuraIcons icon, String words) sync* {
     yield wait;
-    if (stage.millOn && !stage.flying) {
-      _set(() => perks = [...perks, (icon, words)]);
-    }
+    if (_saying != cue) return;
+    _set(() => perks = [if (stage.perksFit > 1) ...perks, (icon, words)]);
   }
 
   /// The belt drags him back, his feet go from under him, and he comes at
@@ -331,7 +362,24 @@ class Story extends ChangeNotifier {
       ..alpha = 1
       ..takeFlight();
     yield 0.22;
-    stage.oy.to(stuck.oy + 34 * u, 4.5, 1);
+    // Stuck. He blinks at you, and slips a little at a time.
+    var slips = 0;
+    c.eyes(Eyes.open);
+    stage.oy.to(stuck.oy + 10 * u, 4.5, 1);
+    yield 0.25;
+    yield* untilTapped(_play, () sync* {
+      for (var i = 0; i < 2; i++) {
+        c.blink(0.09);
+        yield 0.26;
+      }
+      yield 0.7;
+      if (slips++ < 5) {
+        c.sp.tilt.v += slips.isOdd ? 26 : -26;
+        stage.oy.to(stuck.oy + (10 + 7 * slips) * u, 9, 0.8);
+      }
+      yield 0.5;
+    });
+    stage.oy.to(stage.oy.x + 24 * u, 4.5, 1);
     yield* dizzy(c);
     yield 0.06;
   }

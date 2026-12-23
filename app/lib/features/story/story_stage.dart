@@ -110,6 +110,20 @@ class StoryStage extends ShutterStage {
   /// face is still over it.
   double get highest => math.min(0, insets.top + 126 - pageTop);
 
+  /// How low something can hang over the treadmill and still be clear of the
+  /// two of them, hands up and all.
+  double get overHeads {
+    final (_, floor, metre) = _view(StoryView.mill);
+    return floor - 1.72 * metre;
+  }
+
+  /// Where the good reasons to get fit are stacked from.
+  double get perksTop => math.max(h * 0.056, insets.top + 8);
+
+  /// How many of them fit over what Jeet's saying, three lines of it.
+  int get perksFit =>
+      ((over(jeet).dy - 164 * u - perksTop + 9) / 55).floor().clamp(1, 3);
+
   (double, double, double) _view(StoryView view) => switch (view) {
     StoryView.mill => ((w - 390 * u) / 2 + 146 * u, h * 0.725, 122 * u),
     StoryView.hello => (

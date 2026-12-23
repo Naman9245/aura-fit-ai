@@ -38,7 +38,8 @@ void closeAfter(AppDatabase db) => addTearDown(
 /// play it themselves with [settle] off.
 ///
 /// [sharp] is how many pixels each point on the screen gets. With Josh and
-/// Jeet drawn, a test needs few: a frame takes seconds otherwise.
+/// Jeet drawn, a test needs few: a frame takes seconds otherwise. [size] is
+/// the screen in points, when it isn't the usual phone.
 ///
 /// Seed here rather than after start-up: writing from outside the test's
 /// fake time while the app's live queries are open deadlocks drift.
@@ -57,6 +58,7 @@ Future<AppDatabase> pumpAura(
   bool still = false,
   bool settle = true,
   double sharp = 2.625,
+  Size? size,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   if (still) {
@@ -65,7 +67,7 @@ Future<AppDatabase> pumpAura(
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   }
   tester.view
-    ..physicalSize = const Size(1080, 2400) / 2.625 * sharp
+    ..physicalSize = (size ?? const Size(1080, 2400) / 2.625) * sharp
     ..devicePixelRatio = sharp;
   addTearDown(tester.view.reset);
 

@@ -7,6 +7,7 @@ import 'package:aurafit/features/opening/shutter.dart';
 import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/features/shell/app_shell.dart';
 import 'package:aurafit/features/story/handover_screen.dart';
+import 'package:aurafit/features/story/story_words.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
@@ -65,8 +66,16 @@ void main() {
       expect(find.byType(HandoverScreen), findsOneWidget);
       await _play(tester, 0.8);
       expect(find.text('60 days!'), findsOneWidget);
-      await _play(tester, 8);
+      // Each of them waits for a tap.
+      await _play(tester, 5);
+      expect(find.text('60'), findsOneWidget);
+      await tester.tapAt(const Offset(200, 500));
+      await _play(tester, 5);
+      expect(find.text('BREAK'), findsOneWidget);
+      await tester.tap(find.byType(TapHint));
+      await _play(tester, 5);
       expect(find.text('MY TURN!'), findsOneWidget);
+      expect(find.byType(TapHint), findsNothing);
 
       await tester.tap(find.text('Let’s go, Jeet!'));
       await _play(tester, 0.3);
@@ -87,6 +96,43 @@ void main() {
       await tester.pumpAndSettle();
     });
   });
+
+  for (final (size, text, still) in const [
+    (Size(411, 914), 1.0, false),
+    (Size(411, 914), 2.0, false),
+    (Size(360, 640), 1.0, false),
+    (Size(320, 568), 1.3, false),
+    (Size(360, 640), 1.3, true),
+  ]) {
+    testWidgets('what they did together stays under his feet: '
+        '${size.width.round()} by ${size.height.round()}, text at $text'
+        '${still ? ', with animations removed' : ''}', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = text;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await withClock(Clock.fixed(testNow), () async {
+        await pumpAura(
+          tester,
+          startAt: Routes.handover,
+          seed: _seed,
+          seedDb: _logged(60),
+          settle: false,
+          still: still,
+          size: size,
+        );
+        await _play(tester, 2.5);
+        final feet = size.height * 0.74;
+        final days = tester.getRect(find.text('60 days!'));
+        final did = tester.getRect(find.textContaining('We really did it.'));
+        expect(days.top, greaterThan(feet + 8));
+        expect(did.top, greaterThanOrEqualTo(days.bottom));
+        final next = still
+            ? find.text('Let’s go, Jeet!')
+            : find.byType(TapHint);
+        expect(did.bottom, lessThan(tester.getRect(next).top));
+        await tester.pumpWidget(const SizedBox());
+      });
+    });
+  }
 
   testWidgets('with animations removed it says the same in one page', (
     tester,

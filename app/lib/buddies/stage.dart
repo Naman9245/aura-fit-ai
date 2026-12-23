@@ -62,7 +62,7 @@ abstract class Stage extends ChangeNotifier {
   /// Something moved: draw it.
   void moved() => notifyListeners();
 
-  bool get quiet => _awake <= 0 && !play.busy && fx.isEmpty;
+  bool get quiet => _awake <= 0 && !play.busy && !play.waiting && fx.isEmpty;
 
   /// Whether nobody has touched anything for a while: only [Job.idle] things
   /// are going on.

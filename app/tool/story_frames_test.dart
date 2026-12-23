@@ -19,7 +19,9 @@ import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
 import 'package:aurafit/features/opening/opening.dart';
+import 'package:aurafit/features/story/story_seen.dart';
 import 'package:aurafit/features/story/story_stage.dart';
+import 'package:aurafit/features/story/story_words.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
@@ -35,12 +37,11 @@ import '../test/helpers/fake_account_service.dart';
 import '../test/helpers/fake_sync_remote.dart';
 import '../test/helpers/streak_days.dart';
 
-final _screen = () {
+Size _screen = () {
   final wanted = (Platform.environment['FRAMES_SIZE'] ?? '412x915').split('x');
   return Size(double.parse(wanted[0]), double.parse(wanted[1]));
 }();
-final double _text =
-    double.tryParse(Platform.environment['FRAMES_TEXT'] ?? '') ?? 1;
+double _text = double.tryParse(Platform.environment['FRAMES_TEXT'] ?? '') ?? 1;
 final double _sharp =
     double.tryParse(Platform.environment['FRAMES_SHARP'] ?? '') ?? 1;
 final _root = GlobalKey();
@@ -100,6 +101,23 @@ class _Film {
       await to(t);
       await shoot();
     }
+  }
+
+  /// On to where the scene waits for a tap, with the sign that says so.
+  Future<void> toHold() async {
+    while (find.byType(TapHint).evaluate().isEmpty) {
+      expect(_now, lessThan(60), reason: 'it never waits');
+      await to(_now + 0.1);
+    }
+    await to(_now + 0.6);
+  }
+
+  /// A tap anywhere takes the story on: frames [after] so many seconds.
+  Future<void> tap([List<double> after = const []]) async {
+    await tester.tapAt(_screen.center(const Offset(0, 90)));
+    await tester.pump();
+    final t = _now;
+    await at([for (final d in after) t + d]);
   }
 
   Future<void> save({int across = 7, double width = 270}) async {
@@ -246,26 +264,92 @@ void _film(String name, Future<void> Function(WidgetTester, _Film) body) =>
       }
     });
 
+/// The rest of this film is on a phone of [size], with its text [text] times
+/// as big.
+void _onPhone(Size size, double text) {
+  final (oldSize, oldText) = (_screen, _text);
+  _screen = size;
+  _text = text;
+  addTearDown(() {
+    _screen = oldSize;
+    _text = oldText;
+  });
+}
+
 Future<void> _tap(WidgetTester tester, Finder what) async {
   expect(what, findsOneWidget);
   await tester.tap(what);
 }
 
 void main() {
+  // One tap to a scene: how each goes, and how it waits for the next.
   _film('treadmill', (tester, film) async {
     await _open(tester, at: Routes.intro);
-    await film.at([
-      0.1, 0.35, 0.9, 1.6, 2.0, 2.6, 3.4, 4.6, 5.1, 6.1, 6.7, 7.6, 8.4, 9.2, //
-    ]);
+    await film.at([0.1, 0.35, 0.9, 3]);
+    await film.tap([0.5, 3]); // You have to work for it.
+    await film.tap([0.4, 0.9, 3]); // Every. Single. Day.
+    await film.tap([0.3, 0.7, 1.3, 3.5]); // My bro is right.
+    await film.tap([0.4, 0.9, 3.2]); // Hi, I'm Jeet.
+    await film.tap([0.4, 3]); // You sleep better.
+    await film.tap([0.4, 0.8, 1.3, 3]); // You move easier.
     await film.save();
   });
 
+  // How each of them waits, on more than one phone.
+  for (final (size, text) in const [
+    (Size(412, 915), 2.0),
+    (Size(360, 640), 1.0),
+    (Size(320, 568), 1.3),
+  ]) {
+    _film('holds ${size.width.round()} at $text', (tester, film) async {
+      _onPhone(size, text);
+      Future<void> hold() async {
+        await film.toHold();
+        await film.shoot();
+        await film.tap();
+      }
+
+      await _open(
+        tester,
+        at: Routes.intro,
+        extra: const StoryThen(Routes.today),
+        plan: true,
+      );
+      for (var i = 0; i < 10; i++) {
+        await hold();
+      }
+      await film.at([film._now + 3]);
+      await _tap(tester, find.text('Let’s go'));
+      await tester.pump();
+      await hold();
+      await hold();
+      await film.at([film._now + 1.5]);
+      await film.save();
+    });
+
+    _film('day 60 holds ${size.width.round()} at $text', (tester, film) async {
+      _onPhone(size, text);
+      await _open(tester, at: Routes.today, plan: true, days: 60);
+      for (var i = 0; i < 2; i++) {
+        await film.toHold();
+        await film.shoot();
+        await film.tap();
+      }
+      await film.at([film._now + 5]);
+      await film.save();
+    });
+  }
+
   _film('smack', (tester, film) async {
     await _open(tester, at: Routes.intro);
-    await film.at([
-      10.2, 11.0, 11.6, 11.9, 12.2, 12.6, 13.0, 13.2, 13.35, 13.5, 13.7, //
-      14.3, 15.4, 16.2, 16.6, 17.0, 17.6, 18.6, 19.6, 20.6, 21.4,
-    ]);
+    for (var i = 0; i < 7; i++) {
+      await film.toHold();
+      await film.tap();
+    }
+    await film.tap([0.3, 3]); // It's easy, just...
+    await film.tap([0.15, 0.35, 0.7, 1.1, 5, 5.3]); // Whoa, whoa, whoa!
+    await film.tap([0.3, 0.45, 0.6, 0.75, 1, 1.6, 6]); // SMACK!
+    await film.tap([0.4, 1, 1.6, 2, 2.6, 3.6]); // Hi, I'm Josh.
     await film.save();
   });
 
@@ -306,12 +390,10 @@ void main() {
     await _tap(tester, find.text('Start my journey'));
     final p = film._now;
     await film.at([
-      for (final d in [
-        0.15, 0.5, 0.9, 1.3, 1.9, 2.4, 2.75, 2.85, 3.0, 3.3, 3.9, 4.6, 5.0, //
-        5.4,
-      ])
-        p + d,
+      for (final d in [0.15, 0.5, 0.9, 1.3, 1.9, 5]) p + d,
     ]);
+    await film.tap([0.4, 0.75, 0.85, 1, 1.4, 2, 2.8, 5]);
+    await film.tap([0.4, 0.8, 1.4]);
     await film.save();
   });
 
@@ -321,9 +403,13 @@ void main() {
     await _tap(tester, find.text('Skip'));
     await film.to(3.4);
     await _tap(tester, find.text('Let’s go'));
-    await film.to(9.8);
+    await film.to(7);
+    await film.tap();
+    await film.to(11);
+    await film.tap();
+    await film.to(13);
     await _tap(tester, find.bySemanticsLabel('60 days'));
-    await film.at([10.0, 10.6]);
+    await film.at([13.2, 13.8]);
     await _tap(tester, find.text('Let’s go!'));
     final t = film._now;
     await film.at([
@@ -358,21 +444,21 @@ void main() {
     );
     await film.at([1, 2.5]);
     await _tap(tester, find.bySemanticsLabel('Weight, not logged'));
-    await film.at([2.8, 3.4]);
+    await film.at([2.7, 2.8, 2.9, 3, 3.2, 3.4, 3.7, 4.2]);
     await _tap(tester, find.text('Save weight'));
+    final t = film._now;
     await film.at([
-      for (var d = 0.05; d < 1.5; d += 0.09) 3.4 + d,
-      5.2, 5.6, 6.2, //
+      for (var d = 0.05; d < 1.5; d += 0.09) t + d,
+      t + 1.8, t + 2.2, t + 2.8, //
     ]);
     await film.save();
   });
 
   _film('day 60', (tester, film) async {
     await _open(tester, at: Routes.today, plan: true, days: 60);
-    await film.at([
-      1.3, 1.7, 2.2, 2.7, 3.2, 3.8, 4.4, 4.7, 4.85, 5.0, 5.4, 5.9, 6.4, 7.0, //
-      7.8,
-    ]);
+    await film.at([1.3, 1.7, 2.2, 2.7, 3.2, 6]);
+    await film.tap([0.4, 1, 4]);
+    await film.tap([0.4, 0.7, 0.85, 1, 1.4, 1.9, 2.4, 3, 3.8]);
     await _tap(tester, find.text('Let’s go, Jeet!'));
     final t = film._now;
     await film.at([

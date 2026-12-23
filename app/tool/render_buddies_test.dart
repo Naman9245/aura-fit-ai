@@ -133,7 +133,9 @@ void main() {
         const h = 240.0;
         const columns = 8;
         void run(double until) {
-          while (play.t < until && (play.busy || until < 1)) {
+          while (play.t < until && (play.busy || play.waiting || until < 1)) {
+            // A tap takes a scene on.
+            if (play.waiting) play.tapped();
             play.step(1 / 60);
           }
         }

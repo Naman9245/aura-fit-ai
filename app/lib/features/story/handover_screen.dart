@@ -18,8 +18,12 @@ import 'package:aurafit/widgets/motion.dart';
 import 'package:aurafit/widgets/says.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
+/// How far up the screen they stand, as a share of it.
+const _feet = 0.26;
 
 /// Josh with his suitcase, and Jeet bounding in.
 class HandoverStage extends ShutterStage {
@@ -34,11 +38,18 @@ class HandoverStage extends ShutterStage {
 
   @override
   Lens get lens =>
-      Lens(ox: w / 2, oy: h * 0.74, ppm: math.min(150 * u, h * 0.195));
+      Lens(ox: w / 2, oy: h * (1 - _feet), ppm: math.min(150 * u, h * 0.195));
 
   void begin(OnCue cue) {
     josh.visible = true;
     play.go(sixtyScene(play, josh, jeet, fx, cue));
+    wake();
+  }
+
+  /// The screen was tapped: on to what comes next.
+  void tap() {
+    if (play.waiting) HapticFeedback.selectionClick().ignore();
+    play.tapped();
     wake();
   }
 
@@ -100,6 +111,7 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
   @override
   void initState() {
     super.initState();
+    _stage.play.onWait = () => _change(() {});
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       // He walks in with a suitcase, so that's ready first; but it never
       // waits long for it.
@@ -173,6 +185,7 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
 
   @override
   void dispose() {
+    _stage.play.onWait = null;
     if (!_handedOver) _stage.dispose();
     super.dispose();
   }
@@ -183,6 +196,13 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
     final insets = MediaQuery.viewPaddingOf(context);
     final foot = math.max(30.0, insets.bottom + 14);
     final ppm = math.min(150 * _stage.u, size.height * 0.195);
+    // What they did together goes under his feet, over the button or the
+    // sign that says to tap.
+    final under =
+        foot +
+        (motionOff(context)
+            ? 56 + 14
+            : math.max(26, MediaQuery.textScalerOf(context).scale(20)) + 16);
     if (size != _stage.size) _stage.resized(size);
     return PopScope(
       canPop: false,
@@ -209,7 +229,7 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
                   text: 'I’m off on a break!',
                   x: size.width / 2,
                   reach: ppm * 0.5,
-                  bottom: size.height * 0.26 + ppm * 0.86,
+                  bottom: size.height * _feet + ppm * 0.86,
                   width: size.width,
                   spare: -7,
                   // He's waving with the other hand.
@@ -224,27 +244,64 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
                   key: const ValueKey('hello'),
                   left: 20,
                   right: 20,
-                  bottom: foot + 78,
+                  bottom: under,
                   child: PopUp(
                     from: 40,
-                    child: Column(
-                      children: [
-                        Text(
-                          '60 days!',
-                          textAlign: TextAlign.center,
-                          style: AuraType.wide(29, color: AuraColors.volt),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: size.height * _feet - 12 - under,
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.bottomCenter,
+                        child: SizedBox(
+                          width: size.width - 40,
+                          child: Column(
+                            children: [
+                              Text(
+                                '60 days!',
+                                textAlign: TextAlign.center,
+                                style: AuraType.wide(
+                                  29,
+                                  color: AuraColors.volt,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                motionOff(context)
+                                    ? 'We really did it. Josh is off on a '
+                                          'break, and Jeet takes it from here.'
+                                    : 'We really did it.',
+                                textAlign: TextAlign.center,
+                                style: AuraType.wide(
+                                  15.5,
+                                  color: AuraColors.volt,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          motionOff(context)
-                              ? 'We really did it. Josh is off on a break, '
-                                    'and Jeet takes it from here.'
-                              : 'We really did it.',
-                          textAlign: TextAlign.center,
-                          style: AuraType.wide(15.5, color: AuraColors.volt),
-                        ),
-                      ],
+                      ),
                     ),
+                  ),
+                ),
+              if (!_done)
+                Positioned.fill(
+                  key: const ValueKey('taps'),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: _stage.tap,
+                  ),
+                ),
+              if (_stage.play.waiting)
+                Positioned(
+                  key: const ValueKey('hint'),
+                  left: 20,
+                  right: 20,
+                  bottom: foot,
+                  child: Center(
+                    child: TapHint(stage: _stage, onTap: _stage.tap),
                   ),
                 ),
               if (_done)
