@@ -38,8 +38,10 @@ abstract class Stage extends ChangeNotifier {
   /// How far past the view's edges he may be drawn.
   Rect get area => (Offset.zero & size).inflate(60);
 
-  /// Drawn under and over the characters.
+  /// Drawn under and over the characters, and right before each of them, the
+  /// farthest first.
   void paintBehind(Canvas canvas, Lens lens) {}
+  void paintUnder(Canvas canvas, Lens lens, Buddy buddy) {}
   void paintFront(Canvas canvas, Lens lens) {}
 
   void everyStep(double h) => fx.step(h);
@@ -62,7 +64,7 @@ abstract class Stage extends ChangeNotifier {
   /// Something moved: draw it.
   void moved() => notifyListeners();
 
-  bool get quiet => _awake <= 0 && !play.busy && fx.isEmpty;
+  bool get quiet => _awake <= 0 && !play.busy && !play.waiting && fx.isEmpty;
 
   /// Whether nobody has touched anything for a while: only [Job.idle] things
   /// are going on.
@@ -403,6 +405,7 @@ class _StagePainter extends CustomPainter {
     final sharp = still ? 1.0 : Sharpness.now.pick(load);
     brushes.keep(stage.play.who);
     for (final b in cast) {
+      stage.paintUnder(canvas, view, b);
       brushes
           .of(b)
           .draw(

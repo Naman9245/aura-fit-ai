@@ -110,6 +110,20 @@ class StoryStage extends ShutterStage {
   /// face is still over it.
   double get highest => math.min(0, insets.top + 126 - pageTop);
 
+  /// How low something can hang over the treadmill and still be clear of the
+  /// two of them, hands up and all.
+  double get overHeads {
+    final (_, floor, metre) = _view(StoryView.mill);
+    return floor - 1.72 * metre;
+  }
+
+  /// Where the good reasons to get fit are stacked from.
+  double get perksTop => math.max(h * 0.056, insets.top + 8);
+
+  /// How many of them fit over what Jeet's saying, three lines of it.
+  int get perksFit =>
+      ((over(jeet).dy - 164 * u - perksTop + 9) / 55).floor().clamp(1, 3);
+
   (double, double, double) _view(StoryView view) => switch (view) {
     StoryView.mill => ((w - 390 * u) / 2 + 146 * u, h * 0.725, 122 * u),
     StoryView.hello => (
@@ -310,12 +324,13 @@ class StoryStage extends ShutterStage {
 
   void _millFront(Canvas canvas, Lens v) {
     _part(canvas, v, _front, _frontBox);
-    // The speed, on its little screen.
+    // The speed, in the middle of its little screen.
+    final size = 0.160 * v.ppm;
     final number = TextPainter(
       text: TextSpan(
         text: '${mill.speed.round()}',
         style: AuraType.wide(
-          0.150 * v.ppm,
+          size,
           color: AuraColors.white.withValues(alpha: v.alpha.clamp(0, 1)),
           height: 1,
         ),
@@ -325,16 +340,16 @@ class StoryStage extends ShutterStage {
     canvas
       ..save()
       ..translate(
-        v.ox + 0.905 * v.ppm + mill.jx,
-        v.oy - 1.012 * v.ppm + mill.jy,
+        v.ox + 0.795 * v.ppm + mill.jx,
+        v.oy - 0.968 * v.ppm + mill.jy,
       )
       ..transform(
         Matrix4(
           1,
-          -0.045,
+          -0.024,
           0,
           0, //
-          -0.24,
+          -0.38,
           1,
           0,
           0,
@@ -348,7 +363,11 @@ class StoryStage extends ShutterStage {
           1,
         ).storage,
       );
-    number.paint(canvas, Offset(-number.width / 2, -number.height / 2));
+    // Digits stand on the line, so their middle isn't the line's.
+    final middle =
+        number.computeDistanceToActualBaseline(TextBaseline.alphabetic) -
+        0.337 * size;
+    number.paint(canvas, Offset(-number.width / 2, -middle));
     canvas.restore();
     number.dispose();
   }
@@ -360,8 +379,18 @@ class StoryStage extends ShutterStage {
     if (flying) _millFront(canvas, lens);
   }
 
+  /// Jeet's hand is on it, for all to see. Josh is behind it until he flies.
+  @override
+  void paintUnder(Canvas canvas, Lens lens, Buddy buddy) {
+    if (identical(buddy, jeet)) _millOver(canvas, lens);
+  }
+
   @override
   void paintFront(Canvas canvas, Lens lens) {
+    if (!jeet.visible) _millOver(canvas, lens);
+  }
+
+  void _millOver(Canvas canvas, Lens lens) {
     if (millOn && !flying && lens.alpha > 0) _millFront(canvas, lens);
   }
 }

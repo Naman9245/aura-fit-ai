@@ -47,6 +47,22 @@ enum Cue {
 
 typedef OnCue = void Function(Cue cue);
 
+/// Holds a scene until the screen is tapped. [meanwhile] plays over and over
+/// till then, so nobody stands frozen.
+Scene untilTapped(Play play, [Scene Function()? meanwhile]) sync* {
+  final going = meanwhile == null
+      ? null
+      : play.go(_overAndOver(meanwhile), idle: true);
+  yield Wait.tap;
+  play.end(going);
+}
+
+Scene _overAndOver(Scene Function() scene) sync* {
+  for (;;) {
+    yield* scene();
+  }
+}
+
 /// The treadmill's numbers: its picture and belt are drawn by the opening.
 class Mill {
   static const deck = 0.164;
@@ -90,7 +106,8 @@ void _onMill(Buddy josh) {
     ..snap();
 }
 
-/// Josh runs, Jeet drops by, and leans on the wrong thing.
+/// Josh runs, Jeet drops by, and leans on the wrong thing. Everything either
+/// of them says waits for a tap before the next.
 Scene millScene(
   Play play,
   Buddy josh,
@@ -114,9 +131,21 @@ Scene millScene(
     ..mouth(Mouth.grin)
     ..say(0.75, Mouth.laugh);
   cue(Cue.wantToGetFit);
-  yield 1.15;
+  yield 0.9;
+  yield* untilTapped(play, () sync* {
+    // Well? Do you?
+    yield 1.0;
+    for (var i = 0; i < 2; i++) {
+      josh.brows(1, 0, 0.150);
+      yield 0.16;
+      josh.brows(1, 0, 0.100);
+      yield 0.14;
+    }
+    josh.brows(0);
+    yield 0.8;
+  });
   cue(Cue.hush);
-  yield 0.10;
+  yield 0.08;
   josh
     ..face(-8)
     ..look(0.4, 0)
@@ -127,8 +156,10 @@ Scene millScene(
   yield 0.45;
   fx.sweat(-0.35, 1.42, -1, 3);
   yield 0.45;
-  fx.sweat(-0.35, 1.42, -1);
-  yield 0.40;
+  yield* untilTapped(play, () sync* {
+    fx.sweat(-0.35, 1.42, -1);
+    yield 0.62;
+  });
   cue(Cue.hush);
   yield 0.08;
   josh
@@ -148,7 +179,8 @@ Scene millScene(
   josh
     ..brows(0)
     ..mouth(Mouth.grin);
-  yield 0.42;
+  yield 0.10;
+  yield* untilTapped(play);
 
   // Jeet comes bouncing in.
   cue(Cue.hush);
@@ -187,6 +219,14 @@ Scene millScene(
   yield 0.16;
 
   // He backs his bro up: thumb out, two nods.
+  Scene nod() sync* {
+    for (var i = 0; i < 2; i++) {
+      jeet.sp.pitch.v += 260;
+      jeet.squash(-1.6);
+      yield 0.19;
+    }
+  }
+
   cue(Cue.myBroIsRight);
   jeet
     ..say(0.75, Mouth.laugh)
@@ -201,12 +241,12 @@ Scene millScene(
     )
     ..tilt(-6);
   yield 0.12;
-  for (var i = 0; i < 2; i++) {
-    jeet.sp.pitch.v += 260;
-    jeet.squash(-1.6);
-    yield 0.19;
-  }
-  yield 0.32;
+  yield* nod();
+  yield 0.10;
+  yield* untilTapped(play, () sync* {
+    yield 1.2;
+    yield* nod();
+  });
 
   // Hello.
   cue(Cue.hush);
@@ -220,8 +260,18 @@ Scene millScene(
     ..say(0.6, Mouth.laugh)
     ..tilt(5);
   yield* hop(jeet, h: 0.13, pre: 0.05, k: 0.86, arms: null, fx: fx);
-  play.go(wave(jeet));
-  yield 0.82;
+  yield* wave(jeet);
+  yield* untilTapped(play, () sync* {
+    jeet
+      ..arms(Arms.down, only: 1, w: 18, z: 0.4)
+      ..arms(Arms.hips, only: 0, w: 20, z: 0.42)
+      ..tilt(-4);
+    yield 1.2;
+    jeet
+      ..tilt(5)
+      ..squash(-1);
+    yield* wave(jeet, 1, 2);
+  });
 
   // Asleep on his feet.
   cue(Cue.hush);
@@ -251,11 +301,17 @@ Scene millScene(
     );
   yield 0.36;
   jeet.close();
-  yield 0.55;
-  jeet.squash(-0.8);
-  yield 0.34;
+  yield 0.45;
+  yield* untilTapped(play, () sync* {
+    jeet.squash(-0.8);
+    fx.snore(jeet.x + 0.34, jeet.shape.top - 0.02);
+    yield 0.5;
+    fx.snore(jeet.x + 0.38, jeet.shape.top + 0.04, 1.4);
+    yield 1.0;
+  });
 
   // Up again: side, side, star.
+  fx.clear();
   jeet.shut = false;
   jeet.blink(0.03);
   jeet.sp.big.v += 6;
@@ -298,8 +354,9 @@ Scene millScene(
     ..crouch(0.70)
     ..arms(Arms.back, w: 30);
   yield 0.11;
+  // Not so high that his face goes behind what he's saying.
   jeet
-    ..jump(0.42)
+    ..jump(0.22)
     ..arms(Arms.high, w: 30, z: 0.4);
   for (final f in jeet.feet) {
     f.at = V3(f.s * 0.30, 0.03, 0.02);
@@ -313,35 +370,59 @@ Scene millScene(
     ..eyes(Eyes.open)
     ..arms(Arms.down, w: 20, z: 0.4);
   yield 0.20;
+  yield* untilTapped(play, () sync* {
+    // He can't stand still, he feels that good.
+    for (final d in const [-1.0, 1.0]) {
+      jeet
+        ..arms(Arms.fists, w: 24, z: 0.45)
+        ..tilt(d * 8)
+        ..squash(-1.5);
+      yield 0.34;
+    }
+  });
 
   // Leans on the console, cool as anything.
   cue(Cue.hush);
   yield 0.05;
   jeet
+    ..tilt(0)
     ..turn(-20)
     ..look(-0.5, -0.1);
   jeet.sp.x.to(1.68, 14, 0.8);
   cue(Cue.itsEasy);
   jeet
     ..say(0.7, Mouth.smirk)
-    ..arms(Arms.hips, only: 1, w: 22, z: 0.45)
-    ..arm(
-      0,
-      const V3(1.36, 1.64, 0.55),
-      world: true,
-      w: 22,
-      z: 0.6,
-      elbow: const V3(-1, 0.4, 0),
-      point: const V3(-0.6, 0.5, 0.4),
-      pointWorld: true,
-    );
-  yield 0.26;
+    ..arms(Arms.hips, only: 1, w: 22, z: 0.45);
+  // His hand hangs over the buttons, well clear of his face.
+  void overButtons(double up) => jeet.arm(
+    0,
+    V3(1.19, 1.30 + up, 0.36),
+    world: true,
+    w: 22,
+    z: 0.6,
+    elbow: const V3(-0.4, 1, 0),
+    point: const V3(-0.8, -0.1, 0.45),
+    pointWorld: true,
+  );
+  jeet.tilt(-6);
+  overButtons(0);
+  yield 0.75;
+  yield* untilTapped(play, () sync* {
+    // What could go wrong?
+    for (final up in const [-0.06, 0.0]) {
+      overButtons(up);
+      jeet.squash(-0.5);
+      yield 0.42;
+    }
+  });
+  overButtons(0.10);
+  yield 0.09;
   jeet.tilt(-15, 20, 0.45);
   jeet.feet[1].at = const V3(-0.05, 0, 0.20);
   jeet.feet[1].pitch.t = -28;
   jeet.arm(
     0,
-    const V3(1.125, 1.140, 0.52),
+    const V3(1.085, 1.145, 0.52),
     world: true,
     w: 46,
     z: 0.75,
@@ -422,6 +503,24 @@ Scene millScene(
     fx.sweat(-0.25, 1.6, -1);
     yield 0.20;
   }
+  final (x, z) = (josh.sp.x.t, josh.sp.z.t);
+  play.freshTap();
+  yield* untilTapped(play, () sync* {
+    // Flat out for as long as you leave him: the belt drags him back, and
+    // he fights his way up it again.
+    for (final back in const [1.0, 0.0]) {
+      josh.sp.x.to(x - 0.11 * back, 7, 0.9);
+      josh.sp.z.to(z - 0.15 * back, 7, 0.9);
+      josh.look(back > 0 ? 0.7 : 0, 0.3);
+      for (final d in const [-1.0, 1.0]) {
+        jeet
+          ..tilt(d * 7)
+          ..squash(-1.2);
+        fx.sweat(-0.25 - 0.1 * back, 1.6, -1);
+        yield 0.24;
+      }
+    }
+  });
 }
 
 /// How he looks stuck to the glass: flat, wide, soles out.
@@ -521,7 +620,8 @@ Scene dizzy(Buddy josh) sync* {
     ..open();
 }
 
-/// Jeet pushes Josh off the screen.
+/// Jeet pushes Josh off the screen: he shoves till there's a tap, and then
+/// he means it.
 Scene pushScene(Play play, Buddy josh, Buddy jeet, Fx fx, OnCue cue) sync* {
   // Josh is pleased with the plan; Jeet comes running in.
   play.camX.t = -0.22;
@@ -604,8 +704,13 @@ Scene pushScene(Play play, Buddy josh, Buddy jeet, Fx fx, OnCue cue) sync* {
   josh.blink(0.09);
   yield 0.22;
   fx.sweat(-0.80, 1.52, -1);
-  josh.blink(0.09);
-  yield 0.20;
+  yield* untilTapped(play, () sync* {
+    yield 0.45;
+    fx.sweat(-0.80, 1.52, -1);
+    yield 0.45;
+    josh.blink(0.09);
+    fx.sweat(-0.80, 1.52, -1);
+  });
 
   // Jeet lets go, steps back, winds up...
   jeet
@@ -789,14 +894,25 @@ Scene pushScene(Play play, Buddy josh, Buddy jeet, Fx fx, OnCue cue) sync* {
     ..mouth(Mouth.grin)
     ..eyes(Eyes.happy)
     ..arms(Arms.hips, w: 24, z: 0.42);
-  yield* hop(jeet, h: 0.10, pre: 0.05, k: 0.88, arms: null, fx: fx);
+  yield* hop(jeet, h: 0.10, pre: 0.05, k: 0.88, arms: null, end: null, fx: fx);
   yield 0.25;
   jeet
     ..blink(0.05)
     ..eyes(Eyes.open);
+  yield* untilTapped(play, () sync* {
+    // That's that.
+    for (final d in const [5.0, -5.0]) {
+      jeet
+        ..tilt(d)
+        ..squash(-1);
+      yield 0.85;
+    }
+  });
+  jeet.tilt(0);
 }
 
-/// Day 60: Josh strolls off on his break, and Jeet takes over.
+/// Day 60: Josh strolls off on his break, and Jeet takes over. A tap takes it
+/// from one to the next.
 Scene sixtyScene(Play play, Buddy josh, Buddy jeet, Fx fx, OnCue cue) sync* {
   josh
     ..gear = Gear.suitcase
@@ -863,12 +979,29 @@ Scene sixtyScene(Play play, Buddy josh, Buddy jeet, Fx fx, OnCue cue) sync* {
   yield* hop(josh, h: 0.12, pre: 0.05, k: 0.84, arms: null, end: null, fx: fx);
   grip();
   yield 0.30;
+  Scene rock(double back) sync* {
+    for (final d in [5.0, back]) {
+      josh
+        ..tilt(d)
+        ..squash(-0.9);
+      yield 0.8;
+    }
+  }
+
+  yield* untilTapped(play, () => rock(-4));
+  josh.tilt(0);
   cue(Cue.onABreak);
   josh
     ..mouth(Mouth.grin)
     ..say(0.7, Mouth.smirk);
-  play.go(wave(josh));
-  yield 1.15;
+  yield* wave(josh);
+  yield* untilTapped(play, () sync* {
+    josh.arms(Arms.down, only: 1, w: 18, z: 0.4);
+    // Not over what he's just said.
+    yield* rock(1);
+    yield* wave(josh, 1, 2);
+  });
+  josh.tilt(0);
 
   // Jeet bounds in; they slap hands as they pass.
   jeet.visible = true;

@@ -9,7 +9,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/core/` | The theme (`aura_colors.dart`, `aura_type.dart`), the router, links, formatting, `error_reporter.dart` |
 | `lib/buddies/` | Josh and Jeet. `shape.dart` is how they're built, `buddy.dart` one of them alive (springs, limbs, face), `moves.dart` and `scenes.dart` what they do, `play.dart` runs it, `stage.dart` and `stages.dart` are where they stand, `gaze.dart` what they look at, and `art.dart` draws them with `shaders/buddy.glsl` (a version for each of them, and for what they carry) |
 | `lib/models/options.dart` | Every fixed choice, stored by the string the server also allows |
-| `lib/data/db/` | The Drift tables (schema v5), matching `supabase/migrations/` |
+| `lib/data/db/` | The Drift tables (schema v6), matching `supabase/migrations/` |
 | `lib/data/sync/` | The sync engine: push dirty rows, pull by `seq`, per table |
 | `lib/data/profile_repository.dart` | Onboarding, goals, weigh-ins and the training setup |
 | `lib/data/log_repository.dart` | Meals, water, steps (typed and from the phone), saved meals |
@@ -71,6 +71,7 @@ python tool/build_food_catalogue.py         # after changing the food lists
 ## Josh and Jeet
 
 - **A new move** is a `Scene`: write it in the order it happens, and `yield` how long to wait, or what to wait for. Get ready, go fast, overshoot, settle.
+- **A scene that waits for a tap** says so with `yield* untilTapped(play, …)`, and what he does meanwhile goes in the brackets. The screen passes its taps on to `Play.tapped` and shows a `TapHint` while `play.waiting`. The opening and day 60 go this way; the short opening at every other start doesn't wait.
 - **On a screen**, use `BuddyHost` with a `StandStage` (all of him, on a bar), a `LedgeStage` (looking over an edge) or a `SoloStage` (on his own).
 - **In tests** they aren't drawn (`test/flutter_test_config.dart` sees to it), so screens settle. The opening moves for ever: open it with `still: true`, or play it frame by frame as `test/features/intro_test.dart` does.
 - **Less motion** shows every scene where it ends (`Stage.settle`), so a scene that's a step on the way to something must finish by itself.

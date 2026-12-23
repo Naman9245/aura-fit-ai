@@ -21,8 +21,8 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 ### Getting started
 
-- **The opening**, once, for someone new:
-  - Josh runs on a treadmill, talking in a cloud, with his speed in huge numbers behind him. Jeet bounces in, backs him up, says hello, and leans on the machine. It jumps from 6 to 20, and Josh tumbles into the glass: SMACK, cracks and stars.
+- **The opening**, once, for someone new. It goes one tap at a time: each scene plays, then waits for a tap anywhere on the screen, and nobody stands frozen meanwhile.
+  - Josh runs on a treadmill, talking in a cloud, with his speed in huge numbers behind him. Jeet bounces in, backs him up, says hello, and leans on the machine. It jumps from 6 to 20 and stays there, Josh flat out, until the tap that sends him tumbling into the glass: SMACK, cracks and stars.
   - He peels off, says hello, and jumps up behind the edge of the page. He looks over it while you answer **six questions**: his eyes follow your finger, he cheers a different way for each answer, and he shuts his eyes for your weight. What you pick turns solid blue, and numbers have their own keys.
   - He drops back down beside **your plan**. Then Jeet runs in and pushes him off the screen, asks how long a streak you're going for, jumps up, grabs the app and hauls it down like a shutter.
   - Someone who had the app before Josh and Jeet gets it once after the update, without the questions.
@@ -164,7 +164,7 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 │     │  Riverpod providers             │      │                                   │
 │ data/       repositories              │      │ Postgres + row-level security     │
 │     │                                 │      │   profiles, goals, weight_logs,   │
-│ Drift (SQLite, schema v5)             │ sync │   meal_entries, saved_meals,      │
+│ Drift (SQLite, schema v6)             │ sync │   meal_entries, saved_meals,      │
 │   every table the account has,        │◀────▶│   saved_meal_items,               │
 │   plus the food catalogue             │ seq  │   health_samples, workout_sessions│
 │                                       │      │   foods (shared, read-only)       │

@@ -15,6 +15,9 @@ precision highp float;
 // out here, what moves is packed tight, and what they carry has a version of
 // its own (GEAR). Time it on a phone before adding a row or a branch.
 //
+// Flutter only watches the .frag files that include this one. After an edit
+// here, touch them (touch shaders/*.frag), or it goes on with the old one.
+//
 // Space is in metres: x to the right, y up, z towards you.
 
 uniform vec2 uOrigin;   // where metre 0,0 lands on the canvas
@@ -630,13 +633,22 @@ void main() {
         else base = white * vec3(0.66, 0.75, 1.0);
       } else {
         base = mix(vec3(0.098, 0.165, 0.640), base, 0.30 + 0.70 * shade);
-        if (m.z > 0.012) base = mix(base, face(base, l, px), smoothstep(0.05, 0.24, -dot(n, rd)));
+        // How far out it is from his body, band and all. His face and the
+        // band are only on that: an arm in front of them, and the fold where
+        // they meet, stand further out and stay blue.
+        float off = 0.0;
+        if (feel) {
+          off = bean(l) * U[4].w - uPixel * 1.2;
+#ifdef HEADBAND
+          if (banded()) off -= headband(l);
+#endif
+        }
+        if (m.z > 0.012 && off < 0.022) {
+          base = mix(base, face(base, l, px), smoothstep(0.05, 0.24, -dot(n, rd)) * (1.0 - smoothstep(0.010, 0.022, off)));
+        }
 #ifdef HEADBAND
         float band = banded() ? clamp((BAND_HALF - abs(l.y - BAND - 0.05 * l.x)) / px + 0.5, 0.0, 1.0) : 0.0;
-        // Only where it is the band: an arm against it, and the fold where
-        // they meet, stand further out and stay blue.
-        float off = bean(l) * U[4].w - headband(l);
-        base = mix(base, white, band * (1.0 - smoothstep(0.003, 0.009, off - uPixel * 1.2)));
+        base = mix(base, white, band * (1.0 - smoothstep(0.003, 0.009, off)));
 #endif
       }
       if (U[6].w < 9.0) {

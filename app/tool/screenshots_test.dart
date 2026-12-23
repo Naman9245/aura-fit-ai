@@ -13,6 +13,8 @@ import 'package:aurafit/data/sync/sync_controller.dart';
 import 'package:aurafit/features/shell/app_shell.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
+import 'package:aurafit/services/step_counter.dart';
+import 'package:aurafit/widgets/buddy_host.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
@@ -337,6 +339,37 @@ void main() {
       });
     });
 
+    // Counted by the phone, corrected, removed, and counted again.
+    _look('steps$suffix', (tester) async {
+      final now = DateTime(2026, 11, 26, 13);
+      await withClock(Clock.fixed(now), () async {
+        // ignore: invalid_use_of_visible_for_testing_member, this is a test
+        SharedPreferences.setMockInitialValues({});
+        await _still(tester);
+        await _pump(
+          tester,
+          scale,
+          startAt: Routes.today,
+          seed: _seedPlan,
+          steps: const _Phone(5240),
+        );
+        Future<void> look(String at) async {
+          await tester.ensureVisible(find.text('Steps').last);
+          await tester.pumpAndSettle();
+          await _shot(tester, '42_steps_$at$suffix');
+          await tester.tap(find.text('Steps').last);
+          await tester.pumpAndSettle();
+          await _shot(tester, '42_steps_${at}_sheet$suffix');
+        }
+
+        await look('counted');
+        await _tap(tester, 'Remove steps');
+        await look('removed');
+        await _tap(tester, 'Use my phone’s count');
+        await look('again');
+      });
+    });
+
     _look('account$suffix', (tester) async {
       final now = DateTime(2026, 11, 26, 13);
       await withClock(Clock.fixed(now), () async {
@@ -400,6 +433,10 @@ void _look(String name, Future<void> Function(WidgetTester tester) body) =>
         await body(tester);
       } finally {
         debugDisableShadows = true;
+        // A sheet left open at the end still has him.
+        while (StageHand.isAway) {
+          StageHand.comeBack();
+        }
       }
     });
 
@@ -570,6 +607,7 @@ Future<void> _pump(
   double textScale, {
   required String startAt,
   Future<void> Function(AppDatabase db)? seed,
+  StepCounter? steps,
 }) async {
   tester.view
     ..physicalSize = _phone * _sharp
@@ -602,12 +640,34 @@ Future<void> _pump(
           accountServiceProvider.overrideWithValue(FakeAccountService()),
           mealParseRemoteProvider.overrideWithValue(const _Reader()),
           syncRemoteProvider.overrideWithValue(FakeSyncRemote()),
+          if (steps != null) stepCounterProvider.overrideWithValue(steps),
         ],
         child: AuraApp(startAt: startAt),
       ),
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// A phone that counts steps, and has [today] so far.
+class _Phone implements StepCounter {
+  const _Phone(this.today);
+
+  final int today;
+
+  @override
+  Future<StepStatus> status() async =>
+      const StepStatus(available: true, allowed: true);
+
+  @override
+  Future<bool> requestPermission() async => true;
+
+  @override
+  Future<void> start() async {}
+
+  @override
+  Future<int?> stepsBetween(DateTime from, DateTime to) async =>
+      from == DateTime(from.year, from.month, from.day) ? today : 0;
 }
 
 /// Reads any meal without a network, as the same three dishes: two from the

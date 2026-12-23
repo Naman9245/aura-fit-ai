@@ -62,11 +62,24 @@ Finder _line(String words) => find.byWidgetPredicate(
   description: 'the line "$words"',
 );
 
+/// Plays on until the story waits for a tap, sees that it does, and taps.
+Future<void> _tapOn(WidgetTester tester) async {
+  await _playTo(tester, find.byType(TapHint), atMost: 6);
+  final words = tester.widgetList<PopWords>(find.byType(PopWords)).toList();
+  await _play(tester, 1.5);
+  expect(find.byType(TapHint), findsOneWidget, reason: 'it went on by itself');
+  expect(tester.widgetList<PopWords>(find.byType(PopWords)), words);
+  await tester.tapAt(const Offset(200, 500));
+  await tester.pump();
+  expect(find.byType(TapHint), findsNothing);
+}
+
 /// The app starts moving, so it's opened without waiting for it to settle.
 Future<void> _open(
   WidgetTester tester, {
   Object? extra,
   bool plan = false,
+  Size? size,
 }) async {
   await pumpAura(
     tester,
@@ -74,28 +87,37 @@ Future<void> _open(
     startExtra: extra,
     seed: plan ? _seed : null,
     settle: false,
+    size: size,
   );
 }
 
 void main() {
-  testWidgets('the opening plays from the treadmill to Josh\'s hello', (
-    tester,
-  ) async {
+  testWidgets('the opening goes from the treadmill to Josh\'s hello, a tap '
+      'at a time', (tester) async {
     await withClock(Clock.fixed(testNow), () async {
       await _open(tester);
       expect(find.text('Skip'), findsNothing, reason: 'nothing yet');
 
       await _playTo(tester, _line('Want to get fit?'));
       expect(find.text('Skip'), findsOneWidget);
-      await _playTo(tester, _line('Every. Single. Day.'));
-      await _playTo(tester, _line('My bro is right.'));
-      await _playTo(tester, find.text('JEET'));
-      await _playTo(tester, find.byType(Perk));
-      await _playTo(tester, _line('Whoa, whoa, whoa!'));
-      await _playTo(tester, find.text('SMACK!'));
-      await _playTo(tester, find.text('JOSH'));
+      for (final next in [
+        _line('You have to work for it.'),
+        _line('Every. Single. Day.'),
+        _line('My bro is right.'),
+        find.text('JEET'),
+        _line('Get fit and you sleep better.'),
+        _line('You move easier. You feel great.'),
+        _line('It’s easy, just...'),
+        _line('Whoa, whoa, whoa!'),
+        find.text('SMACK!'),
+        find.text('JOSH'),
+      ]) {
+        await _tapOn(tester);
+        await _playTo(tester, next, atMost: 3);
+      }
       expect(find.text('SMACK!'), findsNothing);
       await _playTo(tester, find.text('Let’s go'));
+      expect(find.byType(TapHint), findsNothing);
 
       // His question comes up in front of him.
       await _play(tester, 0.6);
@@ -106,6 +128,53 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   });
+
+  for (final (size, together) in const [
+    (Size(411, 914), 3),
+    (Size(360, 740), 2),
+    (Size(360, 640), 1),
+    (Size(320, 568), 1),
+  ]) {
+    testWidgets('${size.width.round()} by ${size.height.round()}: every good '
+        'reason can be read, over what Jeet\'s saying', (tester) async {
+      await withClock(Clock.fixed(testNow), () async {
+        await _open(tester, size: size);
+        await _playTo(tester, _line('Want to get fit?'));
+        while (_line('You move easier. You feel great.').evaluate().isEmpty) {
+          await tester.tapAt(const Offset(200, 500));
+          await _play(tester, 0.35);
+        }
+        final seen = <String, double>{};
+        for (var t = 0.0; t < 3.2; t += 1 / 60) {
+          await tester.pump(const Duration(microseconds: 16667));
+          final cloud = tester.getRect(
+            find.descendant(
+              of: find.byType(StoryCloud),
+              matching: find.byType(PopWords),
+            ),
+          );
+          final perks = find.byType(Perk);
+          expect(perks.evaluate().length, lessThanOrEqualTo(together));
+          for (final perk in tester.widgetList<Perk>(perks)) {
+            seen[perk.words] = (seen[perk.words] ?? 0) + 1 / 60;
+            final pill = tester.getRect(find.text(perk.words));
+            expect(pill.overlaps(cloud), isFalse, reason: perk.words);
+          }
+        }
+        // There's time to read each, on a screen with room for one too.
+        expect(seen['More energy'], greaterThan(1.2));
+        expect(seen['Strong body'], greaterThan(1.2));
+        expect(find.byType(Perk), findsNWidgets(together));
+
+        // A quick tap leaves none behind for the next line.
+        await tester.tapAt(const Offset(200, 500));
+        await _playTo(tester, _line('It’s easy, just...'), atMost: 2);
+        await _play(tester, 2);
+        expect(find.byType(Perk), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      });
+    });
+  }
 
   testWidgets('Skip goes straight to his hello', (tester) async {
     await withClock(Clock.fixed(testNow), () async {
@@ -143,10 +212,11 @@ void main() {
       await _play(tester, 0.6);
       await tester.tap(find.text('Let’s go'));
       await _playTo(tester, find.byType(PushWords), atMost: 1);
-      await _play(tester, 6);
+      await _tapOn(tester);
+      await _tapOn(tester);
 
       // The streak, and what it's kept as.
-      expect(find.text('Pick one!'), findsOneWidget);
+      await _playTo(tester, find.text('Pick one!'), atMost: 2);
       await tester.tap(find.bySemanticsLabel('21 days'));
       await _play(tester, 0.4);
       await tester.tap(find.text('Let’s go!'));
@@ -183,7 +253,9 @@ void main() {
       await _play(tester, 0.6);
       await tester.tap(find.text('Let’s go'));
       await _playTo(tester, find.byType(PushWords), atMost: 1);
-      await _play(tester, 6);
+      await _tapOn(tester);
+      await _tapOn(tester);
+      await _playTo(tester, find.text('Pick one!'), atMost: 2);
       expect(find.text('What’s your main goal?'), findsNothing);
       await tester.tap(find.text('Let’s go!'));
       await _play(tester, 4.5);

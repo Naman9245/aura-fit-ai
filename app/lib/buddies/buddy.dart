@@ -951,14 +951,20 @@ class Buddy {
       grow(c, r.z * 1.2);
     }
 
+    // A headband leaves only so much room for his brows. Jeet's come down to
+    // where all of them shows, or go when his eyes are squeezed shut: right on
+    // top of those they'd look like one odd sign. Josh's would be over his
+    // eyes, so he has none.
+    var brow = limit(sp.brow.x, 0, 1);
+    var browLift = sp.browLift.x;
+    if (band) {
+      final room =
+          k.bandY - k.bandHalf - k.eyeY - 0.015 - 0.036 * sp.browTilt.x.abs();
+      if (room < 0.07 || eye == Eyes.squeeze) brow = 0;
+      browLift = math.min(browLift, room);
+    }
     _put(27, sp.lookX.x, sp.lookY.x, sp.big.x, limit(sp.blink.x, 0, 1));
-    _put(
-      28,
-      eye.index.toDouble(),
-      sp.low.x,
-      sp.browTilt.x,
-      limit(sp.brow.x, 0, 1),
-    );
+    _put(28, eye.index.toDouble(), sp.low.x, sp.browTilt.x, brow);
     _put(
       29,
       sp.mouthX.x,
@@ -970,7 +976,7 @@ class Buddy {
       30,
       math.min(sp.mouthBottom.x, sp.mouthTop.x),
       sp.faceYaw.x * rad,
-      sp.browLift.x,
+      browLift,
       sp.faceUp.x,
     );
     if (gear == Gear.dumbbell) grow(hands[gearHand].end, 0.30);

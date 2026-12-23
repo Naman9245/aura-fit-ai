@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:aurafit/buddies/stage.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
@@ -287,6 +288,86 @@ class PopUp extends StatelessWidget {
     },
     child: child,
   );
+}
+
+/// Says that a tap takes [stage]'s scene on: a ring that opens like one, and
+/// the words. It comes a moment after the scene has stopped, so whoever's
+/// quick never sees it.
+class TapHint extends StatelessWidget {
+  const TapHint({super.key, required this.stage, required this.onTap});
+
+  final Stage stage;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    label: 'Tap to continue',
+    onTap: onTap,
+    excludeSemantics: true,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: PopUp(
+        wait: const Duration(milliseconds: 420),
+        from: 24,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // On its own, so nothing round it is drawn again with it.
+            RepaintBoundary(
+              child: CustomPaint(
+                size: const Size.square(26),
+                painter: _RingPainter(stage),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                'Tap to continue',
+                style: AuraType.body(
+                  16,
+                  weight: FontWeight.w600,
+                  height: 1.25,
+                  color: AuraColors.volt,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.stage) : super(repaint: stage);
+
+  /// It goes by the scene's clock, so it rests when the scene does.
+  final Stage stage;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centre = size.center(Offset.zero);
+    // A press, then the ring it leaves.
+    final t = stage.play.waited / 1.5 % 1;
+    final press = through(t, const [(0, 1), (0.12, 0.7), (0.3, 1), (1, 1)]);
+    canvas.drawCircle(centre, 5 * press, Paint()..color = AuraColors.volt);
+    final open = ((t - 0.12) / 0.6).clamp(0.0, 1.0);
+    if (open <= 0 || open >= 1) return;
+    canvas.drawCircle(
+      centre,
+      5 + 8 * Curves.easeOut.transform(open),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = AuraColors.volt.withValues(alpha: 1 - open),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.stage != stage;
 }
 
 /// What someone says in the opening: [text], in a cloud over [at].
@@ -582,22 +663,33 @@ class _RaysPainter extends CustomPainter {
   bool shouldRepaint(_RaysPainter old) => old.t != t || old.unit != unit;
 }
 
-/// The glass, cracked where he hit it, with a few stars.
+/// The glass, cracked where he hit it, with a few stars. It mends once he's
+/// [off] it.
 class Crack extends StatelessWidget {
-  const Crack({super.key});
+  const Crack({super.key, required this.off});
+
+  final bool off;
 
   @override
   Widget build(BuildContext context) => Once(
-    length: const Duration(milliseconds: 1900),
-    builder: (context, t, _) =>
-        CustomPaint(size: Size.infinite, painter: _CrackPainter(t)),
+    length: const Duration(milliseconds: 170),
+    builder: (context, t, _) => TweenAnimationBuilder<double>(
+      tween: Tween(end: off ? 0 : 1),
+      duration: motionOff(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 520),
+      builder: (context, seen, _) =>
+          CustomPaint(size: Size.infinite, painter: _CrackPainter(t, seen)),
+    ),
   );
 }
 
 class _CrackPainter extends CustomPainter {
-  const _CrackPainter(this.t);
+  const _CrackPainter(this.t, this.seen);
 
+  /// How far it has spread.
   final double t;
+  final double seen;
 
   static Path? _lines;
   static Path? _stars;
@@ -653,13 +745,12 @@ class _CrackPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (_lines == null) _make();
-    final seen = through(t, const [(0, 0), (0.04, 1), (0.72, 1), (1, 0)]);
-    if (seen <= 0) return;
+    if (t <= 0 || seen <= 0) return;
     final scale =
         size.width *
         1.5 /
         600 *
-        through(t, const [(0, 0.35), (0.04, 1.06), (0.09, 1), (1, 1)]);
+        through(t, const [(0, 0.35), (0.45, 1.06), (1, 1)]);
     canvas
       ..save()
       ..translate(size.width / 2, size.height * 0.46)
@@ -680,7 +771,7 @@ class _CrackPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CrackPainter old) => old.t != t;
+  bool shouldRepaint(_CrackPainter old) => old.t != t || old.seen != seen;
 }
 
 /// SMACK!

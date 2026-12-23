@@ -402,6 +402,9 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
             dial: _stage.dial,
             shown: s.number && !s.jeetsName,
             size: 400 * u,
+            // Under Skip, and over their heads.
+            from: top + 46 - 18.5 * vh,
+            to: _stage.overHeads - 18.5 * vh,
           ),
         ),
       if (s.rays)
@@ -577,7 +580,7 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
       Positioned(
         key: const ValueKey('perks'),
         left: 18,
-        top: math.max(5.6 * vh, top + 8),
+        top: _stage.perksTop,
         child: IgnorePointer(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -601,9 +604,9 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
           highest: top + 54,
         ),
       if (s.crack)
-        const Positioned.fill(
-          key: ValueKey('crack'),
-          child: IgnorePointer(child: Crack()),
+        Positioned.fill(
+          key: const ValueKey('crack'),
+          child: IgnorePointer(child: Crack(off: !s.smack)),
         ),
       if (s.smack)
         Positioned(
@@ -612,6 +615,28 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
           right: 18,
           bottom: 11 * vh,
           child: Center(child: Smack(width: size.width - 36)),
+        ),
+
+      // A tap anywhere takes the story on, and once a scene is over, it says
+      // so.
+      if (mill || part == StoryPart.push)
+        Positioned.fill(
+          key: const ValueKey('taps'),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: s.tap,
+          ),
+        ),
+      if (s.waiting)
+        Positioned(
+          key: const ValueKey('hint'),
+          left: 20,
+          right: 20,
+          bottom: foot,
+          child: Center(
+            child: TapHint(stage: _stage, onTap: s.tap),
+          ),
         ),
 
       // The controls.
@@ -835,11 +860,26 @@ class _DiscPainter extends CustomPainter {
 /// The treadmill's speed in huge numbers behind them. It steps aside for
 /// Jeet, and turns electric when he leans on the button.
 class _Speed extends StatelessWidget {
-  const _Speed({required this.dial, required this.shown, required this.size});
+  const _Speed({
+    required this.dial,
+    required this.shown,
+    required this.size,
+    required this.from,
+    required this.to,
+  });
 
   final ValueNotifier<(int, bool)> dial;
   final bool shown;
   final double size;
+
+  /// Where there's room for it once it's fast, down from its own top. It's
+  /// as blue as Josh and Jeet are then, and they'd vanish in front of it.
+  final double from;
+  final double to;
+
+  /// Where the digits start and end in their line, for a size of 1.
+  static const _head = 0.027;
+  static const _foot = 0.692;
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
@@ -851,22 +891,38 @@ class _Speed extends StatelessWidget {
           valueListenable: dial,
           builder: (context, now, _) {
             final (speed, aside) = now;
+            final fast = speed > 6;
+            final fits = math.min(1.0, (to - from) / ((_foot - _head) * size));
+            final lift = math.min(0.0, to - _foot * size * fits);
             return AnimatedSlide(
               offset: Offset(aside ? -0.23 : 0, 0),
               duration: const Duration(milliseconds: 700),
               curve: AuraCurves.spring,
-              child: TweenAnimationBuilder<Color?>(
-                tween: ColorTween(
-                  end: speed > 6 ? AuraColors.volt : AuraColors.mist,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: fast ? 1 : 0),
+                duration: const Duration(milliseconds: 420),
+                curve: AuraCurves.spring,
+                builder: (context, up, child) => Transform.translate(
+                  offset: Offset(0, lift * up),
+                  child: Transform.scale(
+                    alignment: Alignment.topCenter,
+                    scale: 1 + (fits - 1) * up,
+                    child: child,
+                  ),
                 ),
-                duration: const Duration(milliseconds: 250),
-                builder: (context, color, _) => Text(
-                  '$speed',
-                  maxLines: 1,
-                  softWrap: false,
-                  textAlign: TextAlign.center,
-                  textScaler: TextScaler.noScaling,
-                  style: AuraType.tall(size, color: color),
+                child: TweenAnimationBuilder<Color?>(
+                  tween: ColorTween(
+                    end: fast ? AuraColors.volt : AuraColors.mist,
+                  ),
+                  duration: const Duration(milliseconds: 250),
+                  builder: (context, color, _) => Text(
+                    '$speed',
+                    maxLines: 1,
+                    softWrap: false,
+                    textAlign: TextAlign.center,
+                    textScaler: TextScaler.noScaling,
+                    style: AuraType.tall(size, color: color),
+                  ),
                 ),
               ),
             );
