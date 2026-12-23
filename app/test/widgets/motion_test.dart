@@ -11,6 +11,19 @@ Widget _frame(Widget child, {bool still = false}) => MediaQuery(
   ),
 );
 
+/// Something with a state of its own.
+class _Once extends StatefulWidget {
+  const _Once();
+
+  @override
+  State<_Once> createState() => _OnceState();
+}
+
+class _OnceState extends State<_Once> {
+  @override
+  Widget build(BuildContext context) => const Text('Once');
+}
+
 void main() {
   testWidgets('numbers count up, and stand still with less motion', (
     tester,
@@ -65,6 +78,38 @@ void main() {
       _frame(const Entrance(index: 2, child: Text('Still')), still: true),
     );
     expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('a card that has arrived is the one that set off', (
+    tester,
+  ) async {
+    // Built afresh, everything in it would arrive and count up once more.
+    for (final grow in [false, true]) {
+      await tester.pumpWidget(
+        _frame(
+          Entrance(
+            index: 1,
+            grow: grow,
+            child: Pressable(enabled: !grow, child: const _Once()),
+          ),
+        ),
+      );
+      final state = tester.state(find.byType(_Once));
+      await tester.pumpAndSettle();
+      expect(tester.state(find.byType(_Once)), same(state));
+      // A key that can be pressed from now on is the same key too.
+      await tester.pumpWidget(
+        _frame(
+          Entrance(
+            index: 1,
+            grow: grow,
+            child: Pressable(enabled: grow, child: const _Once()),
+          ),
+        ),
+      );
+      expect(tester.state(find.byType(_Once)), same(state));
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   test('amounts read naturally', () {
