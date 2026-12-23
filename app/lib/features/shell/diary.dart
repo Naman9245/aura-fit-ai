@@ -68,6 +68,8 @@ ValueChanged<UndoAction> undoBar(BuildContext context) {
 
 /// [showUndo] on [messenger], for when the screen that did it has closed.
 void showUndoOn(ScaffoldMessengerState messenger, UndoAction action) {
+  // It's saved, but the app was closed meanwhile: nowhere left to say so.
+  if (!messenger.mounted) return;
   // A small tap in the hand for every log, as well as the bar.
   HapticFeedback.lightImpact().ignore();
   messenger

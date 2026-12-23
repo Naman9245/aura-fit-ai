@@ -2,6 +2,7 @@ import 'package:aurafit/core/router.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/features/shell/app_shell.dart';
+import 'package:aurafit/features/shell/diary.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
@@ -59,6 +60,32 @@ DateTime _daysAgo(int days) =>
     DateTime(testNow.year, testNow.month, testNow.day - days);
 
 void main() {
+  testWidgets('an Undo bar for what was saved as the app closed stays away', (
+    tester,
+  ) async {
+    late ValueChanged<UndoAction> undo;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              undo = undoBar(context);
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    final water = UndoAction(message: 'Added 250 ml', undo: () async {});
+    undo(water);
+    await tester.pump();
+    expect(find.text('Added 250 ml'), findsOne);
+
+    await tester.pumpWidget(const SizedBox());
+    undo(water);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the four tabs open, and Yesterday carries from Today to Food', (
     tester,
   ) async {
