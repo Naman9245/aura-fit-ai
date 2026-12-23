@@ -952,13 +952,15 @@ class Buddy {
     }
 
     // A headband leaves only so much room for his brows. Jeet's come down to
-    // where all of them shows; Josh's would be over his eyes, so he has none.
+    // where all of them shows, or go when his eyes are squeezed shut: right on
+    // top of those they'd look like one odd sign. Josh's would be over his
+    // eyes, so he has none.
     var brow = limit(sp.brow.x, 0, 1);
     var browLift = sp.browLift.x;
     if (band) {
       final room =
           k.bandY - k.bandHalf - k.eyeY - 0.015 - 0.036 * sp.browTilt.x.abs();
-      if (room < 0.07) brow = 0;
+      if (room < 0.07 || eye == Eyes.squeeze) brow = 0;
       browLift = math.min(browLift, room);
     }
     _put(27, sp.lookX.x, sp.lookY.x, sp.big.x, limit(sp.blink.x, 0, 1));

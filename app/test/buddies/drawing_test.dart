@@ -6,8 +6,31 @@ import 'package:aurafit/buddies/buddy.dart';
 import 'package:aurafit/buddies/maths.dart';
 import 'package:aurafit/buddies/play.dart';
 import 'package:aurafit/buddies/shape.dart';
+import 'package:aurafit/buddies/stage.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+/// Notes the order things are drawn in.
+class _Between extends Stage {
+  _Between() {
+    play.who = [Buddy(Who.josh), Buddy(Who.jeet)];
+  }
+
+  final drawn = <String>[];
+
+  @override
+  Lens get lens => const Lens(ox: 160, oy: 360, ppm: 200);
+
+  @override
+  void paintBehind(Canvas canvas, Lens lens) => drawn.add('behind');
+
+  @override
+  void paintUnder(Canvas canvas, Lens lens, Buddy buddy) =>
+      drawn.add(buddy.who.name);
+
+  @override
+  void paintFront(Canvas canvas, Lens lens) => drawn.add('front');
+}
 
 // What the drawing code makes of them, looked at pixel by pixel.
 void main() {
@@ -81,6 +104,27 @@ void main() {
     });
   }
 
+  testWidgets('what stands between two of them is drawn between them', (
+    tester,
+  ) async {
+    final stage = _Between();
+    addTearDown(stage.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: StagePicture(stage: stage),
+      ),
+    );
+    expect(stage.drawn, ['behind', 'josh', 'jeet', 'front']);
+
+    // Whoever is nearer comes later.
+    stage.drawn.clear();
+    stage.play.who.first.sp.z.set(1);
+    stage.moved();
+    await tester.pump();
+    expect(stage.drawn, ['behind', 'jeet', 'josh', 'front']);
+  });
+
   test('his eyebrows stay out from under a headband', () {
     for (final tilt in [-0.5, 0.0, 0.34]) {
       for (final lift in [0.088, 0.105, 0.150]) {
@@ -92,6 +136,11 @@ void main() {
         final shape = jeet.shape;
         expect(jeet.packed[28 * 4 + 3], 1);
         expect(shape.eyeY + top, lessThan(shape.bandY - shape.bandHalf));
+        // Down there they'd lie across eyes that are squeezed shut.
+        jeet
+          ..eyes(Eyes.squeeze)
+          ..pack();
+        expect(jeet.packed[28 * 4 + 3], 0);
         // Josh's would be across his eyes, so he has none with it on.
         final josh = Buddy(Who.josh, random: math.Random(1))
           ..brows(1, tilt, lift)

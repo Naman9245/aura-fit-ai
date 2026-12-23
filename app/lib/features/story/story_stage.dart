@@ -379,8 +379,18 @@ class StoryStage extends ShutterStage {
     if (flying) _millFront(canvas, lens);
   }
 
+  /// Jeet's hand is on it, for all to see. Josh is behind it until he flies.
+  @override
+  void paintUnder(Canvas canvas, Lens lens, Buddy buddy) {
+    if (identical(buddy, jeet)) _millOver(canvas, lens);
+  }
+
   @override
   void paintFront(Canvas canvas, Lens lens) {
+    if (!jeet.visible) _millOver(canvas, lens);
+  }
+
+  void _millOver(Canvas canvas, Lens lens) {
     if (millOn && !flying && lens.alpha > 0) _millFront(canvas, lens);
   }
 }

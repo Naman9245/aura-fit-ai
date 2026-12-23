@@ -422,7 +422,7 @@ Scene millScene(
   jeet.feet[1].pitch.t = -28;
   jeet.arm(
     0,
-    const V3(1.125, 1.140, 0.52),
+    const V3(1.085, 1.145, 0.52),
     world: true,
     w: 46,
     z: 0.75,

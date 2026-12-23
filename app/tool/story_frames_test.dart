@@ -64,6 +64,11 @@ class _Film {
   final List<(double, ui.Image)> _frames = [];
   double _now = 0;
 
+  /// A sixtieth of a second on. Nothing goes to the screen, only to what's
+  /// saved here: the screen would draw it all over again.
+  Future<void> _step() =>
+      tester.pump(const Duration(microseconds: 16667), EnginePhase.paint);
+
   /// On to [until] seconds, drawing nobody on the way: that's the slow part.
   Future<void> to(double until) async {
     final art = BuddyArt.ready;
@@ -71,7 +76,7 @@ class _Film {
     // ignore: invalid_use_of_visible_for_testing_member, this is a test
     BuddyArt.unavailable = true;
     while (_now < until - 1e-6) {
-      await tester.pump(const Duration(microseconds: 16667));
+      await _step();
       _now += 1 / 60;
     }
     BuddyArt.ready = art;
@@ -82,7 +87,7 @@ class _Film {
   Future<void> shoot() async {
     // Standing still, he's only drawn every few frames.
     for (var i = 0; i < 4; i++) {
-      await tester.pump(const Duration(microseconds: 16667));
+      await _step();
       _now += 1 / 60;
     }
     final box =
@@ -94,7 +99,7 @@ class _Film {
   /// The next [count] frames, one by one: for what's too quick to see.
   Future<void> each(int count) async {
     for (var i = 0; i < count; i++) {
-      await tester.pump(const Duration(microseconds: 16667));
+      await _step();
       _now += 1 / 60;
       final box =
           _root.currentContext!.findRenderObject()! as RenderRepaintBoundary;
@@ -365,6 +370,18 @@ void main() {
       await film.save();
     });
   }
+
+  _film('press', (tester, film) async {
+    await _open(tester, at: Routes.intro);
+    for (var i = 0; i < 7; i++) {
+      await film.toHold();
+      await film.tap();
+    }
+    await film.tap([3]); // It's easy, just...
+    await film.tap(); // Whoa, whoa, whoa!
+    await film.each(26);
+    await film.save();
+  });
 
   _film('smack', (tester, film) async {
     await _open(tester, at: Routes.intro);
