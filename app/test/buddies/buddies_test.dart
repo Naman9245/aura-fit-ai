@@ -270,6 +270,31 @@ void main() {
       expect(play.waiting, isTrue);
     });
 
+    test('at top speed it always stops, however quick the taps', () {
+      final (play, cues, mill) = start();
+      while (!cues.contains(Cue.whoa)) {
+        play.tapped();
+        on(play, 0.2);
+        expect(play.t, lessThan(60));
+      }
+      // Tapped all the way up to 20, it stops there all the same...
+      while (!play.waiting) {
+        play.tapped();
+        on(play, 1 / 60);
+        expect(play.t, lessThan(60), reason: 'it never stopped');
+      }
+      expect(mill.speed, 20);
+      play.tapped();
+      on(play, 0.2);
+      expect(play.waiting, isTrue);
+      on(play, 20);
+      expect(play.waiting, isTrue);
+      // ...and goes on with the next tap.
+      play.tapped();
+      on(play, 0.1);
+      expect(play.waiting, isFalse);
+    });
+
     test('with less motion it doesn\'t wait at all', () {
       final (play, cues, _) = start();
       play.settle(40);

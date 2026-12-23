@@ -502,6 +502,7 @@ Scene millScene(
     yield 0.20;
   }
   final (x, z) = (josh.sp.x.t, josh.sp.z.t);
+  play.freshTap();
   yield* untilTapped(play, () sync* {
     // Flat out for as long as you leave him: the belt drags him back, and
     // he fights his way up it again.

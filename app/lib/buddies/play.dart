@@ -120,6 +120,13 @@ class Play {
     onWait?.call();
   }
 
+  /// Forgets any tap so far: what comes now is to be seen, so the scene stops
+  /// there however quick the taps were.
+  void freshTap() {
+    _early = false;
+    _tappedAt = t;
+  }
+
   Lens lens(Lens v) {
     final z = zoom.x;
     final q = kick > 0.001 ? kick * kick : 0.0;
