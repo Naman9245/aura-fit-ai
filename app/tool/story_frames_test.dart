@@ -279,6 +279,9 @@ void _onPhone(Size size, double text) {
 Future<void> _tap(WidgetTester tester, Finder what) async {
   expect(what, findsOneWidget);
   await tester.tap(what);
+  // What it opens has to open while he can be drawn ([_Film.to] hides him),
+  // or he'd stand still in it.
+  await tester.pump();
 }
 
 void main() {
@@ -444,7 +447,7 @@ void main() {
     );
     await film.at([1, 2.5]);
     await _tap(tester, find.bySemanticsLabel('Weight, not logged'));
-    await film.at([2.7, 2.8, 2.9, 3, 3.2, 3.4, 3.7, 4.2]);
+    await film.at([2.62, 2.75, 2.85, 2.95, 3.05, 3.15, 3.3, 3.6, 4.2]);
     await _tap(tester, find.text('Save weight'));
     final t = film._now;
     await film.at([

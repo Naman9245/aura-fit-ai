@@ -14,6 +14,7 @@ import 'package:aurafit/features/shell/app_shell.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
 import 'package:aurafit/services/step_counter.dart';
+import 'package:aurafit/widgets/buddy_host.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
@@ -353,10 +354,10 @@ void main() {
           steps: const _Phone(5240),
         );
         Future<void> look(String at) async {
-          await tester.ensureVisible(find.text('Steps'));
+          await tester.ensureVisible(find.text('Steps').last);
           await tester.pumpAndSettle();
           await _shot(tester, '42_steps_$at$suffix');
-          await tester.tap(find.text('Steps'));
+          await tester.tap(find.text('Steps').last);
           await tester.pumpAndSettle();
           await _shot(tester, '42_steps_${at}_sheet$suffix');
         }
@@ -432,6 +433,10 @@ void _look(String name, Future<void> Function(WidgetTester tester) body) =>
         await body(tester);
       } finally {
         debugDisableShadows = true;
+        // A sheet left open at the end still has him.
+        while (StageHand.isAway) {
+          StageHand.comeBack();
+        }
       }
     });
 
