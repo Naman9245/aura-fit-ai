@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- +250 ml, in the water card's yellow. -->
+<!-- +250 ml, on the app's pale ice. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#FFFFD66B" />
+    <solid android:color="@color/aura_ice" />
     <corners android:radius="20dp" />
 </shape>

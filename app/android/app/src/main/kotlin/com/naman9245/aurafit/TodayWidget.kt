@@ -6,13 +6,19 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.view.View
 import android.widget.RemoteViews
 import java.time.LocalDate
 import kotlin.math.abs
 
 /**
- * The home-screen widget: calories and protein left today, with +250 ml
- * and Log food. The app sends it the day's numbers whenever they change;
+ * The home-screen widget: calories and protein left today beside Josh or
+ * Jeet, with +250 ml and Log food. The app sends it the day's numbers whenever they change;
  * the buttons open the app, which does the logging, so the diary is only
  * ever written in one place.
  */
@@ -35,6 +41,7 @@ class TodayWidget : AppWidgetProvider() {
             } else {
                 edit.putBoolean("set", true)
                 edit.putString("day", values["day"] as? String ?: "")
+                edit.putString("who", values["who"] as? String ?: "josh")
                 for (key in listOf("kcalTarget", "kcalEaten", "proteinTarget", "proteinEaten")) {
                     edit.putInt(key, (values[key] as? Number)?.toInt() ?: 0)
                 }
@@ -54,8 +61,12 @@ class TodayWidget : AppWidgetProvider() {
         private fun views(context: Context): RemoteViews {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val views = RemoteViews(context.packageName, R.layout.today_widget)
+            views.setImageViewResource(
+                R.id.widget_buddy,
+                if (prefs.getString("who", "") == "jeet") R.drawable.buddy_jeet else R.drawable.buddy_josh,
+            )
             if (!prefs.getBoolean("set", false)) {
-                views.setTextViewText(R.id.widget_kcal, "AURA")
+                number(context, views, "AURA")
                 views.setTextViewText(R.id.widget_kcal_label, "")
                 views.setTextViewText(R.id.widget_protein, "Open the app to set up your plan")
             } else {
@@ -64,7 +75,7 @@ class TodayWidget : AppWidgetProvider() {
                 val kcalLeft = prefs.getInt("kcalTarget", 0) - (if (today) prefs.getInt("kcalEaten", 0) else 0)
                 val proteinLeft = prefs.getInt("proteinTarget", 0) -
                     (if (today) prefs.getInt("proteinEaten", 0) else 0)
-                views.setTextViewText(R.id.widget_kcal, grouped(abs(kcalLeft)))
+                number(context, views, grouped(abs(kcalLeft)))
                 views.setTextViewText(R.id.widget_kcal_label, if (kcalLeft >= 0) "kcal left" else "kcal over")
                 views.setTextViewText(
                     R.id.widget_protein,
@@ -75,6 +86,49 @@ class TodayWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_water, open(context, ACTION_WATER, 1))
             views.setOnClickPendingIntent(R.id.widget_log, open(context, ACTION_LOG, 2))
             return views
+        }
+
+        /**
+         * Puts [words] on the widget in the app's own tall letters, drawn as a
+         * picture: a widget can only write in the phone's fonts. If the font
+         * can't be read, the phone's own does.
+         */
+        private fun number(context: Context, views: RemoteViews, words: String) {
+            val picture = try {
+                drawn(context, words)
+            } catch (_: RuntimeException) {
+                null
+            }
+            views.setTextViewText(R.id.widget_kcal, words)
+            if (picture == null) {
+                views.setViewVisibility(R.id.widget_kcal, View.VISIBLE)
+                views.setViewVisibility(R.id.widget_kcal_picture, View.GONE)
+                return
+            }
+            views.setImageViewBitmap(R.id.widget_kcal_picture, picture)
+            views.setContentDescription(R.id.widget_kcal_picture, words)
+            views.setViewVisibility(R.id.widget_kcal_picture, View.VISIBLE)
+            views.setViewVisibility(R.id.widget_kcal, View.GONE)
+        }
+
+        private fun drawn(context: Context, words: String): Bitmap {
+            val height = (38 * context.resources.displayMetrics.density).toInt()
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.createFromAsset(
+                    context.assets,
+                    "flutter_assets/assets/fonts/AnybodyTall.ttf",
+                )
+                color = context.getColor(R.color.aura_volt)
+                textSize = 100f
+            }
+            // As big as makes a digit fill the height; a comma may hang lower.
+            val digit = Rect()
+            paint.getTextBounds("8", 0, 1, digit)
+            paint.textSize = 100f * height * 0.86f / digit.height()
+            val width = paint.measureText(words).toInt() + 2
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            Canvas(bitmap).drawText(words, 1f, height * 0.87f, paint)
+            return bitmap
         }
 
         /** 1,240 kcal, as the app writes it. */

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Log food, in the app's orange. -->
+<!-- Log food, the main button, in the app's blue. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#FFFF7A00" />
+    <solid android:color="@color/aura_volt" />
     <corners android:radius="20dp" />
 </shape>

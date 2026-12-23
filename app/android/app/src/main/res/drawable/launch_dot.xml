@@ -8,6 +8,6 @@
     android:viewportWidth="288"
     android:viewportHeight="288">
     <path
-        android:fillColor="@color/aura_paper"
+        android:fillColor="@color/aura_volt"
         android:pathData="M133,144a11,11 0,1 0,22 0a11,11 0,1 0,-22 0z" />
 </vector>
