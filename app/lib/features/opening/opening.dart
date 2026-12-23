@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:aurafit/buddies/art.dart';
 import 'package:aurafit/buddies/buddy.dart';
 import 'package:aurafit/buddies/maths.dart';
 import 'package:aurafit/buddies/moves.dart';
@@ -128,6 +129,10 @@ class OpeningStage extends ShutterStage {
     // It waits for the phone to fade its launch screen away, or there would
     // be two of them for a moment.
     yield full ? 0.24 : 0.17;
+    // And for him, or nobody would land: the first start after an update has
+    // to build his drawing. But it never waits long.
+    final late = play.t + 1.5;
+    yield () => !BuddyArt.pending || play.t > late;
     for (var t = 0.0; t < 0.09; t += 1 / 240) {
       _dotFlat = lerp(1, 0.66, t / 0.09);
       yield 1 / 240;

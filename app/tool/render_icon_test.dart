@@ -52,7 +52,8 @@ Lens _bust(Buddy josh, double size, double top) {
 void main() {
   testWidgets('draw the app icon', (tester) async {
     await tester.runAsync(() async {
-      expect(await BuddyArt.load(), isNotNull);
+      await BuddyArt.loadAll();
+      expect(BuddyArt.ready, isNotNull);
       const side = 1024.0;
       const square = Size.square(side);
       final josh = Buddy(Who.josh)

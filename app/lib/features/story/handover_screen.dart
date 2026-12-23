@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:aurafit/buddies/art.dart';
 import 'package:aurafit/buddies/buddy.dart';
 import 'package:aurafit/buddies/play.dart';
 import 'package:aurafit/buddies/scenes.dart';
@@ -99,7 +100,15 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // He walks in with a suitcase, so that's ready first; but it never
+      // waits long for it.
+      if (!BuddyArt.complete) {
+        await BuddyArt.loadAll().timeout(
+          const Duration(milliseconds: 1500),
+          onTimeout: () {},
+        );
+      }
       if (mounted) _stage.begin(_cue);
     });
   }

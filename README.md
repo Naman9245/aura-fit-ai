@@ -138,11 +138,11 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 ### Josh and Jeet, and how it feels
 
-- **Josh and Jeet are drawn live**, not played back from pictures. One small program on the phone's graphics chip (`app/shaders/buddy.frag`) draws each of them as a single soft shape: body, arms, legs, face and shade.
+- **Josh and Jeet are drawn live**, not played back from pictures. One small program on the phone's graphics chip (`app/shaders/buddy.glsl`) draws each of them as a single soft shape: body, arms, legs, face and shade.
   - Their bodies were measured from models built in Blender. Everything they do is springs and jumps worked out on the phone, so they squash, stretch, overshoot and settle, and no two moves look the same.
   - Their hands reach real things: the edge they hold, the bar they pull, each other.
   - They watch your finger, blink, glance about, and nod off on rest days.
-  - They're as sharp as the phone can draw without dropping a frame, and draw half as often when they're only breathing. If a phone can't draw them, the app works without them.
+  - They're as sharp as the phone can draw without dropping a frame: the app times one of them as it starts, and keeps watching. They draw half as often when they're only breathing, and rest after a minute with no touch. If a phone can't draw them, the app works without them.
 - **The look:**
   - White, with pale ice cards. Electric blue is for what you tap, what you've picked, page titles and the numbers that matter.
   - Josh's letters are wide, and Jeet's (and every number) are tall, both cut from Anybody. Reading text is Anek Latin. All of it is bundled.
@@ -248,7 +248,8 @@ app/                         the Flutter app (more in app/README.md)
 ├── android/                 MainActivity.kt, StepCounter.kt, signing, R8 rules
 ├── assets/                  foods.json, fonts and their licences, the light
 │                            on Josh and Jeet, the treadmill
-├── shaders/                 the program that draws Josh and Jeet
+├── shaders/                 the program that draws Josh and Jeet, in a version
+│                            for each, and for what they carry
 ├── test/                    unit, database, migration and widget tests
 └── tool/                    food catalogue generator, screenshots, the
                              opening's frames, icon, fonts

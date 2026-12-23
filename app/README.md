@@ -7,7 +7,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | Path | What it holds |
 |------|---------------|
 | `lib/core/` | The theme (`aura_colors.dart`, `aura_type.dart`), the router, links, formatting, `error_reporter.dart` |
-| `lib/buddies/` | Josh and Jeet. `shape.dart` is how they're built, `buddy.dart` one of them alive (springs, limbs, face), `moves.dart` and `scenes.dart` what they do, `play.dart` runs it, `stage.dart` and `stages.dart` are where they stand, `gaze.dart` what they look at, and `art.dart` draws them with `shaders/buddy.frag` |
+| `lib/buddies/` | Josh and Jeet. `shape.dart` is how they're built, `buddy.dart` one of them alive (springs, limbs, face), `moves.dart` and `scenes.dart` what they do, `play.dart` runs it, `stage.dart` and `stages.dart` are where they stand, `gaze.dart` what they look at, and `art.dart` draws them with `shaders/buddy.glsl` (a version for each of them, and for what they carry) |
 | `lib/models/options.dart` | Every fixed choice, stored by the string the server also allows |
 | `lib/data/db/` | The Drift tables (schema v5), matching `supabase/migrations/` |
 | `lib/data/sync/` | The sync engine: push dirty rows, pull by `seq`, per table |

@@ -24,12 +24,11 @@ Future<void> main() async {
   // Dark status-bar icons on the white background.
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.dark);
 
-  // Josh and Jeet get ready while the rest does. If a phone can't draw
-  // them, the app opens without them.
-  unawaited(BuddyArt.load());
-
   final container = ProviderContainer();
   final opening = openingForToday();
+  // Whoever's in the app gets ready while the rest does. If a phone can't
+  // draw them, the app opens without them.
+  unawaited(opening.then((o) => BuddyArt.load(first: o.who)));
   final (location, extra) = await startingPoint(container);
   runApp(
     UncontrolledProviderScope(

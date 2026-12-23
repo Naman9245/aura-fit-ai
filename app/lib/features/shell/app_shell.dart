@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'dart:async';
 
+import 'package:aurafit/buddies/art.dart';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
@@ -52,6 +53,13 @@ class _AppShellState extends ConsumerState<AppShell> {
   Timer? _goodbye;
   late final AppLifecycleListener _lifecycle;
 
+  /// The other one of them, and what they carry, once the app is in and
+  /// Josh or Jeet is only standing there.
+  final Timer _rest = Timer(
+    const Duration(seconds: 6),
+    () => unawaited(BuddyArt.loadAll(gently: true)),
+  );
+
   @override
   void initState() {
     super.initState();
@@ -79,6 +87,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   void dispose() {
     _goodbye?.cancel();
+    _rest.cancel();
     unawaited(_waiting?.cancel());
     _lifecycle.dispose();
     super.dispose();

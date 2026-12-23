@@ -57,16 +57,23 @@ class _Film {
   Future<void> to(double until) async {
     final art = BuddyArt.ready;
     BuddyArt.ready = null;
+    // ignore: invalid_use_of_visible_for_testing_member, this is a test
+    BuddyArt.unavailable = true;
     while (_now < until - 1e-6) {
       await tester.pump(const Duration(microseconds: 16667));
       _now += 1 / 60;
     }
     BuddyArt.ready = art;
+    // ignore: invalid_use_of_visible_for_testing_member, this is a test
+    BuddyArt.unavailable = false;
   }
 
   Future<void> shoot() async {
-    await tester.pump(const Duration(microseconds: 16667));
-    _now += 1 / 60;
+    // Standing still, he's only drawn every few frames.
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(microseconds: 16667));
+      _now += 1 / 60;
+    }
     final box =
         _root.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final image = await tester.runAsync(() => box.toImage(pixelRatio: _sharp));
@@ -194,7 +201,7 @@ Future<void> _open(
     });
   }
   BuddyArt.forget();
-  await tester.runAsync(BuddyArt.load);
+  await tester.runAsync(BuddyArt.loadAll);
   await tester.runAsync(StoryStage.loadMill);
   await tester.pumpWidget(
     RepaintBoundary(

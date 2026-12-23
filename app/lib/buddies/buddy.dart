@@ -780,8 +780,13 @@ class Buddy {
 
   // ---- numbers for the drawing ----
 
-  /// The numbers [BuddyPainter] hands to the drawing code: 40 groups of 4.
-  final Float32List packed = Float32List(160);
+  /// Whether he needs the version of the drawing code with what they carry:
+  /// a dumbbell or a suitcase, or Josh's headband for training.
+  bool get geared => gear != Gear.none || (josh && band);
+
+  /// The numbers the drawing code gets: 32 rows of 4, in the order that
+  /// shaders/buddy.glsl lists them.
+  final Float32List packed = Float32List(128);
 
   /// The box round him, in metres, from the last [pack].
   V3 low = V3.zero;
@@ -800,19 +805,18 @@ class Buddy {
   void pack() {
     solve();
     final k = shape;
-    _putV(0, _ax, _place.x);
-    _putV(1, _ay, _place.y);
-    _putV(2, _az, _place.z);
-    _putV(3, _size, _pivotNow);
+    void into(int i, V3 axis, double size, double more) =>
+        _putV(i, axis * (1 / size), (more - axis.dot(_place)) / size);
+    into(0, _ax, _size.x, 0);
+    into(1, _ay, _size.y, _pivotNow);
+    into(2, _az, _size.z, 0);
     _put(
-      4,
+      3,
       sp.bendX.x,
       sp.bendZ.x,
       josh ? sp.belly.x : 0,
       noShadow || sp.y.x < floor - 0.05 ? -99 : floor,
     );
-    packed.setAll(20, k.outline);
-    _put(7, k.top, k.under, k.depth, k.eyeY);
 
     var lx = 1e3, ly = 1e3, lz = 1e3;
     var hx = -1e3, hy = -1e3, hz = -1e3;
@@ -834,6 +838,18 @@ class Buddy {
     }
     grow(body(0, k.top, 0), 0.06);
 
+    // Four of these sit at the ends of the points on his limbs.
+    final wideFoot = 1 / math.sqrt(math.max(0.6, math.min(_size.y, 1.0)));
+    final narrow = math.min(_size.x, _size.y);
+    final carried = gear == Gear.none ? 0 : gear.index * 2 + gearHand;
+    final ends = [
+      math.min(narrow, _size.z),
+      wideFoot,
+      flat,
+      carried + (band ? 8.0 : 0.0),
+    ];
+
+    final bends = [0.0, 0.0];
     for (var i = 0; i < 2; i++) {
       final h = hands[i];
       final s = k.shoulder;
@@ -878,17 +894,22 @@ class Buddy {
       var thumb = _dir(h.thumb);
       thumb = thumb - point * thumb.dot(point);
       thumb = (thumb.length < 0.05 ? V3.up : thumb).unit;
-      final b = 10 + i * 7;
       final sag = rho * (1 - math.cos(th));
       final end = hand + point * k.handLength;
       final ar = k.armRadius;
+      // Seen from the circle: along the arm, towards the elbow, and across.
+      final across = uu.cross(v);
+      V3 from(V3 d) => V3(d.dot(uu), d.dot(v), d.dot(across));
+      final b = 14 + i * 5;
       _putV(b, centre, rho);
-      _putV(b + 1, uu, th);
-      _putV(b + 2, v, ar.x * thin);
-      _putV(b + 3, hand, ar.y * thin);
-      _putV(b + 4, point, ar.z);
-      _putV(b + 5, thumb, k.handLength);
-      _putV(b + 6, sh, math.max(ar.x, ar.z * 1.32) + sag);
+      _putV(b + 1, uu, math.sin(th));
+      _putV(b + 2, v, math.cos(th));
+      _putV(b + 3, from(point), th);
+      _putV(b + 4, from(thumb), thin);
+      bends[i] = math.max(ar.x, ar.z * 1.32) + sag;
+      _putV(4 + i * 3, sh, i == 0 ? ends[0] : ends[3]);
+      _putV(5 + i * 3, centre + v * rho, i == 0 ? ends[1] : bends[0]);
+      _putV(6 + i * 3, end + point * (ar.z * 0.5), i == 0 ? ends[2] : bends[1]);
       grow(end, ar.z * 2.1);
       grow(mid + v * sag, ar.x);
       h.end = end;
@@ -899,49 +920,41 @@ class Buddy {
       final hip = body(f.s * k.hipX, k.hipY, 0);
       final a = (sp.yaw.x + f.out) * rad;
       final p = f.pitch.x * rad;
-      final toe = V3(
-        math.sin(a) * math.cos(p),
-        math.sin(p),
-        math.cos(a) * math.cos(p),
-      );
-      final up = toe.cross(V3(math.cos(a), 0, -math.sin(a)).unit);
+      final (sa, ca) = (math.sin(a), math.cos(a));
+      final (sp1, cp1) = (math.sin(p), math.cos(p));
+      final toe = V3(sa * cp1, sp1, ca * cp1);
+      final up = V3(-sp1 * sa, cp1, -sp1 * ca);
       final r = k.foot;
-      final wideFoot = 1 / math.sqrt(math.max(0.6, math.min(_size.y, 1.0)));
       final c = f.p + up * (r.y * 0.52) + toe * k.toe;
-      final b = 24 + i * 5;
-      _putV(b, hip, k.legRadius.$1);
-      _putV(b + 1, f.p + up * k.ankle, k.legRadius.$2);
-      _putV(b + 2, c, r.x * wideFoot);
-      _putV(b + 3, toe, r.y);
-      _putV(b + 4, up, r.z * wideFoot);
+      _putV(10 + i * 2, hip, i == 0 ? narrow : _place.x);
+      _putV(11 + i * 2, c, i == 0 ? _place.y - _pivotNow : _place.z);
+      _putV(24 + i, f.p, sa);
+      if (i == 0) {
+        packed.setAll(26 * 4, [ca, sp1, cp1]);
+      } else {
+        packed[26 * 4 + 3] = ca;
+        _put(31, math.cos(gearTurn), math.sin(gearTurn), sp1, cp1);
+      }
       grow(c, r.z * 1.2);
     }
 
-    _put(34, sp.lookX.x, sp.lookY.x, sp.big.x, limit(sp.blink.x, 0, 1));
+    _put(27, sp.lookX.x, sp.lookY.x, sp.big.x, limit(sp.blink.x, 0, 1));
     _put(
-      35,
+      28,
       eye.index.toDouble(),
       sp.low.x,
       sp.browTilt.x,
       limit(sp.brow.x, 0, 1),
     );
-    _put(36, k.bandY, band ? k.bandHalf : 0, flat, k.eyeX);
     _put(
-      37,
-      gear.index.toDouble(),
-      gearHand.toDouble(),
-      math.cos(gearTurn),
-      math.sin(gearTurn),
-    );
-    _put(
-      38,
+      29,
       sp.mouthX.x,
       k.mouthY + sp.mouthY.x,
       math.max(sp.mouthHalf.x, 0.006),
       sp.mouthTop.x,
     );
     _put(
-      39,
+      30,
       math.min(sp.mouthBottom.x, sp.mouthTop.x),
       sp.faceYaw.x * rad,
       sp.browLift.x,
@@ -951,8 +964,6 @@ class Buddy {
     if (gear == Gear.suitcase) {
       grow(hands[gearHand].end + const V3(0, -0.36, 0), 0.30);
     }
-    _put(8, lx, ly, lz, k.shoulderBlend);
-    _put(9, hx, hy, hz, k.hipBlend);
     low = V3(lx, ly, lz);
     high = V3(hx, hy, hz);
   }

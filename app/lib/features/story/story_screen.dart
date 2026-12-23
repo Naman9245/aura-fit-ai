@@ -103,13 +103,14 @@ class _StoryScreenState extends ConsumerState<StoryScreen> {
     void go() => _go(_story.begin);
     _patience = Timer(const Duration(milliseconds: 1800), go);
     unawaited(
-      Future.wait([BuddyArt.load(), StoryStage.loadMill()]).then(
-        (_) => go(),
-        onError: (Object error, StackTrace stack) {
-          reportAuraError(error, stack, where: 'story.pictures');
-          go();
-        },
-      ),
+      Future.wait([BuddyArt.loadAll(geared: false), StoryStage.loadMill()])
+          .then(
+            (_) => go(),
+            onError: (Object error, StackTrace stack) {
+              reportAuraError(error, stack, where: 'story.pictures');
+              go();
+            },
+          ),
     );
   }
 

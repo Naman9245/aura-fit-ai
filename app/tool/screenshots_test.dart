@@ -546,7 +546,7 @@ Future<void> _pump(
   // What draws Josh and Jeet, loaded for real: in a test's fake time it'd
   // never finish.
   BuddyArt.forget();
-  await tester.runAsync(BuddyArt.load);
+  await tester.runAsync(BuddyArt.loadAll);
   await tester.pumpWidget(
     RepaintBoundary(
       key: _app,

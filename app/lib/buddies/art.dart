@@ -4,57 +4,104 @@ import 'dart:ui' as ui;
 
 import 'package:aurafit/buddies/buddy.dart';
 import 'package:aurafit/buddies/play.dart';
+import 'package:aurafit/buddies/shape.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-/// What's needed to draw a buddy: the drawing code (shaders/buddy.frag) and
-/// its small picture of light on clay. Loaded once, as the app starts.
+/// What's needed to draw a buddy: the drawing code (shaders/buddy.glsl), in a
+/// version for each of them and another for what they carry, and its small
+/// picture of light on clay. The first version loads as the app starts.
 class BuddyArt {
-  BuddyArt._(this._program, this._light);
+  BuddyArt._(this._light);
 
-  static const _shader = 'shaders/buddy.frag';
   static const _picture = 'assets/buddies/light.png';
 
-  final ui.FragmentProgram _program;
   final ui.Image _light;
+  final Map<String, ui.FragmentProgram> _programs = {};
+  final Map<String, Future<void>> _coming = {};
 
   /// Ready once [load] has finished; until then nobody is drawn.
   static BuddyArt? ready;
   static Future<BuddyArt?>? _loading;
 
-  /// Loads it, once. Null if this phone can't run it: then the app works
-  /// without its characters rather than not at all.
-  static Future<BuddyArt?> load() =>
-      _loading ??= unavailable ? Future.value() : _load();
+  /// Loads what draws [first], once. Null if this phone can't run it: then
+  /// the app works without its characters rather than not at all.
+  static Future<BuddyArt?> load({Who first = Who.josh}) =>
+      unavailable ? Future.value() : _loading ??= _load(first);
+
+  /// Everything, for a scene with both of them, and for later: [geared] with
+  /// what they carry too. What's still missing when it's needed turns up a
+  /// moment later by itself. [gently], it takes its time over it, so as not
+  /// to hold up what's on the screen.
+  static Future<void> loadAll({bool geared = true, bool gently = false}) async {
+    final art = await load();
+    if (art == null) return;
+    for (final gear in [false, if (geared) true]) {
+      for (final who in Who.values) {
+        await art._get(_named(who, geared: gear), gently: gently);
+      }
+    }
+  }
+
+  /// Whether he's still on his way: worth a short wait before his entrance.
+  static bool get pending => !unavailable && ready == null && !_failed;
+  static bool _failed = false;
+
+  /// Whether there's nothing left to load.
+  static bool get complete =>
+      unavailable || ready?._programs.length == Who.values.length * 2;
 
   /// For tests: as on a phone that can't draw them. Nobody moves then, so a
   /// screen settles.
   @visibleForTesting
   static bool unavailable = false;
 
-  static Future<BuddyArt?> _load() async {
+  static String _named(Who who, {required bool geared}) =>
+      geared ? '${who.name}_gear' : who.name;
+
+  static Future<BuddyArt?> _load(Who first) async {
     try {
-      final (program, bytes) = await (
-        ui.FragmentProgram.fromAsset(_shader),
-        rootBundle.load(_picture),
-      ).wait;
+      final bytes = await rootBundle.load(_picture);
       final codec = await ui.instantiateImageCodec(bytes.buffer.asUint8List());
       final frame = await codec.getNextFrame();
       codec.dispose();
-      final art = BuddyArt._(program, frame.image);
-      await art._warmUp();
+      final art = BuddyArt._(frame.image);
+      final name = _named(first, geared: false);
+      await art._get(name);
+      if (!art._programs.containsKey(name)) {
+        _failed = true;
+        return null;
+      }
+      await art._time(first);
       return ready = art;
     } on Object catch (error) {
       debugPrint('AURA: the characters can\'t be drawn here ($error)');
+      _failed = true;
       return null;
     }
   }
 
+  Future<void> _get(String name, {bool gently = false}) =>
+      _coming[name] ??= () async {
+        try {
+          final program = await ui.FragmentProgram.fromAsset(
+            'shaders/$name.frag',
+          );
+          // The phone builds it on the side meanwhile. Drawing with it before
+          // that's done would hold up the screen.
+          if (gently) await Future<void>.delayed(const Duration(seconds: 2));
+          await _warmUp(program);
+          _programs[name] = program;
+        } on Object catch (error) {
+          debugPrint('AURA: $name can\'t be drawn here ($error)');
+        }
+      }();
+
   // Draws a few pixels where nobody sees them, so the phone's graphics chip
   // builds the program now, behind the launch screen, and not in the middle
   // of his first jump.
-  Future<void> _warmUp() async {
-    final shader = brush();
+  Future<void> _warmUp(ui.FragmentProgram program) async {
+    final shader = _brush(program);
     final recorder = ui.PictureRecorder();
     Canvas(recorder)
         .drawRect(const Rect.fromLTWH(0, 0, 4, 4), Paint()..shader = shader);
@@ -65,27 +112,88 @@ class BuddyArt {
     shader.dispose();
   }
 
+  // Draws him small and large where nobody sees him, and times it: his first
+  // scene then starts no sharper than this phone can draw.
+  Future<void> _time(Who who) async {
+    final buddy = Buddy(who)..snap();
+    Future<double> draw(int side) async {
+      final area = Rect.fromLTWH(0, 0, side.toDouble(), side.toDouble());
+      final brush = BuddyBrush();
+      final recorder = ui.PictureRecorder();
+      final watch = Stopwatch()..start();
+      brush.draw(
+        Canvas(recorder),
+        buddy..pack(),
+        Lens(ox: side / 2, oy: side * 0.95, ppm: side * 0.58),
+        area: area,
+        pixels: 1,
+        art: this,
+      );
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(side, side);
+      // Only reading it back waits until it's really drawn.
+      await image.toByteData();
+      watch.stop();
+      image.dispose();
+      picture.dispose();
+      brush.dispose();
+      return watch.elapsedMicroseconds / 1000;
+    }
+
+    const small = 48;
+    const large = 400;
+    final before = await draw(small);
+    final after = await draw(large);
+    Sharpness.now.begin(
+      pixels: (large * large - small * small).toDouble(),
+      ms: after - before,
+    );
+  }
+
   /// Starts over, for tests: a load begun in one never finishes in another.
   static void forget() {
     ready = null;
     _loading = null;
+    _failed = false;
   }
 
-  ui.FragmentShader brush() =>
-      _program.fragmentShader()
+  /// Which version draws [who] now: with what he carries if he does and it
+  /// has loaded, without until then, or null while there's none. It asks for
+  /// what's missing.
+  String? versionOf(Who who, {required bool geared}) {
+    for (final gear in [if (geared) true, false]) {
+      final name = _named(who, geared: gear);
+      if (_programs.containsKey(name)) return name;
+      unawaited(_get(name));
+    }
+    return null;
+  }
+
+  ui.FragmentShader brush(String version) => _brush(_programs[version]!);
+
+  ui.FragmentShader _brush(ui.FragmentProgram program) =>
+      program.fragmentShader()
         ..setImageSampler(0, _light, filterQuality: FilterQuality.medium);
 }
 
-/// How sharp the characters are drawn: as sharp as fits in one frame. Slow
-/// frames bring it down a little at a time, and smooth ones bring it back,
-/// so he never makes the app stutter.
+/// How sharp the characters are drawn: as sharp as fits in one frame. It
+/// starts from how long he took to draw as the app started. Slow frames bring
+/// it down a little at a time, and smooth ones bring it back, so he never
+/// makes the app stutter.
 class Sharpness {
   Sharpness._();
 
   static final Sharpness now = Sharpness._();
 
   /// Real pixels a frame can afford, for all of them together.
-  double _budget = 4.2e5;
+  double _budget = _usual;
+  static const _usual = 6e5;
+
+  /// [pixels] of him took [ms] to draw on this phone. He may take about a
+  /// third of a frame at 60 a second: the rest is for everything else.
+  void begin({required double pixels, required double ms}) =>
+      _budget = (5.5 * pixels / math.max(ms, 0.2)).clamp(2e5, 2e6);
+
   double _cap = 3e6;
   double _late = 0;
   int _smooth = 0;
@@ -128,7 +236,7 @@ class Sharpness {
 
   @visibleForTesting
   void reset() {
-    _budget = 4.2e5;
+    _budget = _usual;
     _cap = 3e6;
     _late = _since = _load = 0;
     _smooth = 0;
@@ -142,6 +250,7 @@ class Sharpness {
 /// screen: scrolling a page he's on doesn't draw him again.
 class BuddyBrush {
   ui.FragmentShader? _shader;
+  String? _version;
   ui.Image? _last;
   Rect _lastBox = Rect.zero;
   (double, double, double, double)? _lastView;
@@ -160,7 +269,7 @@ class BuddyBrush {
 
   /// Draws [b] on [canvas], only inside [area]. [pixels] is how many real
   /// pixels there are to one of the canvas's, and [sharp] the share of them
-  /// to draw.
+  /// to draw. [art] is what's loaded, unless it's [BuddyArt.ready].
   void draw(
     Canvas canvas,
     Buddy b,
@@ -168,9 +277,10 @@ class BuddyBrush {
     required Rect area,
     required double pixels,
     double sharp = 1,
+    BuddyArt? art,
   }) {
-    final art = BuddyArt.ready;
-    if (art == null || !b.visible || v.alpha <= 0) return;
+    final loaded = art ?? BuddyArt.ready;
+    if (loaded == null || !b.visible || v.alpha <= 0) return;
     final view = (v.ox, v.oy, v.ppm, v.alpha * b.alpha);
     if (b.frozen && _last != null && view == _lastView) {
       _show(canvas, _last!, _lastBox);
@@ -194,18 +304,24 @@ class BuddyBrush {
     final w = (box.width * scale).round();
     final h = (box.height * scale).round();
     if (w < 2 || h < 2) return;
-    final shader = (_shader ??= art.brush())
+    final version = loaded.versionOf(b.who, geared: b.geared);
+    if (version == null) return;
+    if (version != _version) {
+      _shader?.dispose();
+      _shader = loaded.brush(version);
+      _version = version;
+    }
+    final shader = _shader!
       ..setFloat(0, v.ox - box.left)
       ..setFloat(1, v.oy - box.top)
       ..setFloat(2, 1 / v.ppm)
       ..setFloat(3, 1 / (v.ppm * scale))
-      ..setFloat(4, 0.087)
-      ..setFloat(5, clip == null ? 1e6 : clip - box.top)
-      ..setFloat(6, v.shadow)
-      ..setFloat(7, (v.alpha * b.alpha).clamp(0.0, 1.0));
+      ..setFloat(4, clip == null ? 1e6 : clip - box.top)
+      ..setFloat(5, v.shadow)
+      ..setFloat(6, (v.alpha * b.alpha).clamp(0.0, 1.0));
     final numbers = b.packed;
-    for (var i = 0; i < 160; i++) {
-      shader.setFloat(8 + i, numbers[i]);
+    for (var i = 0; i < numbers.length; i++) {
+      shader.setFloat(7 + i, numbers[i]);
     }
     final recorder = ui.PictureRecorder();
     Canvas(recorder)

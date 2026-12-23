@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:aurafit/buddies/art.dart';
@@ -304,6 +305,18 @@ void main() {
     setUp(Sharpness.now.reset);
     tearDown(Sharpness.now.reset);
 
+    test('it starts from how long he took to draw', () {
+      Sharpness.now.begin(pixels: 160000, ms: 1);
+      final quick = Sharpness.now.budget;
+      Sharpness.now.begin(pixels: 160000, ms: 8);
+      expect(Sharpness.now.budget, lessThan(quick));
+      // A phone's clock can be off, or the chip half asleep.
+      Sharpness.now.begin(pixels: 160000, ms: -3);
+      expect(Sharpness.now.budget, inInclusiveRange(1e5, 3e6));
+      Sharpness.now.begin(pixels: 160000, ms: 900);
+      expect(Sharpness.now.budget, inInclusiveRange(1e5, 3e6));
+    });
+
     test('small, he\'s always at his sharpest', () {
       expect(Sharpness.now.pick(90000), 1);
     });
@@ -328,6 +341,71 @@ void main() {
           ..pick(huge);
       }
       expect(Sharpness.now.budget, greaterThan(slow));
+    });
+  });
+
+  group('the drawing code', () {
+    final code = File('shaders/buddy.glsl').readAsStringSync();
+
+    test('has the same measurements as BuddyShape', () {
+      final start = code.indexOf('#ifdef JEET\nconst vec4');
+      final both = code
+          .substring(start, code.indexOf('#endif', start))
+          .split('#else');
+      for (final (who, text) in [(Who.jeet, both[0]), (Who.josh, both[1])]) {
+        final shape = BuddyShape.of(who);
+        List<double> of(String name) => [
+          for (final number in RegExp(r'-?\d+(\.\d+)?').allMatches(
+            RegExp('const \\w+ $name = (?:vec\\d)?([^;]+);')
+                .firstMatch(text)!
+                .group(1)!,
+          ))
+            double.parse(number.group(0)!),
+        ];
+        List<double> xyz(V3 v) => [v.x, v.y, v.z];
+        final reason = who.name;
+        expect(
+          [...of('OUTLINE0'), ...of('OUTLINE1')],
+          shape.outline,
+          reason: reason,
+        );
+        expect(of('TOP'), [shape.top], reason: reason);
+        expect(of('UNDER'), [shape.under], reason: reason);
+        expect(of('DEPTH'), [shape.depth], reason: reason);
+        expect(of('ARM_R'), xyz(shape.armRadius), reason: reason);
+        expect(of('HAND'), [shape.handLength], reason: reason);
+        final (hip, ankle) = shape.legRadius;
+        expect(of('LEG'), [hip, ankle], reason: reason);
+        expect(of('ANKLE'), [shape.ankle], reason: reason);
+        expect(of('FOOT'), xyz(shape.foot), reason: reason);
+        expect(of('TOE'), [shape.toe], reason: reason);
+        expect(of('SHOULDER_BLEND'), [shape.shoulderBlend], reason: reason);
+        expect(of('HIP_BLEND'), [shape.hipBlend], reason: reason);
+        expect(of('EYE'), [shape.eyeX, shape.eyeY], reason: reason);
+        expect(of('BAND'), [shape.bandY], reason: reason);
+        expect(shape.bandHalf, 0.052, reason: 'BAND_HALF is for both');
+      }
+    });
+
+    test('gets as many numbers as it asks for', () {
+      final rows = RegExp(r'uniform vec4 U\[(\d+)\]').firstMatch(code)!;
+      expect(Buddy(Who.josh).packed, hasLength(4 * int.parse(rows.group(1)!)));
+    });
+
+    test('has a version for each of them, with and without gear', () {
+      for (final who in Who.values) {
+        for (final gear in ['', '_gear']) {
+          final version = File('shaders/${who.name}$gear.frag');
+          expect(
+            version.readAsStringSync(),
+            allOf(
+              contains('#define ${who.name.toUpperCase()}\n'),
+              gear.isEmpty ? isNot(contains('GEAR')) : contains('#define GEAR'),
+              contains('#include "buddy.glsl"'),
+            ),
+          );
+        }
+      }
     });
   });
 }

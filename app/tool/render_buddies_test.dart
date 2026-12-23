@@ -40,8 +40,8 @@ void main() {
 
   testWidgets('poses', (tester) async {
     await tester.runAsync(() async {
-      final art = await BuddyArt.load();
-      expect(art, isNotNull);
+      await BuddyArt.loadAll();
+      expect(BuddyArt.ready, isNotNull);
       final poses = <void Function(Buddy)>[
         (b) {},
         (b) => b
@@ -110,7 +110,7 @@ void main() {
   ]) {
     testWidgets('scene $name', (tester) async {
       await tester.runAsync(() async {
-        await BuddyArt.load();
+        await BuddyArt.loadAll();
         final play = Play();
         final fx = Fx(random: math.Random(3));
         final mill = Mill();

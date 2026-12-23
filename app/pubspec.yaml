@@ -45,7 +45,11 @@ flutter:
 
   # Draws Josh and Jeet.
   shaders:
-    - shaders/buddy.frag
+    # One for each of them, and with what they carry, all from buddy.glsl.
+    - shaders/josh.frag
+    - shaders/jeet.frag
+    - shaders/josh_gear.frag
+    - shaders/jeet_gear.frag
 
   # All under the SIL Open Font License (the OFL files above, shown on the
   # app's licence page), made small by tool/build_fonts.py. Anybody comes in
