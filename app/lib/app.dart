@@ -1,8 +1,9 @@
+import 'package:aurafit/buddies/gaze.dart';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/core/theme/aura_theme.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
 import 'package:aurafit/features/opening/opening.dart';
-import 'package:aurafit/features/opening/opening_timeline.dart';
+import 'package:aurafit/features/opening/shutter.dart';
 import 'package:aurafit/services/home_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,9 +23,9 @@ class AuraApp extends ConsumerStatefulWidget {
   /// The first screen's arguments.
   final Object? startExtra;
 
-  /// The opening that plays over the first screen as the app starts. None
-  /// in tests.
-  final OpeningCut? opening;
+  /// How the first screen arrives. None when it has an opening of its own,
+  /// and in tests.
+  final Opening? opening;
 
   @override
   ConsumerState<AuraApp> createState() => _AuraAppState();
@@ -35,6 +36,7 @@ class _AuraAppState extends ConsumerState<AuraApp> {
     initialLocation: widget.startAt,
     initialExtra: widget.startExtra,
   );
+  late final Shutter? _opening = widget.opening?.shutter();
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -60,19 +62,18 @@ class _AuraAppState extends ConsumerState<AuraApp> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final opening = widget.opening;
-    return MaterialApp.router(
-      title: 'AURA FIT AI',
-      debugShowCheckedModeBanner: false,
-      theme: buildAuraTheme(),
-      routerConfig: _router,
-      builder: opening == null
-          ? null
-          : (context, app) => OpeningOverlay(
-              cut: opening,
-              child: app ?? const SizedBox.shrink(),
-            ),
-    );
-  }
+  Widget build(BuildContext context) => MaterialApp.router(
+    title: 'AURA FIT AI',
+    debugShowCheckedModeBanner: false,
+    theme: buildAuraTheme(),
+    routerConfig: _router,
+    // Josh and Jeet watch every touch, wherever it is, and one of them
+    // brings the app in.
+    builder: (context, app) => GazeArea(
+      child: ShutterHost(
+        first: _opening,
+        child: app ?? const SizedBox.shrink(),
+      ),
+    ),
+  );
 }

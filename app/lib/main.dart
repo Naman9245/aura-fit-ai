@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:aurafit/app.dart';
+import 'package:aurafit/buddies/art.dart';
 import 'package:aurafit/core/error_reporter.dart';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/data/account.dart';
 import 'package:aurafit/data/providers.dart';
+import 'package:aurafit/features/account/not_now.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
 import 'package:aurafit/features/opening/opening.dart';
 import 'package:flutter/foundation.dart';
@@ -18,11 +20,15 @@ Future<void> main() async {
   LicenseRegistry.addLicense(_fontLicences);
   await startCrashReports();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  // Light status-bar icons on the dark background.
-  SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
+  // Dark status-bar icons on the white background.
+  SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.dark);
+
+  // Josh and Jeet get ready while the rest does. If a phone can't draw
+  // them, the app opens without them.
+  unawaited(BuddyArt.load());
 
   final container = ProviderContainer();
-  final opening = openingCutForToday();
+  final opening = openingForToday();
   final (location, extra) = await startingPoint(container);
   runApp(
     UncontrolledProviderScope(
@@ -30,15 +36,18 @@ Future<void> main() async {
       child: AuraApp(
         startAt: location,
         startExtra: extra,
-        opening: await opening,
+        // Someone new gets the whole story instead.
+        opening: location == Routes.intro || location == Routes.onboarding
+            ? null
+            : await opening,
       ),
     ),
   );
 }
 
 /// The first screen and its arguments, decided before the first frame from
-/// the phone alone, so it never waits on the network: Josh's intro with
-/// no plan yet, sign-in for a plan kept only here, else the targets.
+/// the phone alone, so it never waits on the network: the opening story with
+/// no plan yet, sign-in for a plan kept only here, else Today.
 Future<(String, Object?)> startingPoint(ProviderContainer container) async {
   final hasProfile = await container
       .read(profileRepositoryProvider)
@@ -47,12 +56,13 @@ Future<(String, Object?)> startingPoint(ProviderContainer container) async {
   if (account != null) {
     return (hasProfile ? Routes.today : Routes.onboarding, null);
   }
-  // Someone new meets Josh first; his intro ends at onboarding.
+  // Someone new meets Josh first; his story asks the questions.
   if (!hasProfile) return (Routes.intro, null);
   if (!container.read(accountServiceProvider).canSignIn) {
     return (Routes.today, null);
   }
   final owner = await container.read(accountDataProvider).owner();
+  if (owner == null && await NotNow.saidLately()) return (Routes.today, null);
   return (
     Routes.signIn,
     SignInArgs(
@@ -83,8 +93,8 @@ Future<Account?> _savedSignIn(ProviderContainer container) async {
 /// The bundled fonts' licences, for the app's licence page.
 Stream<LicenseEntry> _fontLicences() async* {
   for (final (family, file) in [
-    ('DM Sans', 'OFL-DMSans.txt'),
-    ('Barlow Condensed', 'OFL-BarlowCondensed.txt'),
+    ('Anybody', 'OFL-Anybody.txt'),
+    ('Anek Latin', 'OFL-AnekLatin.txt'),
   ]) {
     yield LicenseEntryWithLineBreaks([
       family,

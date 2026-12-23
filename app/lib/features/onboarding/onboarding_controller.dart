@@ -6,9 +6,8 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The questions, one screen each, in order. The training question waits
-/// until workouts ship (PRD A2, T1), so no one answers for a feature that
-/// isn't there yet.
+/// The questions, in order. Training is asked about on the Train tab, when
+/// it's needed.
 enum OnboardingStep {
   goal,
   birthDate,
@@ -36,7 +35,6 @@ const maxWeightKg = 250.0;
 @immutable
 class OnboardingDraft {
   const OnboardingDraft({
-    this.step = OnboardingStep.goal,
     this.goal,
     this.birthDate,
     this.sexAnswered = false,
@@ -49,7 +47,6 @@ class OnboardingDraft {
     this.experience,
   });
 
-  final OnboardingStep step;
   final GoalType? goal;
   final DateTime? birthDate;
 
@@ -110,7 +107,6 @@ class OnboardingDraft {
   /// A copy with some answers changed. Answers that can be cleared take a
   /// function, so passing one that returns null clears it.
   OnboardingDraft copyWith({
-    OnboardingStep? step,
     GoalType? goal,
     ValueGetter<DateTime?>? birthDate,
     bool? sexAnswered,
@@ -122,7 +118,6 @@ class OnboardingDraft {
     ValueGetter<TrainingPlace?>? trainingPlace,
     ValueGetter<Experience?>? experience,
   }) => OnboardingDraft(
-    step: step ?? this.step,
     goal: goal ?? this.goal,
     birthDate: birthDate != null ? birthDate() : this.birthDate,
     sexAnswered: sexAnswered ?? this.sexAnswered,
@@ -140,9 +135,9 @@ class OnboardingDraft {
 String? birthDateProblem(DateTime date) {
   final now = clock.now();
   final age = ageOn(date, DateTime(now.year, now.month, now.day));
-  if (age < 0 || date.year < 1900) return 'Check the year';
-  if (age < minAge) return 'AURA is for adults, $minAge and over';
-  if (age > maxAge) return 'Check the year: that would make you $age';
+  if (age < 0 || date.year < 1900) return 'Check the year.';
+  if (age < minAge) return 'AURA is for adults, $minAge and over.';
+  if (age > maxAge) return 'Check the year: that would make you $age.';
   return null;
 }
 
@@ -184,37 +179,14 @@ class OnboardingController extends Notifier<OnboardingDraft> {
 
   void chooseDiet(DietType diet) => state = state.copyWith(diet: () => diet);
 
+  /// No answer to the one question that can go without.
+  void skipDiet() => state = state.copyWith(diet: () => null);
+
   void chooseTrainingPlace(TrainingPlace place) =>
       state = state.copyWith(trainingPlace: () => place);
 
   void chooseExperience(Experience experience) =>
       state = state.copyWith(experience: () => experience);
-
-  /// Skips an optional step, clearing anything picked on it, and moves on.
-  /// Returns false on the last step, where there's nowhere to move to.
-  bool skip() {
-    state = switch (state.step) {
-      OnboardingStep.diet => state.copyWith(diet: () => null),
-      _ => throw StateError('${state.step} can\'t be skipped'),
-    };
-    return next();
-  }
-
-  /// Moves on a step. Returns false on the last one.
-  bool next() {
-    final index = state.step.index;
-    if (index == OnboardingStep.values.length - 1) return false;
-    state = state.copyWith(step: OnboardingStep.values[index + 1]);
-    return true;
-  }
-
-  /// Goes back a step. Returns false on the first one.
-  bool back() {
-    final index = state.step.index;
-    if (index == 0) return false;
-    state = state.copyWith(step: OnboardingStep.values[index - 1]);
-    return true;
-  }
 }
 
 final onboardingProvider =
