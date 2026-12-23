@@ -8,21 +8,26 @@ import 'package:flutter/material.dart';
 /// Every font is bundled, so the app looks the same on every phone. Every
 /// text style here comes from [AuraType], never a bare TextStyle, or it would
 /// fall back to the phone's font.
-ThemeData buildAuraTheme() {
+///
+/// Titles are in Josh's wide letters, or in [tall] ones once Jeet is here.
+ThemeData buildAuraTheme({bool tall = false}) {
   const w500 = FontWeight.w500;
   const w600 = FontWeight.w600;
   const w700 = FontWeight.w700;
   const ink = AuraColors.ink;
+
+  TextStyle title(double size, Color color, {double height = 1.18}) =>
+      AuraType.title(size, tall: tall, color: color, height: height);
 
   final textTheme = TextTheme(
     displayLarge: AuraType.tall(96, color: AuraColors.volt),
     displayMedium: AuraType.tall(72, color: AuraColors.volt),
     displaySmall: AuraType.tall(54, color: ink),
     // A page's title, then a card's or a sheet's heading.
-    headlineLarge: AuraType.wide(31, color: AuraColors.volt, height: 1.08),
-    headlineMedium: AuraType.wide(26, color: ink),
-    headlineSmall: AuraType.wide(22, color: ink),
-    titleLarge: AuraType.wide(18, color: ink),
+    headlineLarge: title(31, AuraColors.volt, height: 1.08),
+    headlineMedium: title(26, ink),
+    headlineSmall: title(22, ink),
+    titleLarge: title(18, ink),
     titleMedium: AuraType.body(16, weight: w600, height: 1.3, color: ink),
     titleSmall: AuraType.body(14.5, weight: w600, height: 1.3, color: ink),
     bodyLarge: AuraType.body(16, color: ink),
@@ -85,7 +90,7 @@ ThemeData buildAuraTheme() {
       elevation: 0,
       scrolledUnderElevation: 0,
       titleSpacing: 0,
-      titleTextStyle: AuraType.wide(21.5, color: AuraColors.volt),
+      titleTextStyle: title(21.5, AuraColors.volt),
       iconTheme: const IconThemeData(color: AuraColors.volt),
     ),
     actionIconTheme: ActionIconThemeData(
@@ -189,7 +194,7 @@ ThemeData buildAuraTheme() {
         side: BorderSide(color: AuraColors.ice, width: 1.5),
         borderRadius: BorderRadius.all(Radius.circular(32)),
       ),
-      titleTextStyle: AuraType.wide(20, color: ink),
+      titleTextStyle: title(20, ink),
       contentTextStyle: AuraType.body(16, color: AuraColors.soft),
     ),
     bottomSheetTheme: const BottomSheetThemeData(

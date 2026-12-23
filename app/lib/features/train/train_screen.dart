@@ -483,7 +483,7 @@ class _Stage extends StatelessWidget {
     child: LayoutBuilder(
       builder: (context, box) {
         final tall = who == Who.jeet;
-        final style = tall ? AuraType.tall : AuraType.wide;
+        final style = tall ? AuraType.tallWords : AuraType.wide;
         const height = 190.0;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

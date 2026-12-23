@@ -21,6 +21,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../test/helpers/fake_account_service.dart';
 import '../test/helpers/fake_sync_remote.dart';
@@ -167,6 +168,48 @@ void main() {
         await tester.pumpAndSettle();
         await _tap(tester, 'Finish early');
         await _shot(tester, '27c_workout_done$suffix');
+      });
+    });
+
+    // Past day 60: the same pages in Jeet's letters, with him on them.
+    _look('jeet$suffix', (tester) async {
+      final now = DateTime(2026, 11, 26, 13);
+      await withClock(Clock.fixed(now), () async {
+        await _tabs(tester, scale, now, streak: 72);
+        await _shot(tester, '60_jeet_today$suffix');
+        await _scroll(tester, -560);
+        await _shot(tester, '60a_jeet_today_more$suffix');
+        await _tapTab(tester, 'Food');
+        await _shot(tester, '61_jeet_food$suffix');
+        await _tapTab(tester, 'Progress');
+        await _shot(tester, '62_jeet_progress$suffix');
+        await _tapTab(tester, 'Train');
+        await _shot(tester, '63_jeet_train$suffix');
+        await _tap(tester, 'Start workout');
+        await tester.tap(find.bySemanticsLabel('Mark set 1 done').first);
+        await _shot(tester, '64_jeet_workout$suffix');
+        await _tap(tester, 'Finish early');
+        await _shot(tester, '65_jeet_workout_done$suffix');
+      });
+    });
+
+    _look('jeet more$suffix', (tester) async {
+      final now = DateTime(2026, 11, 26, 13);
+      await withClock(Clock.fixed(now), () async {
+        await _tabs(tester, scale, now, streak: 72);
+        await _targets(tester);
+        await _shot(tester, '66_jeet_targets$suffix');
+        await _tap(tester, 'Save my plan');
+        await _shot(tester, '67_jeet_sign_in$suffix');
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await _tapTab(tester, 'Food');
+        await _tap(tester, 'Search 527 foods');
+        await tester.enterText(_search, 'egg');
+        await _tap(tester, 'Eggs');
+        await _shot(tester, '68_jeet_eggs$suffix');
       });
     });
 
@@ -335,14 +378,39 @@ Future<void> _keys(WidgetTester tester, String digits) async {
   }
 }
 
-/// The app at Today, with a fortnight logged.
-Future<void> _tabs(WidgetTester tester, double scale, DateTime now) async {
+/// The app at Today, with a fortnight logged, or [streak] days in a row with
+/// the day-60 goodbye already seen.
+Future<void> _tabs(
+  WidgetTester tester,
+  double scale,
+  DateTime now, {
+  int streak = 0,
+}) async {
+  // ignore: invalid_use_of_visible_for_testing_member, this is a test
+  SharedPreferences.setMockInitialValues({'handover_seen': streak > 60});
   await _still(tester);
   await _pump(
     tester,
     scale,
     startAt: Routes.today,
-    seed: (db) => _seedDiary(db, now),
+    seed: (db) async {
+      await _seedDiary(db, now);
+      for (var i = 1; i < streak; i++) {
+        await LogRepository(db).logEntry(
+          NewMealEntry(
+            name: 'Toast',
+            meal: Meal.breakfast,
+            day: DateTime(now.year, now.month, now.day - i),
+            grams: 60,
+            kcal: 150,
+            proteinG: 6,
+            carbsG: 28,
+            fatG: 2,
+            source: EntrySource.search,
+          ),
+        );
+      }
+    },
   );
 }
 

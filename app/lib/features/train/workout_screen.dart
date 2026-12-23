@@ -998,7 +998,7 @@ class _WorkoutDone extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = who == Who.jeet ? AuraType.tall : AuraType.wide;
+    final style = who == Who.jeet ? AuraType.tallWords : AuraType.wide;
     final facts = [
       ('$done', done == total ? 'sets' : 'of $total sets'),
       ('$minutes', minutes == 1 ? 'minute' : 'minutes'),

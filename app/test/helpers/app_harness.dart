@@ -24,7 +24,7 @@ final testNow = DateTime(2026, 11, 22, 9);
 /// Starts the app on a phone-sized screen at [startAt], with an in-memory
 /// database holding what [seed] saves. With [accounts] and [remote], it
 /// signs in and syncs with those fakes; without them, it's a build with no
-/// server, which never syncs.
+/// server, which never syncs. [prefs] is what the phone already remembers.
 ///
 /// [still] is a phone set to remove animations. The opening's characters
 /// never stop moving otherwise, so tests that meet it need it to settle, or
@@ -43,10 +43,11 @@ Future<AppDatabase> pumpAura(
   CrashReportSwitch? crashReports,
   Future<void> Function(Uri)? openLink,
   List<Override> overrides = const [],
+  Map<String, Object> prefs = const {},
   bool still = false,
   bool settle = true,
 }) async {
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues(prefs);
   if (still) {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);

@@ -27,8 +27,8 @@ abstract final class AuraType {
         color: color,
       );
 
-  /// Tall letters: every number, and the titles once Jeet takes over. Small
-  /// ones are a lighter cut of the same width, so a 0 doesn't fill in.
+  /// Tall letters, for numbers. Small ones are a lighter cut, so a 0 doesn't
+  /// fill in. For words there's [tallWords].
   static TextStyle tall(double size, {Color? color, double height = 0.86}) =>
       TextStyle(
         fontFamily: size < 36 ? smallFamily : tallFamily,
@@ -41,10 +41,29 @@ abstract final class AuraType {
         color: color,
       );
 
-  /// Tall letters as big as a screen: with a little air, or seams show
-  /// where they touch.
-  static TextStyle tallBig(double size, {Color? color}) =>
-      tall(size, color: color).copyWith(letterSpacing: 0.014 * size);
+  /// Tall letters in words: the titles once Jeet takes over. Numbers are cut
+  /// with room around them and letters aren't, so these get a little air, or
+  /// they touch. The lighter cut goes up to a page title's size.
+  static TextStyle tallWords(
+    double size, {
+    Color? color,
+    double height = 0.86,
+  }) => tall(size, color: color, height: height).copyWith(
+    fontFamily: size < 60 ? smallFamily : tallFamily,
+    fontWeight: size < 60 ? FontWeight.w800 : FontWeight.w900,
+    letterSpacing: (size < 60 ? 0.018 : 0.014) * size,
+  );
+
+  /// A title or heading of [size]: in Josh's wide letters, or in [tall] ones
+  /// that take up about as much room once Jeet has taken over.
+  static TextStyle title(
+    double size, {
+    required bool tall,
+    Color? color,
+    double height = 1.18,
+  }) => tall
+      ? tallWords(size * 1.63, color: color, height: 0.92)
+      : wide(size, color: color, height: height);
 
   /// The heavy middle width, for the words stacked in the push.
   static TextStyle black(double size, {Color? color, double height = 0.98}) =>

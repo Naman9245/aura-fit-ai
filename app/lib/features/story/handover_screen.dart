@@ -288,10 +288,10 @@ class _Words extends StatelessWidget {
             for (final (i, line) in lines.indexed)
               Builder(
                 builder: (context) {
-                  final style = AuraType.tallBig(
+                  final style = AuraType.tallWords(
                     AuraType.fit(
                       line,
-                      AuraType.tallBig,
+                      AuraType.tallWords,
                       width: size.width - 40,
                       max: size.height * tallest,
                     ),

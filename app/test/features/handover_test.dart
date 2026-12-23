@@ -1,5 +1,6 @@
 import 'package:aurafit/buddies/shape.dart';
 import 'package:aurafit/core/router.dart';
+import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/profile_repository.dart';
@@ -9,6 +10,7 @@ import 'package:aurafit/features/shell/app_shell.dart';
 import 'package:aurafit/features/story/handover_screen.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:clock/clock.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -119,6 +121,35 @@ void main() {
       expect(_container(tester).read(whoProvider), Who.jeet);
     });
   });
+
+  for (final (days, letters, whose) in [
+    (59, AuraType.wideFamily, 'Josh’s'),
+    (61, AuraType.smallFamily, 'Jeet’s'),
+  ]) {
+    testWidgets('on day $days every title is in $whose letters, on the pages '
+        'over the tabs too', (tester) async {
+      await withClock(Clock.fixed(testNow), () async {
+        await pumpAura(
+          tester,
+          startAt: Routes.today,
+          seed: _seed,
+          seedDb: _logged(days),
+          prefs: {'handover_seen': days > 60},
+        );
+        String? of(String title) =>
+            tester.widget<Text>(find.text(title)).style?.fontFamily;
+
+        expect(of('TODAY'), letters);
+        expect(of('Today’s goals'), letters);
+        await tester.tap(find.text('Targets'));
+        await tester.pumpAndSettle();
+        expect(of('YOUR PLAN'), letters);
+        await tester.tap(find.text('Change my details'));
+        await tester.pumpAndSettle();
+        expect(of('My details'), letters);
+      });
+    });
+  }
 
   testWidgets('day 59 is still Josh\'s', (tester) async {
     await withClock(Clock.fixed(testNow), () async {

@@ -3,11 +3,9 @@ import 'dart:math' as math;
 import 'package:aurafit/buddies/shape.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
-import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// A round-cornered card: pale ice, or solid [AuraColors.volt] with white
 /// letters. Text and icons inside take the colour that reads on it.
@@ -435,17 +433,19 @@ class SectionHead extends StatelessWidget {
 
 /// The letters a heading of [size] is in: Josh's wide ones, or tall ones
 /// once Jeet has taken over.
-TextStyle headingStyle(BuildContext context, double size, {Color? color}) =>
-    switch (Titles.of(context)) {
-      Who.josh => AuraType.wide(size, color: color ?? AuraColors.ink),
-      Who.jeet => AuraType.tall(
-        size * 1.63,
-        color: color ?? AuraColors.ink,
-        height: 0.92,
-      ),
-    };
+TextStyle headingStyle(
+  BuildContext context,
+  double size, {
+  Color color = AuraColors.ink,
+  double height = 1.18,
+}) => AuraType.title(
+  size,
+  tall: Titles.of(context) == Who.jeet,
+  color: color,
+  height: height,
+);
 
-/// Whose letters the titles below are in.
+/// Whose letters the titles below are in: those of whoever is in the app.
 class Titles extends InheritedWidget {
   const Titles({super.key, required this.who, required super.child});
 
@@ -456,17 +456,6 @@ class Titles extends InheritedWidget {
 
   @override
   bool updateShouldNotify(Titles old) => old.who != who;
-}
-
-/// Puts everything under it in the letters of whoever is in the app.
-class TitlesFollowBuddy extends ConsumerWidget {
-  const TitlesFollowBuddy({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      Titles(who: ref.watch(whoProvider), child: child);
 }
 
 /// The top of a tab: a small line, the tab's name in big blue letters, and
@@ -487,7 +476,7 @@ class TabTop extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = switch (Titles.of(context)) {
       Who.josh => AuraType.wide(31, color: AuraColors.volt, height: 1.08),
-      Who.jeet => AuraType.tall(47, color: AuraColors.volt, height: 0.9),
+      Who.jeet => AuraType.tallWords(47, color: AuraColors.volt, height: 0.9),
     };
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 15, 18, 0),
@@ -535,7 +524,7 @@ class FitTitle extends StatelessWidget {
       child: Text(
         title,
         maxLines: 1,
-        style: AuraType.wide(21.5, color: AuraColors.volt),
+        style: headingStyle(context, 21.5, color: AuraColors.volt),
       ),
     ),
   );

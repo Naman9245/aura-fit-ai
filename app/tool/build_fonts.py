@@ -33,6 +33,14 @@ ANYBODY = [
     ("AnybodySmall.ttf", "Anybody Small", "ExtraBold", 58, 760),
     ("AnybodyBlack.ttf", "Anybody Black", "Black", 100, 900),
 ]
+CLASSES = {
+    "Regular": 400,
+    "Medium": 500,
+    "SemiBold": 600,
+    "Bold": 700,
+    "ExtraBold": 800,
+    "Black": 900,
+}
 ANEK = [
     ("AnekLatin-Regular.ttf", "Anek Latin", "Regular", 100, 400),
     ("AnekLatin-Medium.ttf", "Anek Latin", "Medium", 100, 500),
@@ -64,7 +72,12 @@ def make(source: str, jobs: list[tuple[str, str, str, int, int]]) -> None:
             17: style,
         }.items():
             names.setName(text, name_id, 3, 1, 0x409)
-        font["OS/2"].usWeightClass = weight
+        # STAT is for families that vary, and it has no name for the in-between
+        # weights. Windows then takes them for regular and thickens them, so
+        # test pictures wouldn't match the phone.
+        font["OS/2"].usWeightClass = CLASSES[style]
+        if "STAT" in font:
+            del font["STAT"]
         font.save(OUT / file)
         size = (OUT / file).stat().st_size
         print(f"{file}: {size // 1024} KB, {len(font.getBestCmap())} letters")

@@ -147,18 +147,21 @@ vec2 carried(vec3 p) {
   return vec2(body, abs(abs(c.z) - 0.095) < 0.022 ? 3.0 : 1.0);
 }
 
+// How far his headband stands out from his head, at this height.
+float headband(vec3 l) {
+  float y = (l.y - U[36].x - 0.05 * l.x) / U[36].y;
+  y *= y;
+  y *= y;
+  return 0.026 * max(1.0 - y, 0.0) * step(0.5, l.y);
+}
+
 // All of him: how far, what it is (0 skin), and how near a hand is.
 vec3 him(vec3 p) {
   vec3 l = rest(p);
   float scale = min(U[3].x, min(U[3].y, U[3].z));
   float d = bean(l) * scale;
   if (U[36].z < 9.0) d = smax(d, p.z - U[36].z, 0.09);
-  if (U[36].y > 0.0) {
-    float y = (l.y - U[36].x - 0.05 * l.x) / U[36].y;
-    y *= y;
-    y *= y;
-    d -= 0.026 * max(1.0 - y, 0.0) * step(0.5, l.y);
-  }
+  if (U[36].y > 0.0) d -= headband(l);
   d = leg(p, U[24], U[25], U[26], U[27], U[28], d, U[9].w);
   vec2 a = arm(p, U[10], U[11], U[12], U[13], U[14], U[15], U[16], d, U[8].w);
   float near = a.y;
@@ -392,7 +395,10 @@ void main() {
         if (m.z > 0.012) base = mix(base, face(base, l, px), smoothstep(0.05, 0.24, -dot(n, rd)));
         if (U[36].y > 0.0) {
           float band = clamp((U[36].y - abs(l.y - U[36].x - 0.05 * l.x)) / px + 0.5, 0.0, 1.0);
-          base = mix(base, white, band * step(abs(bean(l) - 0.012), 0.034));
+          // Only where it is the band: an arm against it, and the fold where
+          // they meet, stand further out and stay blue.
+          float off = bean(l) * min(U[3].x, min(U[3].y, U[3].z)) - headband(l);
+          base = mix(base, white, band * (1.0 - smoothstep(0.003, 0.009, off - uPixel * 1.2)));
         }
       }
       if (U[36].z < 9.0) {

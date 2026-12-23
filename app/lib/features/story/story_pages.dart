@@ -73,7 +73,7 @@ class StoryHello extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     TextStyle letters(double size) => tall
-        ? AuraType.tallBig(size, color: AuraColors.volt)
+        ? AuraType.tallWords(size, color: AuraColors.volt)
         : AuraType.wide(size, color: AuraColors.volt, height: 1);
     final size = AuraType.fit(name, letters, width: width, max: tallest);
     final line = this.line;
@@ -440,10 +440,10 @@ class StreakPage extends StatelessWidget {
                   title,
                   maxLines: 1,
                   textScaler: TextScaler.noScaling,
-                  style: AuraType.tall(
+                  style: AuraType.tallWords(
                     AuraType.fit(
                       title,
-                      AuraType.tall,
+                      AuraType.tallWords,
                       width: width - 40,
                       max: 58,
                     ),

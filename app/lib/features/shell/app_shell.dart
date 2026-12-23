@@ -16,7 +16,6 @@ import 'package:aurafit/services/step_counter.dart';
 import 'package:clock/clock.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:aurafit/widgets/buddy_host.dart';
-import 'package:aurafit/widgets/cards.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -122,7 +121,7 @@ class _AppShellState extends ConsumerState<AppShell> {
     return Scaffold(
       // The tabs scroll on under the bar, which floats over them.
       extendBody: true,
-      body: TitlesFollowBuddy(child: shell),
+      body: shell,
       bottomNavigationBar: AuraTabBar(
         current: AppTab.values[shell.currentIndex],
         onSelect: (tab) {

@@ -4,6 +4,7 @@ import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/widgets/buddy_host.dart';
+import 'package:aurafit/widgets/cards.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -57,7 +58,12 @@ class LedgedPage extends ConsumerWidget {
                 header: true,
                 child: Text(
                   title,
-                  style: AuraType.wide(28, color: AuraColors.volt, height: 1.1),
+                  style: headingStyle(
+                    context,
+                    28,
+                    color: AuraColors.volt,
+                    height: 1.1,
+                  ),
                 ),
               ),
               const SizedBox(height: 6),
