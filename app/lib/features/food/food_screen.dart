@@ -1,26 +1,34 @@
+import 'package:aurafit/buddies/gaze.dart';
+import 'package:aurafit/buddies/shape.dart';
+import 'package:aurafit/buddies/stages.dart';
 import 'package:aurafit/core/format.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/providers.dart';
+import 'package:aurafit/features/account/account_sheet.dart';
 import 'package:aurafit/features/nutrition/log_meal_screen.dart';
 import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/features/shell/diary.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
-import 'package:aurafit/widgets/bright_card.dart';
-import 'package:aurafit/widgets/josh.dart';
+import 'package:aurafit/widgets/aura_icon.dart';
+import 'package:aurafit/widgets/buddy_host.dart';
+import 'package:aurafit/widgets/cards.dart';
+import 'package:aurafit/widgets/keys.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:aurafit/widgets/portion_wheel_picker.dart';
 import 'package:aurafit/widgets/speak_button.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Logging food (PRD N1, N2, N3, N11, N12): type a meal for AI to read,
-/// search the food list, saved meals and quick add, the last few dishes in
-/// one tap, and the day's meals to edit, repeat or save.
+/// Logging food (PRD N1, N2, N3, N11, N12): Josh holds the box where you
+/// type or say a meal for AI to read, then the food list, saved meals and
+/// quick add, the last few dishes in one tap, and the day's meals to edit,
+/// repeat or save.
 class FoodScreen extends ConsumerStatefulWidget {
   const FoodScreen({super.key});
 
@@ -58,7 +66,12 @@ class _FoodScreenState extends ConsumerState<FoodScreen> {
     if (saved && reading) _typed.clear();
   }
 
-  Future<void> _logAgain(DateTime day, MealEntryRow recent) async {
+  Future<void> _logAgain(
+    BuildContext chip,
+    DateTime day,
+    MealEntryRow recent,
+  ) async {
+    StageHand.feed(chip);
     final undo = await ref
         .read(logRepositoryProvider)
         .logEntry(
@@ -83,259 +96,159 @@ class _FoodScreenState extends ConsumerState<FoodScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final yesterday = ref.watch(viewingYesterdayProvider);
     final day = viewedDay(yesterday: yesterday);
     final summary = ref.watch(daySummaryProvider(day)).value;
     final entries = summary?.entries ?? const <MealEntryRow>[];
     final recents = ref.watch(recentFoodsProvider).value ?? const [];
-    final streak = streakDays(
-      ref.watch(loggedDaysProvider).value ?? const {},
-      diaryDay(clock.now()),
-    );
+    final foods = ref.watch(foodsByIdProvider).value?.length;
+    final who = ref.watch(whoProvider);
 
     return SafeArea(
       bottom: false,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        children: staggered([
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                formatDate(day),
-                style: text.bodyMedium?.copyWith(color: AuraColors.muted),
-              ),
-              Semantics(
-                header: true,
-                child: Text('FOOD', style: AuraType.display(40)),
-              ),
-            ],
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.paddingOf(context).bottom + 28,
+        ),
+        children: [
+          TabTop(
+            small: formatDay(day),
+            title: 'FOOD',
+            actions: const [AccountButton()],
           ),
-          DaySwitch(isToday: !yesterday),
-          _MealPicker(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: DaySwitch(isToday: !yesterday),
+            ),
+          ),
+          _Asker(
+            who: who,
             meal: _meal,
-            onPick: (meal) => setState(() => _picked = meal),
-          ),
-          _TypeItCard(
+            onMeal: (meal) {
+              HapticFeedback.selectionClick().ignore();
+              setState(() => _picked = meal);
+            },
             controller: _typed,
-            stage: JoshGrowth.forStreak(streak),
             onRead: () => _open(day, LogMealMode.text),
           ),
-          _SearchPill(onTap: () => _open(day, LogMealMode.search)),
-          IntrinsicHeight(
-            child: Row(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _Tile(
-                    color: AuraColors.lilac,
-                    icon: Icons.bookmark_rounded,
-                    title: 'Saved meals',
-                    line: 'Your usual thali in one tap',
-                    onTap: () => _open(day, LogMealMode.saved),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _Tile(
-                    color: AuraColors.yellow,
-                    icon: Icons.add_rounded,
-                    title: 'Quick add',
-                    line: 'Just the calories, from a label',
-                    onTap: () => _open(day, LogMealMode.manual),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (recents.isNotEmpty)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 4),
-                Text(
-                  'AGAIN, IN ONE TAP',
-                  style: AuraType.kicker(color: AuraColors.muted),
-                ),
-                const SizedBox(height: 8),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final item in recents)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ActionChip(
-                            avatar: const Icon(Icons.add_rounded, size: 16),
-                            label: Text(item.name),
-                            tooltip: 'Add ${item.name} to ${_meal.label}',
-                            onPressed: () => _logAgain(day, item),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Expanded(
-                child: Text(
-                  yesterday ? 'EATEN YESTERDAY' : 'EATEN TODAY',
-                  style: AuraType.kicker(color: AuraColors.muted),
-                ),
-              ),
-              CountUp(
-                value: entries.fold<double>(0, (s, e) => s + e.kcal),
-                format: (v) => '${formatWhole(v.round())} KCAL',
-                style: AuraType.display(22),
-              ),
-            ],
-          ),
-          for (final meal in Meal.inDayOrder)
-            _MealSectionCard(
-              meal: meal,
-              day: day,
-              entries: summary?.entriesFor(meal) ?? const [],
-              onAdd: () =>
-                  openMealLogger(context, LogMealArgs(day: day, meal: meal)),
-            ),
-        ]),
-      ),
-    );
-  }
-}
-
-/// Which meal new food goes to.
-class _MealPicker extends StatelessWidget {
-  const _MealPicker({required this.meal, required this.onPick});
-
-  final Meal meal;
-  final ValueChanged<Meal> onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final option in Meal.inDayOrder)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: ChoiceChip(
-                label: Text(option.label),
-                selected: option == meal,
-                onSelected: (_) => onPick(option),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Type a meal and AI reads it; the food list supplies the numbers wherever
-/// a dish matches (PRD N2, N8).
-class _TypeItCard extends StatelessWidget {
-  const _TypeItCard({
-    required this.controller,
-    required this.stage,
-    required this.onRead,
-  });
-
-  final TextEditingController controller;
-  final JoshGrowth stage;
-  final VoidCallback onRead;
-
-  static const _cream = Color(0xFFFFF6E6);
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    const field = OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(18)),
-      borderSide: BorderSide.none,
-    );
-    return BrightCard(
-      color: AuraColors.sky,
-      radius: 28,
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              children: staggered(gap: 22, [
+                Column(
                   children: [
-                    Text('WHAT DID YOU EAT?', style: AuraType.display(28)),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Type it in English or Hinglish, or tap the mic and '
-                      'say it. AI reads it, and the food list counts it.',
-                      style: text.bodyMedium?.copyWith(color: AuraColors.ink),
+                    _SearchPill(
+                      foods: foods,
+                      onTap: () => _open(day, LogMealMode.search),
+                    ),
+                    const SizedBox(height: 8),
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _Way(
+                              icon: AuraIcons.bookmark,
+                              title: 'Saved meals',
+                              line: 'Your usual plate in one tap',
+                              onTap: () => _open(day, LogMealMode.saved),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _Way(
+                              icon: AuraIcons.keypad,
+                              title: 'Quick add',
+                              line: 'Just the calories, from a label',
+                              onTap: () => _open(day, LogMealMode.manual),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Josh(
-                mood: JoshMood.happy,
-                move: JoshMove.coach,
-                stage: stage,
-                width: 80,
-                playFor: joshPlayFor,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: controller,
-            minLines: 2,
-            maxLines: 3,
-            maxLength: maxMealTextLength,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => onRead(),
-            style: text.bodyLarge?.copyWith(color: AuraColors.ink),
-            cursorColor: AuraColors.ink,
-            decoration: InputDecoration(
-              hintText: '2 roti, 1 katori rajma, salad',
-              hintStyle: text.bodyLarge?.copyWith(
-                color: const Color(0xFF5A5468),
-              ),
-              filled: true,
-              fillColor: _cream,
-              counterText: '',
-              border: field,
-              enabledBorder: field,
-              focusedBorder: field.copyWith(
-                borderSide: const BorderSide(color: AuraColors.ink, width: 2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: InkPillButton(
-                  label: 'Read it',
-                  height: 48,
-                  onPressed: onRead,
+                if (recents.isNotEmpty)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Again, in one tap',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 6),
+                      // Past the page's own margins, to the screen's edges.
+                      SizedBox(
+                        height: 52,
+                        child: OverflowBox(
+                          maxWidth: MediaQuery.sizeOf(context).width,
+                          child: ChipRow(
+                            children: [
+                              for (final item in recents)
+                                Builder(
+                                  builder: (chip) => Tooltip(
+                                    message:
+                                        'Add ${item.name} to ${_meal.label}',
+                                    child: AuraChip(
+                                      item.name,
+                                      icon: AuraIcons.plus,
+                                      onTap: () => _logAgain(chip, day, item),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SectionHead(
+                      yesterday ? 'Eaten yesterday' : 'Eaten today',
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          CountUp(
+                            value: entries.fold<double>(
+                              0,
+                              (s, e) => s + e.kcal,
+                            ),
+                            fromZero: false,
+                            format: (v) => formatWhole(v.round()),
+                            style: AuraType.tall(
+                              32,
+                              color: AuraColors.volt,
+                              height: 1,
+                            ),
+                          ),
+                          const Text(' kcal'),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    for (final meal in Meal.inDayOrder) ...[
+                      const SizedBox(height: 8),
+                      _MealSectionCard(
+                        meal: meal,
+                        day: day,
+                        entries: summary?.entriesFor(meal) ?? const [],
+                        onAdd: () => openMealLogger(
+                          context,
+                          LogMealArgs(day: day, meal: meal),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ),
-              const SizedBox(width: 10),
-              SpeakButton(
-                controller: controller,
-                onHeard: onRead,
-                background: AuraColors.ink,
-                foreground: _cream,
-              ),
-            ],
+              ]),
+            ),
           ),
         ],
       ),
@@ -343,84 +256,233 @@ class _TypeItCard extends StatelessWidget {
   }
 }
 
-class _SearchPill extends StatelessWidget {
-  const _SearchPill({required this.onTap});
+/// Josh looks over a box that asks what you ate: type it or say it, and AI
+/// reads it; the food list supplies the numbers wherever a dish matches
+/// (PRD N2, N8). His eyes follow the words as you type.
+class _Asker extends StatefulWidget {
+  const _Asker({
+    required this.who,
+    required this.meal,
+    required this.onMeal,
+    required this.controller,
+    required this.onRead,
+  });
 
-  final VoidCallback onTap;
+  final Who who;
+  final Meal meal;
+  final ValueChanged<Meal> onMeal;
+  final TextEditingController controller;
+  final VoidCallback onRead;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AuraColors.surface,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 52),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-            child: Row(
-              children: [
-                const Icon(Icons.search_rounded, color: AuraColors.muted),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Search Indian foods',
-                    style: Theme.of(context).textTheme.bodyLarge
-                        ?.copyWith(color: AuraColors.muted),
-                  ),
+  State<_Asker> createState() => _AskerState();
+}
+
+class _AskerState extends State<_Asker> {
+  static const _ledge = 122.0;
+
+  final _focus = FocusNode();
+  final _field = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_read);
+    widget.controller.addListener(_read);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_read);
+    _focus.dispose();
+    super.dispose();
+  }
+
+  // He reads along: about where the last letter is.
+  void _read() {
+    if (!_focus.hasFocus) return;
+    final box = _field.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    final x = 20.0 + widget.controller.text.length * 9;
+    Gaze.now.lookAt(
+      box.localToGlobal(Offset(x.clamp(20.0, box.size.width - 60), 26)),
+      hold: 2.6,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 11),
+    child: Stack(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: _ledge),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: AuraColors.white,
+              borderRadius: const BorderRadius.all(Radius.circular(36)),
+              border: Border.all(color: AuraColors.ice, width: 1.5),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x290628FD),
+                  offset: Offset(0, 14),
+                  blurRadius: 40,
                 ),
               ],
             ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(0, 30, 0, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ChipRow(
+                    inset: 17,
+                    children: [
+                      for (final option in Meal.inDayOrder)
+                        AuraChip(
+                          option.label,
+                          selected: option == widget.meal,
+                          onTap: () => widget.onMeal(option),
+                        ),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(17, 12, 17, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SectionHead('What did you eat?', size: 21.5),
+                        Text(
+                          'Type it any way you like, or just say it.',
+                          style: AuraType.body(16, color: AuraColors.soft),
+                        ),
+                        const SizedBox(height: 14),
+                        Stack(
+                          key: _field,
+                          children: [
+                            TextField(
+                              controller: widget.controller,
+                              focusNode: _focus,
+                              minLines: 3,
+                              maxLines: 4,
+                              maxLength: maxMealTextLength,
+                              textInputAction: TextInputAction.done,
+                              onSubmitted: (_) => widget.onRead(),
+                              style: AuraType.body(17, color: AuraColors.ink),
+                              decoration: InputDecoration(
+                                hintText: '2 toast, 1 bowl of chilli, salad',
+                                hintStyle: AuraType.body(
+                                  17,
+                                  color: AuraColors.hint,
+                                ),
+                                counterText: '',
+                                contentPadding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  14,
+                                  62,
+                                  14,
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              right: 10,
+                              bottom: 10,
+                              child: SpeakButton(
+                                controller: widget.controller,
+                                onHeard: widget.onRead,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        AuraKey(
+                          'Read it',
+                          icon: AuraIcons.spark,
+                          onPressed: widget.onRead,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
-      ),
-    );
-  }
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: _ledge,
+          child: BuddyHost(
+            who: widget.who,
+            stage: (who) => LedgeStage(who, ppm: who == Who.josh ? 168 : 160),
+            at: 0.3,
+            says: widget.who == Who.josh
+                ? 'I’m all ears!'
+                : 'What was for ${widget.meal.label.toLowerCase()}?',
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
-class _Tile extends StatelessWidget {
-  const _Tile({
-    required this.color,
+class _SearchPill extends StatelessWidget {
+  const _SearchPill({required this.foods, required this.onTap});
+
+  /// How many foods there are to search, once they're counted.
+  final int? foods;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => AuraCard(
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+    onTap: onTap,
+    child: Row(
+      children: [
+        const AuraIcon(AuraIcons.search, size: 22),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            foods == null ? 'Search foods' : 'Search $foods foods',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _Way extends StatelessWidget {
+  const _Way({
     required this.icon,
     required this.title,
     required this.line,
     required this.onTap,
   });
 
-  final Color color;
-  final IconData icon;
+  final AuraIcons icon;
   final String title;
   final String line;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return BrightCard(
-      color: color,
-      radius: 22,
-      padding: const EdgeInsets.all(14),
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 24),
-          const SizedBox(height: 8),
-          Text(
-            title,
-            style: text.titleSmall?.copyWith(
-              color: AuraColors.ink,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(line, style: text.bodySmall?.copyWith(color: AuraColors.ink)),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AuraCard(
+    padding: const EdgeInsets.fromLTRB(16, 15, 12, 15),
+    onTap: onTap,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AuraIcon(icon),
+        const SizedBox(height: 9),
+        Text(title, style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          line,
+          style: AuraType.body(14, height: 1.3, color: AuraColors.soft),
+        ),
+      ],
+    ),
+  );
 }
 
 /// One meal of the day: what's in it to edit or delete, yesterday's in one
@@ -448,10 +510,10 @@ class _MealSectionCard extends ConsumerWidget {
         ? (ref.watch(daySummaryProvider(prevDay)).value?.entriesFor(meal) ??
               const <MealEntryRow>[])
         : const <MealEntryRow>[];
+    final name = meal.label.toLowerCase();
 
-    return BrightCard(
-      color: AuraColors.surface,
-      radius: 22,
+    return AuraCard(
+      padding: const EdgeInsets.fromLTRB(16, 10, 10, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -462,166 +524,183 @@ class _MealSectionCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(meal.label, style: text.titleMedium),
-                    if (entries.isNotEmpty)
-                      Text(
-                        '${formatWhole(mealKcal)} kcal · '
-                        '${formatDecimal(mealProtein, places: 1)} g protein',
-                        style: text.bodySmall?.copyWith(
-                          color: AuraColors.muted,
-                        ),
-                      ),
+                    Text(
+                      entries.isEmpty
+                          ? 'Nothing yet'
+                          : '${formatWhole(mealKcal)} kcal · '
+                                '${formatDecimal(mealProtein, places: 1)} g '
+                                'protein',
+                      style: text.bodyMedium?.copyWith(color: AuraColors.soft),
+                    ),
                   ],
                 ),
               ),
               if (entries.isNotEmpty)
                 IconButton(
-                  tooltip: 'Save ${meal.label.toLowerCase()} as favourite',
-                  icon: const Icon(Icons.bookmark_add_outlined, size: 20),
+                  tooltip: 'Save $name as favourite',
+                  icon: const AuraIcon(AuraIcons.bookmark, size: 22),
                   onPressed: () => _saveMealDialog(context, ref),
                 ),
-              TextButton.icon(
+              RoundKey(
+                AuraIcons.plus,
+                label: 'Add to $name',
+                tone: KeyTone.white,
                 onPressed: onAdd,
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Add'),
               ),
             ],
           ),
-          if (entries.isEmpty)
-            if (prevEntries.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  'Nothing logged yet.',
-                  style: text.bodySmall?.copyWith(color: AuraColors.muted),
-                ),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    final undo = await ref
-                        .read(logRepositoryProvider)
-                        .repeatYesterdayMeal(day: day, meal: meal);
-                    if (undo != null && context.mounted) {
-                      showUndo(context, undo);
-                    }
-                  },
-                  icon: const Icon(Icons.replay_rounded, size: 18),
-                  label: Text(
-                    'Repeat yesterday (${prevEntries.length} '
-                    '${prevEntries.length == 1 ? 'item' : 'items'} · '
-                    '${formatWhole(prevEntries.fold<double>(0, (s, e) => s + e.kcal).round())} kcal)',
-                  ),
-                ),
-              )
-          else ...[
-            const Divider(height: 16, color: AuraColors.surfaceStrong),
-            for (final entry in entries)
-              InkWell(
-                borderRadius: const BorderRadius.all(Radius.circular(12)),
-                onTap: () async {
-                  final undo = await showEditMealEntrySheet(context, entry);
-                  if (undo != null && context.mounted) showUndo(context, undo);
+          if (prevEntries.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Builder(
+              builder: (context) => AuraKey(
+                'Repeat yesterday (${prevEntries.length} '
+                '${prevEntries.length == 1 ? 'item' : 'items'} · '
+                '${formatWhole(prevEntries.fold<double>(0, (s, e) => s + e.kcal).round())} kcal)',
+                icon: AuraIcons.sync,
+                tone: KeyTone.white,
+                small: true,
+                fill: true,
+                onPressed: () async {
+                  StageHand.feed(context);
+                  final offerUndo = undoBar(context);
+                  final undo = await ref
+                      .read(logRepositoryProvider)
+                      .repeatYesterdayMeal(day: day, meal: meal);
+                  if (undo != null) offerUndo(undo);
                 },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(entry.name, style: text.bodyLarge),
-                            Text(
-                              entrySubtitle(entry),
-                              style: text.bodySmall?.copyWith(
-                                color: AuraColors.muted,
-                              ),
+              ),
+            ),
+          ],
+          for (final entry in entries)
+            InkWell(
+              borderRadius: const BorderRadius.all(Radius.circular(16)),
+              onTap: () async {
+                final offerUndo = undoBar(context);
+                final undo = await showEditMealEntrySheet(context, entry);
+                if (undo != null) offerUndo(undo);
+              },
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(0, 6, 6, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            entry.name,
+                            style: AuraType.body(
+                              16,
+                              height: 1.3,
+                              color: AuraColors.ink,
                             ),
-                          ],
-                        ),
+                          ),
+                          Text(
+                            entrySubtitle(entry),
+                            style: text.bodyMedium?.copyWith(
+                              color: AuraColors.soft,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${formatWhole(entry.kcal.round())} kcal',
-                        style: text.bodyMedium?.copyWith(
-                          color: AuraColors.accentSoft,
-                          fontWeight: FontWeight.w600,
-                        ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      formatWhole(entry.kcal.round()),
+                      semanticsLabel: '${formatWhole(entry.kcal.round())} kcal',
+                      style: AuraType.tall(
+                        18,
+                        color: AuraColors.ink,
+                        height: 1.1,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-          ],
+            ),
         ],
       ),
     );
   }
 
   Future<void> _saveMealDialog(BuildContext context, WidgetRef ref) async {
-    final ctrl = TextEditingController(text: 'My ${meal.label.toLowerCase()}');
     final messenger = ScaffoldMessenger.of(context);
-    final saved = await showDialog<bool>(
+    final log = ref.read(logRepositoryProvider);
+    final name = await showDialog<String>(
       context: context,
-      builder: (dlgCtx) => AlertDialog(
-        title: const Text('Save meal combo'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Name (e.g. Hostel breakfast)',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dlgCtx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () async {
-              final name = ctrl.text.trim();
-              if (name.isEmpty) return;
-              final nav = Navigator.of(dlgCtx);
-              await ref
-                  .read(logRepositoryProvider)
-                  .saveMealTemplate(
-                    name: name,
-                    items: [
-                      for (final e in entries)
-                        SavedMealDraftItem(
-                          foodId: e.foodId,
-                          name: e.name,
-                          portionUnit: e.portionUnit,
-                          portionCount: e.portionCount,
-                          oilLevel: e.oilLevel,
-                          grams: e.grams,
-                          kcal: e.kcal,
-                          proteinG: e.proteinG,
-                          carbsG: e.carbsG,
-                          fatG: e.fatG,
-                        ),
-                    ],
-                  );
-              nav.pop(true);
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+      builder: (_) => _NameMealDialog('My ${meal.label.toLowerCase()}'),
     );
-    ctrl.dispose();
-    if (saved == true) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Saved to your meals.')),
-      );
-    }
+    if (name == null) return;
+    await log.saveMealTemplate(
+      name: name,
+      items: [
+        for (final e in entries)
+          SavedMealDraftItem(
+            foodId: e.foodId,
+            name: e.name,
+            portionUnit: e.portionUnit,
+            portionCount: e.portionCount,
+            oilLevel: e.oilLevel,
+            grams: e.grams,
+            kcal: e.kcal,
+            proteinG: e.proteinG,
+            carbsG: e.carbsG,
+            fatG: e.fatG,
+          ),
+      ],
+    );
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Saved to your meals.')),
+    );
   }
 }
 
+/// Asks what to call a saved meal, and closes with the name.
+class _NameMealDialog extends StatefulWidget {
+  const _NameMealDialog(this.name);
+
+  final String name;
+
+  @override
+  State<_NameMealDialog> createState() => _NameMealDialogState();
+}
+
+class _NameMealDialogState extends State<_NameMealDialog> {
+  late final _name = TextEditingController(text: widget.name);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final name = _name.text.trim();
+    if (name.isNotEmpty) Navigator.of(context).pop(name);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Save this meal'),
+    content: TextField(
+      controller: _name,
+      autofocus: true,
+      textInputAction: TextInputAction.done,
+      onSubmitted: (_) => _save(),
+      decoration: const InputDecoration(labelText: 'Name, like Gym breakfast'),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+      TextButton(onPressed: _save, child: const Text('Save')),
+    ],
+  );
+}
+
 /// An entry's portion, oil, where its numbers came from, and its protein:
-/// "2 pieces · Home style · 6.9 g P".
+/// "2 pieces · Home style · 6.9 g protein".
 String entrySubtitle(MealEntryRow e) {
   final parts = <String>[];
   if (e.portionUnit != null && e.portionCount != null) {
@@ -631,14 +710,14 @@ String entrySubtitle(MealEntryRow e) {
   }
   if (e.oilLevel case final oil?) {
     parts.add(switch (oil) {
-      OilLevel.low => 'No ghee / low oil',
+      OilLevel.low => 'Low oil',
       OilLevel.home => 'Home style',
-      OilLevel.extra => 'Extra ghee',
+      OilLevel.extra => 'Extra oil',
     });
   }
   if (e.source == EntrySource.text && e.foodId == null) {
     parts.add('AI estimate');
   }
-  parts.add('${formatDecimal(e.proteinG, places: 1)} g P');
+  parts.add('${formatDecimal(e.proteinG, places: 1)} g protein');
   return parts.join(' · ');
 }

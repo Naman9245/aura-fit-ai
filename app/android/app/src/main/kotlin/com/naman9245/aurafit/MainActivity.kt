@@ -28,6 +28,12 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The app starts with the launch screen's dot in the same place, so
+        // the launch screen just goes, once the app is surely on the screen.
+        // Android's own farewell fades the dot out and back in again.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { it.postDelayed(it::remove, 60) }
+        }
         // Only a fresh tap: not the same intent again after the app was
         // recreated, or reopened from the recent apps.
         if (savedInstanceState == null) takeWidgetIntent(intent)

@@ -60,7 +60,7 @@ Future<void> _seed(ProfileRepository repo) async {
 
 void main() {
   testWidgets(
-    'never signed in: the account sheet says what\'s only here, and restores',
+    'never signed in: the account sheet says what’s only here, and restores',
     (tester) async {
       await withClock(Clock.fixed(testNow), () async {
         final db = await pumpAura(

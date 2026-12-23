@@ -1,10 +1,14 @@
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/providers.dart';
+import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/features/train/train_screen.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/goals.dart';
 import 'package:aurafit/services/workouts.dart';
+import 'package:aurafit/widgets/aura_icon.dart';
+import 'package:aurafit/widgets/cards.dart';
+import 'package:aurafit/widgets/keys.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,9 +31,9 @@ const _dayNames = [
   'Sundays',
 ];
 
-/// Changing a workout of Josh's plan: add, swap, remove and reorder its
+/// Changing a workout of the plan: add, swap, remove and reorder its
 /// exercises, and change their sets. The change applies on every day of the
-/// week with that workout, and "Back to Josh's plan" undoes it.
+/// week with that workout, and "Josh's plan" undoes it.
 class RoutineEditorScreen extends ConsumerStatefulWidget {
   const RoutineEditorScreen({super.key, required this.args});
 
@@ -80,7 +84,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
       place: plan.place,
       group: current.group,
       exclude: {for (final item in _items!) item.id},
-      title: 'SWAP ${current.name.toUpperCase()}',
+      title: 'Swap ${current.name}',
     );
     if (picked == null || !mounted) return;
     HapticFeedback.selectionClick().ignore();
@@ -99,14 +103,19 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     _close();
   }
 
+  /// Whose plan it is: Josh's, or Jeet's once he's taken over.
+  String get _buddy => ref.read(whoProvider).label;
+
   Future<void> _backToJosh(TrainingPlan plan) async {
+    // Read now: the dialog can outlive this page.
+    final buddy = _buddy;
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Back to Josh\'s plan?'),
+        title: Text('Back to $buddy’s plan?'),
         content: Text(
           'Your changes to ${titleCase(plan.joshWorkout(_key).title)} go, '
-          'and Josh\'s exercises come back.',
+          'and $buddy’s exercises come back.',
         ),
         actions: [
           TextButton(
@@ -115,7 +124,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Use Josh\'s'),
+            child: Text('Use $buddy’s'),
           ),
         ],
       ),
@@ -136,7 +145,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop('drop'),
-            child: const Text('Don\'t save'),
+            child: const Text('Don’t save'),
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -177,7 +186,6 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
       for (final planned in plan.workout(_key).exercises)
         RoutineExercise(id: planned.exercise.id, sets: planned.sets),
     ];
-    final text = Theme.of(context).textTheme;
     final title = plan.joshWorkout(_key).title;
     final days = plan.weekdaysOf(_key).map((d) => _dayNames[d - 1]).toList();
 
@@ -188,12 +196,15 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text('EDIT $title'),
+          title: FitTitle('Edit ${titleCase(title)}'),
           actions: [
             if (plan.isEdited(_key))
-              TextButton(
-                onPressed: () => _backToJosh(plan),
-                child: const Text('Josh\'s plan'),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: TextButton(
+                  onPressed: () => _backToJosh(plan),
+                  child: Text('$_buddy’s plan'),
+                ),
               ),
           ],
         ),
@@ -202,13 +213,16 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text(
-                  days.isEmpty
-                      ? 'Add, swap, remove or drag to reorder.'
-                      : 'For ${_joinDays(days)}. Add, swap, remove, or drag '
-                            'to reorder.',
-                  style: text.bodyMedium?.copyWith(color: AuraColors.muted),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    days.isEmpty
+                        ? 'Add, swap, remove or drag to reorder.'
+                        : 'For ${_joinDays(days)}. Add, swap, remove, or drag '
+                              'to reorder.',
+                    style: AuraType.body(16, color: AuraColors.soft),
+                  ),
                 ),
               ),
               Expanded(
@@ -219,7 +233,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                           child: Text(
                             'No exercises. Add at least one to save.',
                             textAlign: TextAlign.center,
-                            style: text.bodyLarge,
+                            style: Theme.of(context).textTheme.bodyLarge,
                           ),
                         ),
                       )
@@ -227,6 +241,26 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                         buildDefaultDragHandles: false,
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                         itemCount: items.length,
+                        // Lifted, it floats over the others.
+                        proxyDecorator: (child, _, animation) => Material(
+                          type: MaterialType.transparency,
+                          child: AnimatedBuilder(
+                            animation: animation,
+                            builder: (context, child) => Transform.scale(
+                              scale: 1 + 0.03 * animation.value,
+                              child: DecoratedBox(
+                                decoration: const BoxDecoration(
+                                  borderRadius: BorderRadius.all(
+                                    Radius.circular(28),
+                                  ),
+                                  boxShadow: AuraShadows.lift,
+                                ),
+                                child: child,
+                              ),
+                            ),
+                            child: child,
+                          ),
+                        ),
                         onReorderItem: (from, to) => _edit(
                           (items) => items.insert(to, items.removeAt(from)),
                         ),
@@ -247,21 +281,22 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                       ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    OutlinedButton.icon(
+                    AuraKey(
+                      'Add exercise',
+                      icon: AuraIcons.plus,
+                      tone: KeyTone.ice,
                       onPressed: () => _add(plan),
-                      icon: const Icon(Icons.add_rounded),
-                      label: const Text('Add exercise'),
                     ),
                     const SizedBox(height: 8),
-                    FilledButton(
+                    AuraKey(
+                      'Save changes',
                       onPressed: _changed && items.isNotEmpty
                           ? () => _save(plan)
                           : null,
-                      child: const Text('Save changes'),
                     ),
                   ],
                 ),
@@ -306,101 +341,77 @@ class _ItemCard extends StatelessWidget {
       restSeconds: 0,
     ).target;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: AuraColors.surface,
-        borderRadius: const BorderRadius.all(Radius.circular(20)),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  ReorderableDragStartListener(
-                    index: index,
-                    child: const Padding(
-                      padding: EdgeInsets.all(8),
-                      child: Icon(
-                        Icons.drag_indicator_rounded,
-                        color: AuraColors.faint,
-                      ),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: AuraCard(
+        padding: const EdgeInsets.fromLTRB(4, 8, 6, 8),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                ReorderableDragStartListener(
+                  index: index,
+                  child: const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: AuraIcon(
+                      AuraIcons.grip,
+                      size: 22,
+                      color: AuraColors.hint,
                     ),
                   ),
-                  Container(
-                    width: 32,
-                    height: 32,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: tileColour(index),
-                      borderRadius: const BorderRadius.all(Radius.circular(10)),
-                    ),
-                    child: Text(
-                      '${index + 1}',
-                      style: AuraType.display(18, color: AuraColors.ink),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => showExerciseSheet(context, exercise),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(exercise.name, style: text.titleSmall),
-                          Text(
-                            '$target · ${exercise.muscles}',
-                            style: text.bodySmall?.copyWith(
-                              color: AuraColors.muted,
-                            ),
+                ),
+                Expanded(
+                  child: InkWell(
+                    borderRadius: const BorderRadius.all(Radius.circular(16)),
+                    onTap: () => showExerciseSheet(context, exercise),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(exercise.name, style: text.titleMedium),
+                        Text(
+                          '$target · ${exercise.muscles}',
+                          style: text.bodyMedium?.copyWith(
+                            color: AuraColors.soft,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Remove ${exercise.name}',
-                    onPressed: onRemove,
-                    icon: const Icon(Icons.close_rounded),
+                ),
+                IconButton(
+                  tooltip: 'Remove ${exercise.name}',
+                  onPressed: onRemove,
+                  icon: const AuraIcon(
+                    AuraIcons.close,
+                    size: 20,
+                    color: AuraColors.ink,
+                  ),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(left: 46, right: 4),
+              child: Row(
+                children: [
+                  StepKeys(
+                    value: item.sets == 1 ? '1 set' : '${item.sets} sets',
+                    less: 'Fewer sets of ${exercise.name}',
+                    more: 'More sets of ${exercise.name}',
+                    onLess: item.sets > 1 ? () => onSets(item.sets - 1) : null,
+                    onMore: item.sets < 6 ? () => onSets(item.sets + 1) : null,
+                  ),
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: onSwap,
+                    icon: const AuraIcon(AuraIcons.swap, size: 20),
+                    label: Text(
+                      'Swap',
+                      semanticsLabel: 'Swap ${exercise.name}',
+                    ),
                   ),
                 ],
               ),
-              Padding(
-                padding: const EdgeInsets.only(left: 52),
-                child: Row(
-                  children: [
-                    Text(
-                      'Sets',
-                      style: text.bodyMedium?.copyWith(color: AuraColors.muted),
-                    ),
-                    IconButton(
-                      tooltip: 'Fewer sets of ${exercise.name}',
-                      onPressed: item.sets > 1
-                          ? () => onSets(item.sets - 1)
-                          : null,
-                      icon: const Icon(Icons.remove_circle_outline_rounded),
-                    ),
-                    Text('${item.sets}', style: AuraType.display(22)),
-                    IconButton(
-                      tooltip: 'More sets of ${exercise.name}',
-                      onPressed: item.sets < 6
-                          ? () => onSets(item.sets + 1)
-                          : null,
-                      icon: const Icon(Icons.add_circle_outline_rounded),
-                    ),
-                    const Spacer(),
-                    TextButton.icon(
-                      onPressed: onSwap,
-                      icon: const Icon(Icons.swap_horiz_rounded, size: 20),
-                      label: Text(
-                        'Swap',
-                        semanticsLabel: 'Swap ${exercise.name}',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -414,7 +425,7 @@ Future<Exercise?> showExercisePicker(
   required TrainingPlace place,
   Muscle? group,
   Set<String> exclude = const {},
-  String title = 'ADD AN EXERCISE',
+  String title = 'Add an exercise',
 }) => showModalBottomSheet<Exercise>(
   context: context,
   useRootNavigator: true,
@@ -473,51 +484,56 @@ class _ExercisePickerState extends State<_ExercisePicker> {
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.85,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text(widget.title, style: AuraType.display(28)),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: SectionHead(widget.title),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
             child: TextField(
               decoration: const InputDecoration(
                 hintText: 'Search exercises',
-                prefixIcon: Icon(Icons.search_rounded),
+                prefixIcon: Padding(
+                  padding: EdgeInsets.only(left: 18, right: 10),
+                  child: AuraIcon(AuraIcons.search, size: 22),
+                ),
+                prefixIconConstraints: BoxConstraints(),
               ),
               textInputAction: TextInputAction.search,
               onChanged: (value) => setState(() => _query = value),
             ),
           ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 48,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+          const SizedBox(height: 10),
+          ChipRow(
+            children: [
+              for (final group in <Muscle?>[null, ...Muscle.values])
+                AuraChip(
+                  group?.label ?? 'All',
+                  selected: _group == group,
+                  onTap: () => setState(() => _group = group),
+                ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 12, 0),
+            child: Row(
               children: [
-                for (final group in <Muscle?>[null, ...Muscle.values])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(group?.label ?? 'All'),
-                      selected: _group == group,
-                      onSelected: (_) => setState(() => _group = group),
-                    ),
+                Expanded(
+                  child: Text(
+                    'Only what I have: ${mine.toLowerCase()}',
+                    style: text.titleMedium,
                   ),
+                ),
+                Switch(
+                  value: _onlyMine,
+                  onChanged: (on) => setState(() => _onlyMine = on),
+                ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: FilterChip(
-              label: Text('Only what I have: $mine'),
-              selected: _onlyMine,
-              onSelected: (on) => setState(() => _onlyMine = on),
-            ),
-          ),
-          const SizedBox(height: 4),
           Expanded(
             child: matches.isEmpty
                 ? Padding(
@@ -528,22 +544,24 @@ class _ExercisePickerState extends State<_ExercisePicker> {
                       style: text.bodyLarge,
                     ),
                   )
-                : ListView.builder(
-                    padding: const EdgeInsets.only(bottom: 16),
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 12, 16),
                     itemCount: matches.length,
+                    separatorBuilder: (_, _) => const Divider(),
                     itemBuilder: (context, index) {
                       final exercise = matches[index];
-                      return ListTile(
-                        title: Text(exercise.name),
-                        subtitle: Text(
-                          '${exercise.muscles} · ${exercise.kit.label}',
-                        ),
+                      return AuraRow(
+                        title: exercise.name,
+                        subtitle: '${exercise.muscles} · ${exercise.kit.label}',
                         onTap: () => Navigator.of(context).pop(exercise),
-                        trailing: IconButton(
-                          tooltip: 'How to do ${exercise.name}',
-                          onPressed: () => showExerciseSheet(context, exercise),
-                          icon: const Icon(Icons.info_outline_rounded),
-                        ),
+                        trailing: [
+                          IconButton(
+                            tooltip: 'How to do ${exercise.name}',
+                            onPressed: () =>
+                                showExerciseSheet(context, exercise),
+                            icon: const AuraIcon(AuraIcons.info),
+                          ),
+                        ],
                       );
                     },
                   ),

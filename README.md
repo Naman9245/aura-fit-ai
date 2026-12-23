@@ -2,11 +2,11 @@
 
 [![app tests](https://github.com/Naman9245/aura-fit-ai/actions/workflows/app-tests.yml/badge.svg)](https://github.com/Naman9245/aura-fit-ai/actions/workflows/app-tests.yml)
 
-A fitness app for Indians who cook at home, eat at a mess or a dhaba, and train at a gym or at home. It logs a day of Indian meals in under a minute, sets daily targets that are personal and safe, builds a weekly workout plan for the gym, dumbbells or no equipment, and has a mascot, Josh the panda, who cheers you on.
+A fitness app for Indians who cook at home, eat at a mess or a dhaba, and train at a gym or at home. It logs a day of Indian meals in under a minute, sets daily targets that are personal and safe, builds a weekly workout plan for the gym, dumbbells or no equipment, and has two characters in it: Josh, round and cheerful, who trains with you until day 60 of your streak, and Jeet, slim and springy, who takes over from there.
 
 It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supabase.md)). Everything works offline on the phone; an account backs it up and syncs it. The first Play Store release is planned for May 2027.
 
-**Where it stands (28 November 2026):** the PRD's P0 launch scope and the "Your trainer" milestone are built and merged, with 216 app tests passing, and the live Supabase project is up to date. Next is getting it to testers: see [What's left](#whats-left).
+**Where it stands (23 December 2026):** the PRD's P0 launch scope and the "Your trainer" milestone are built, and the whole app has a new look with Josh and Jeet drawn live in 3D. More than 300 app tests pass, and the live Supabase project is up to date. Next is getting it to testers: see [What's left](#whats-left).
 
 ## Contents
 
@@ -21,18 +21,16 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 ### Getting started
 
-- **The opening.** As the app starts, a cream dot splits into gooey blobs and sketches the AURA logo in circles and guide lines: nine dots round a ring, three inside.
-  - It fills in, its middle turns like a gear with the goo swapping partners, and "AURA FIT AI" rises in below.
-  - Then the dots gather into Josh, colour spreads over him from his nose, and he jumps for joy in 3D before shrinking back to a dot that opens into the app.
-  - The full version (about 6 s) plays on the day's first open. Later opens get a quick one (about 2.5 s): the logo forms under the name and turns, then Josh bounces.
-  - On a slow frame as the app starts, it slows down for a moment rather than skipping part of itself.
+- **The opening**, once, for someone new:
+  - Josh runs on a treadmill, talking in a cloud, with his speed in huge numbers behind him. Jeet bounces in, backs him up, says hello, and leans on the machine. It jumps from 6 to 20, and Josh tumbles into the glass: SMACK, cracks and stars.
+  - He peels off, says hello, and jumps up behind the edge of the page. He looks over it while you answer **six questions**: his eyes follow your finger, he cheers a different way for each answer, and he shuts his eyes for your weight. What you pick turns solid blue, and numbers have their own keys.
+  - He drops back down beside **your plan**. Then Jeet runs in and pushes him off the screen, asks how long a streak you're going for, jumps up, grabs the app and hauls it down like a shutter.
+  - Someone who had the app before Josh and Jeet gets it once after the update, without the questions.
+  - It can be skipped at any point, and watched again from the account sheet.
+- **Every other start.** The dot on Android's launch screen jumps, lands as Josh (or Jeet, after day 60), and he pulls the app down: about three seconds on the day's first open, with the app's name, and under two after that.
+  - The app is built above the screen meanwhile, so it adds no wait. On a slow frame it slows down for a moment rather than skipping part of itself.
   - A tap skips it, the home-screen widget's buttons skip it, and it doesn't play when the phone removes animations.
-  - It's drawn in code, and the app loads underneath while it plays. Android's own launch screen shows the same dot, so the hand-over doesn't show.
-- **Josh's intro.** Five screens in the app's dark, each with a bold headline on two tilted labels and big 3D Josh standing in a block of colour below it.
-  - On each screen he does a move and says a line of his own: he dances hello, bounces, throws punches, jumps, then pumps his fist and flexes on "We'll do this together".
-  - In between he shows what the app does: your plan, coaching every set, food for training.
-  - It can be replayed from the account sheet.
-- **Onboarding.** Goal (lose fat, gain muscle, recomposition, stay healthy), birth date, sex, height (cm or feet and inches) and weight, activity level and diet.
+- **The questions.** Goal (lose fat, gain muscle, both, stay the same, train for a sport), birth date, sex, height (cm or feet and inches) and weight, activity level and diet. Diet can be skipped, "I'd rather not say" is an answer, and going back keeps everything.
 - **Daily targets.** Calories, protein, carbs, fat, water and steps. **How we calculated this** shows the working step by step, with the sources (Mifflin–St Jeor; ICMR-NIN).
   - Calories never go below the safe minimum: 1,200 kcal for women, 1,500 kcal for men.
   - Formula v2 uses adjusted weight above BMI 30, and caps deficits by maintenance.
@@ -41,21 +39,16 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 ### Today
 
-- **Josh's card:**
-  - Your streak and a greeting.
-  - A line that always names the next goal to go for: "3 of 5 done. 2,600 steps to go. So close!"
-  - When a day needs a second look, like well over target or very low in the evening, the card turns calm yellow (never red) and says so kindly.
-  - Josh's mood follows the day: happy, fired up, proud, calm or sleepy.
+- **The calories left**, as big as they fit, with Josh walking along the bar under them as you log:
+  - What he says fits the day: the next goal to go for, a workout waiting, a meal that may be missing.
+  - What you log flies to his mouth, and he eats it.
+  - When a day needs a second look, like well over target or very low in the evening, a calm note says so kindly. Nothing turns red.
 - **Today's goals:**
   - The goals: calories on target, protein, water, steps, and the day's workout. Rest days count as done.
   - Rings fill as each goal gets closer, then turn into ticks.
   - Calories only count as done near the target and never below the safe minimum, so eating too little is never a goal met.
-- **Calories card:**
-  - A ring with what's left, plus carbs and fat.
-  - A 7-day average.
-  - **Log food**.
-- **Protein and water cards**, with **+250 ml** water in one tap and a sheet of container sizes. The protein card glows once the target's reached, with a pulse the moment it's crossed.
-- **Steps and weight** on scroll wheels, so no keyboard is needed.
+- **Water** fills its card like a glass, with **+250 ml** in one tap and a sheet of sizes. **Protein** counts down and lights up once it's all in. **Steps** and **weight** go on wheels, so no keyboard is needed.
+- **Your 7-day average**, calories and protein.
 - **Next meal.** Three everyday meals for the next meal not logged yet, like "Roti & soya chunks: 3 rotis · soya chunks · salad, 520 kcal, 28 g protein":
   - They fit that meal's share of the calories and protein left, and never go over what's left.
   - Matched to your diet; protein-rich ones first; foods you often have come higher, and ones already eaten today lower.
@@ -76,27 +69,26 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
   - Spelling-tolerant: "parantha", "gobhi", "daal", "panner", "chaval" and "makke di roti" all work.
   - Typo-tolerant: "chiken curry" and "panir tika" work.
 - **Portions the way people eat:**
-  - katori, bowl, plate or grams;
+  - small bowl (a katori), bowl, plate or grams;
   - rotis, parathas, puris, naans and other breads by the bread, in a small, medium or large size;
   - samosas, kachoris, gulab jamuns and other snacks and sweets by their own name;
   - egg curry by the egg (+ gravy);
   - chicken, mutton and fish curries by a small, medium or large piece with gravy;
   - tandoori chicken by the leg piece, drumstick or wing.
   - Amounts read naturally: "2 medium parathas", "2 eggs + gravy".
-- **A whole thali in one go.** The logger stays open while you add: a bar at the bottom shows "3 added to lunch · 520 kcal" with **Done**, and one Undo takes back the lot.
+- **A whole plate in one go.** The logger stays open while you add: a bar at the bottom shows "3 added to lunch · 520 kcal" with **Done**, and one Undo takes back the lot.
   - **+** on every food adds it in one tap, as you last had it ("3 small rotis, low oil"); tapping the food opens its portions, starting there too.
-  - Before you type: the foods you have most often at that meal, and **Build a thali**, row by row (roti and rice, dal, sabzi, curd and salad, protein), matched to your diet.
+  - Before you type: the foods you have most often at that meal, and **Build a plate**, row by row (bread and rice, lentils and beans, vegetables, yogurt and salad, protein), matched to your diet.
 - **Oil and ghee in one tap.** Low, home style or extra, on cooked dishes.
 - **Eggs, chicken and paneer: one card each.**
   - Type "egg", "anda", "chicken" or "paneer" and you get one card, not a long list. Inside are all the ways it comes, under headings ("Just eggs", "Curries", "Fried & Indo-Chinese"), each with **+**.
   - A search that names a dish ("boiled egg", "chicken 65") shows those dishes straight after the card.
-  - The thali's protein row opens with the cards your diet eats.
+  - The plate's protein row opens with the cards your diet eats.
 - **Build it yourself**, from what went in. The numbers come from the raw foods, and each builder starts from the last one you made.
   - **Omelette:** whole eggs and whites, what went in (onion, tomato, capsicum, spinach, mushroom, cheese, paneer, milk), and the oil, butter or ghee by the teaspoon. With nothing added, it's a plain omelette: just egg and salt.
   - **Chicken:** breast or thigh by weight, weighed raw or cooked (chicken loses about a quarter in the pan).
   - **Paneer:** regular or low-fat, by weight.
-- Each food keeps one colour wherever it's listed.
-- **Saved meals** (your usual thali in one tap), **quick add** (just the calories, from a label), and **recent dishes again in one tap**.
+- **Saved meals** (your usual plate in one tap), **quick add** (just the calories, from a label), and **recent dishes again in one tap**.
 - **The day's meals.** Edit or delete any entry with one-tap **Undo**, repeat yesterday's meal, or save a meal as a favourite.
 
 ### Train
@@ -119,19 +111,19 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
   - Dumbbells: goblet and sumo squats, deadlifts, RDLs, hip thrusts, step-ups, bench press, flyes, rows, shrugs, Arnold press, raises, curls, kickbacks, farmer's carry.
   - Gym: squat, deadlift, hack squat, leg press, hip thrust, bench and incline bench, pec deck, cable crossover, overhead press, rows, pulldowns, pull-ups and chin-ups, dips, curls, cable work and machines, treadmill and bike.
 - **Week strip.** Each day's workout, rest or active rest, with done days ticked.
-- **Workout screen:**
+- **Workout screen**, one exercise at a time, with Josh lifting along:
   - Every set with reps (or seconds) and kilos, filled in from last time.
   - When every set reached the top of the range, the weight goes up a step (double progression).
-  - A rest timer after each set, and Josh counting the sets.
-  - Finishing saves it. Leaving part-way asks whether to save.
+  - A rest timer after each set that keeps time with the app closed, and what's up next.
+  - Finishing saves it, with confetti. Leaving part-way asks whether to save.
 - **Step counter.** "Count my steps" uses Google Play services' step recording, which keeps counting with the app closed, and the phone's own step sensor as a backup; whichever counted more wins. Steps refresh when the app opens and every 5 minutes while it's open. It only ever raises a day's steps, so a number you typed stays.
 
 ### Progress
 
-- **Josh's streak.** A day counts when you log a meal or a workout. Missing a day only pauses the streak; it never resets. Josh grows at 5, 15, 30, 45, 60 and 90 days. His body changes through four builds (cub, toned, strong, beast), and each of the seven looks has its own pose: a wave, a dumbbell, a flex, hands on hips, punches, a flex with a hand on his hip, and beast mode flexing both arms in sparkles.
-- **Calendar:**
-  - Days logged show Josh's fiery eyes; days missed get a grey dot ("no log, no guilt").
-  - Tap any day and Josh says in a speech bubble how it went, over that day's goals.
+- **The road to day 60.** A day counts when you log a meal or a workout. Missing a day only pauses the streak; it never resets.
+  - Josh stands on the road at today's day, with marks at 5, 10, 21, 30 and 60. Hold him and drag him along it, and it says when you'd get there.
+  - Jeet waits at the end, half see-through. On day 60 Josh comes in with sunglasses and a suitcase, they high-five, and he's off on his break. The app turns into Jeet's: his face, his tall letters, and a new road to day 365.
+- **Calendar.** Days logged and days missed ("no guilt"). Tap any day to see how it went, over that day's goals.
 - **Weight trend.** The last 12 weeks, with the 7-day average line, in plain words ("1.2 kg down since 3 September").
 
 ### Account and privacy
@@ -144,24 +136,21 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 - **Crash reports** carry where the app broke and the phone model, never meals or the email address, and can be switched off in the account sheet. They need Firebase set up, as described in [What's left](#whats-left).
 - **Legal pages.** Privacy and terms are linked from the app, and the app says it isn't medical advice.
 
-### Josh, and how it feels
+### Josh and Jeet, and how it feels
 
-- **Josh** is our own 3D panda cub in AURA's orange sweatband, wristbands and white sneakers.
-  - He's modelled, animated and rendered in Blender by one script (`app/tool/josh3d/build_josh.py`). The app plays the renders as small animated WebP clips: about 6 MB for all 42.
-  - Moves for each place: he coaches with a clipboard on Today and Food, punches the air on workout days, lifts as you work a set and jumps for every one you finish, walks on active rest days and sleeps on rest days, with Z's.
-  - Seven looks that grow with the streak, each with its own pose on Progress.
-  - He's never sad or cross.
-  - He moves for a few seconds when a tab opens, or when you log something, then finishes what he's doing and rests on his feet, so he doesn't drain the battery. Only the frame on show is decoded, so a clip costs one frame of memory.
+- **Josh and Jeet are drawn live**, not played back from pictures. One small program on the phone's graphics chip (`app/shaders/buddy.glsl`) draws each of them as a single soft shape: body, arms, legs, face and shade.
+  - Their bodies were measured from models built in Blender. Everything they do is springs and jumps worked out on the phone, so they squash, stretch, overshoot and settle, and no two moves look the same.
+  - Their hands reach real things: the edge they hold, the bar they pull, each other.
+  - They watch your finger, blink, glance about, and nod off on rest days.
+  - They're as sharp as the phone can draw without dropping a frame: the app times one of them as it starts, and keeps watching. They draw half as often when they're only breathing, and rest after a minute with no touch. If a phone can't draw them, the app works without them.
 - **The look:**
-  - A soft near-black with bright cards in orange, mint, sky, lilac and yellow.
-  - DM Sans for text and Barlow Condensed for headlines, bundled so every phone shows the same font.
+  - White, with pale ice cards. Electric blue is for what you tap, what you've picked, page titles and the numbers that matter.
+  - Josh's letters are wide, and Jeet's (and every number) are tall, both cut from Anybody. Reading text is Anek Latin. All of it is bundled.
   - Every text colour passes WCAG AA contrast.
-- **Motion:**
-  - The orange tab pill slides between tabs, and you can drag it.
-  - Cards rise in one after another, numbers count up, and rings and bars fill.
-  - The weight line draws itself in, and buttons press in under your finger.
-  - Haptics on logs and tab changes.
-  - With "reduce animations" on, everything stands still.
+- **Motion:** fast and bouncy, and it always gets out of the way.
+  - The blue tab pill slides between tabs, and you can drag it. Rings, bars and numbers count up, and buttons give under your finger.
+  - Haptics on logs, knocks and tab changes.
+  - With "remove animations" on, everything is shown where it settles.
 - **Large text.** Every screen is checked at 1.3× text size.
 
 ## Architecture
@@ -200,8 +189,9 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 - **Layers:**
   - `features/` holds the screens.
   - `data/` holds the repositories: profile, log, food, workout and account.
+  - `buddies/` holds Josh and Jeet: their bodies, springs, moves and scenes, the stages they stand on, and drawing them.
   - `services/` holds the rules as plain, tested Dart: targets, goals, coach lines, workout plans, the step bridge and the export.
-  - `widgets/` holds the shared pieces: Josh, cards, motion, the portion picker.
+  - `widgets/` holds the shared pieces: keys, cards, sheets, wheels, icons and motion.
 - **Food search** runs in memory over the bundled catalogue. It tries exact matches first, then Hinglish spelling folded (`foldSpelling`), then near misses (`editDistance`), each worked out once per food.
 - **Native Android.**
   - `MainActivity.kt` shares export files through a `FileProvider`.
@@ -246,24 +236,30 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 app/                         the Flutter app (more in app/README.md)
 ├── lib/
 │   ├── core/                theme, router, links, error reporting, formatting
+│   ├── buddies/             Josh and Jeet: bodies, springs, moves, scenes
 │   ├── data/                Drift tables, repositories, sync engine
-│   ├── features/            opening, intro, onboarding, targets, account,
-│   │                        shell (tabs), today, food, nutrition (logger),
-│   │                        train, progress
+│   ├── features/            opening (every start), story (the first one, the
+│   │                        questions and day 60), targets, account, shell
+│   │                        (tabs), today, food, nutrition (logger), train,
+│   │                        progress
 │   ├── services/            targets, goals, coach rules, workouts, steps, export
-│   ├── widgets/             Josh, bright cards, motion, portion picker
+│   ├── widgets/             keys, cards, sheets, wheels, icons, motion
 │   └── models/options.dart  every fixed choice, stored as the server allows
 ├── android/                 MainActivity.kt, StepCounter.kt, signing, R8 rules
-├── assets/                  foods.json, fonts and their licences
+├── assets/                  foods.json, fonts and their licences, the light
+│                            on Josh and Jeet, the treadmill
+├── shaders/                 the program that draws Josh and Jeet, in a version
+│                            for each, and for what they carry
 ├── test/                    unit, database, migration and widget tests
-└── tool/                    food catalogue generator, screenshots, icon, Josh
-                             sheet, the opening's frames
+└── tool/                    food catalogue generator, screenshots, the
+                             opening's frames, icon, fonts
 supabase/
 ├── migrations/              the schema and catalogue, one SQL file per change
 ├── functions/               parse-meal, delete-account, shared Gemini adapter
 └── tests/                   security, sync and catalogue checks, Postgres shim
 frontend/                    the website: landing, privacy, terms, account deletion
 docs/                        the PRD and decision records
+design/                      the Blender renders of the app's first mascot
 ```
 
 ## Run, test and build
@@ -276,6 +272,7 @@ flutter pub get
 flutter run --dart-define-from-file=env/supabase.json    # a phone or an emulator
 flutter test                                             # every test, no network
 flutter test tool/screenshots_test.dart                  # every screen to build/screenshots/
+flutter test tool/story_frames_test.dart                 # the opening, frame by frame, to build/story/
 ```
 
 To install on a phone, or send to a tester, build an APK:

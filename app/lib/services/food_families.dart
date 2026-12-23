@@ -22,7 +22,7 @@ class FamilyGroup {
 enum DishBuilder {
   omelette(
     'Build your omelette',
-    'Eggs and whites, what went in, and what it\'s cooked in',
+    'Eggs and whites, what went in, and what it’s cooked in',
   ),
   chicken(
     'Build your chicken',

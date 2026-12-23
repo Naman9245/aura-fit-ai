@@ -1,34 +1,55 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
-import 'package:aurafit/core/error_reporter.dart';
+import 'package:aurafit/buddies/art.dart';
+import 'package:aurafit/buddies/buddy.dart';
+import 'package:aurafit/buddies/maths.dart';
+import 'package:aurafit/buddies/moves.dart';
+import 'package:aurafit/buddies/play.dart';
+import 'package:aurafit/buddies/shape.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
-import 'package:aurafit/features/opening/goo.dart';
-import 'package:aurafit/features/opening/opening_timeline.dart';
-import 'package:aurafit/widgets/josh_clips.dart';
-import 'package:aurafit/widgets/josh_player.dart';
+import 'package:aurafit/features/opening/shutter.dart';
+import 'package:aurafit/features/story/story_words.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+// Every start of the app: the dot from the phone's launch screen jumps,
+// lands as Josh (or Jeet, once he's taken over), and he pulls the app down.
 
 /// The starting dot's radius on screen, in logical pixels. The phone's own
 /// launch screen shows the same dot (res/drawable/launch_dot.xml), so the
 /// hand-over to the app doesn't show.
 const openingDotRadius = 11.0;
 
-/// Asks a playing opening to get out of the way: the home-screen widget
-/// opened the app to do something.
-final openingSkipProvider = NotifierProvider<OpeningSkip, int>(OpeningSkip.new);
+/// Which version of the opening plays as the app starts.
+enum OpeningCut {
+  /// The day's first open: with the app's name, and two heaves.
+  full,
 
-class OpeningSkip extends Notifier<int> {
-  @override
-  int build() => 0;
+  /// Every other open: he lands, jumps and pulls, in about a second and a
+  /// half.
+  quick,
+}
 
-  void now() => state++;
+/// What plays as the app starts, and who's in it.
+@immutable
+class Opening {
+  const Opening(this.cut, [this.who = Who.josh]);
+
+  final OpeningCut cut;
+  final Who who;
+
+  /// The app coming down like a shutter, once.
+  Shutter shutter() {
+    final stage = OpeningStage(who, cut: cut);
+    return Shutter(
+      stage: stage,
+      play: stage.begin,
+      behind: OpeningName(shown: stage.named),
+    );
+  }
 }
 
 /// The full opening on the day's first open, the quick one after it.
@@ -40,491 +61,205 @@ String _dayKey(DateTime day) =>
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
-// Named afresh with the logo, so the first open after that update plays
-// the full opening even if the old one already played that day.
-const _lastFullKey = 'opening.full_logo_day';
+// Named afresh with each new opening, so the first start after an update
+// plays all of it even if the old one already played that day.
+const _lastFullKey = 'opening.full_shutter_day';
 
 /// Which opening to play as the app starts, remembering a full one. It
 /// never holds the app up: if the phone's settings can't be read quickly,
 /// the quick one plays.
-Future<OpeningCut> openingCutForToday() async {
+Future<Opening> openingForToday() async {
+  const patience = Duration(milliseconds: 400);
   try {
-    final settings = SharedPreferencesAsync();
+    final settings = await SharedPreferences.getInstance().timeout(patience);
     final now = clock.now();
-    final last = await settings
-        .getString(_lastFullKey)
-        .timeout(const Duration(milliseconds: 400));
-    final cut = openingCutFor(now, lastFullDay: last);
+    final cut = openingCutFor(
+      now,
+      lastFullDay: settings.getString(_lastFullKey),
+    );
     if (cut == OpeningCut.full) {
       settings.setString(_lastFullKey, _dayKey(now)).ignore();
     }
-    return cut;
+    // Once Josh has said goodbye, Jeet does the pulling.
+    final jeet = settings.getBool('handover_seen') ?? false;
+    return Opening(cut, jeet ? Who.jeet : Who.josh);
   } on Object catch (error) {
     debugPrint('AURA: the quick opening plays (${error.runtimeType})');
-    return OpeningCut.quick;
+    return const Opening(OpeningCut.quick);
   }
 }
 
-/// Plays the opening over the app as it starts, then gets out of the way.
-///
-/// The app builds underneath while it plays, so it adds no wait. A tap
-/// skips it, and with the phone set to remove animations it doesn't play.
-class OpeningOverlay extends ConsumerStatefulWidget {
-  const OpeningOverlay({super.key, required this.cut, required this.child});
+/// The dot, then whoever it turns into, then the pull.
+class OpeningStage extends ShutterStage {
+  OpeningStage(Who who, {required this.cut, super.random}) {
+    buddy = Buddy(who, random: random)..visible = false;
+    play.who = [buddy];
+  }
 
   final OpeningCut cut;
+  late final Buddy buddy;
 
-  /// The app.
-  final Widget child;
+  /// The app's name is up.
+  final ValueNotifier<bool> named = ValueNotifier(false);
 
-  @override
-  ConsumerState<OpeningOverlay> createState() => _OpeningOverlayState();
-}
+  /// The dot's height over the floor in pixels, its size, and how squashed
+  /// it is. Until it moves it's where the launch screen left it, from the
+  /// very first frame. No size: it isn't there.
+  double? _dotY;
+  double _dotR = openingDotRadius;
+  double _dotFlat = 1;
 
-class _OpeningOverlayState extends ConsumerState<OpeningOverlay>
-    with TickerProviderStateMixin {
-  /// The most it moves on in one frame. The app builds underneath as it
-  /// starts, so the first frames can be slow; on a slow frame the opening
-  /// slows down for a moment instead of skipping part of itself.
-  static const _longestStep = 1 / 30;
-
-  /// How far through it is, 0 to 1: set by [_tick], not animated itself.
-  late final AnimationController _play = AnimationController(vsync: this);
-  late final Ticker _clock = createTicker(_tick);
-  Duration _lastTick = Duration.zero;
-  double _seconds = 0;
-  late final AnimationController _fade = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 200),
-    value: 1,
-  );
-  bool _over = false;
-
-  /// Josh's frame on show, once his clip is decoding.
-  final _josh = ValueNotifier<ui.Image?>(null);
-  JoshStepper? _stepper;
+  double get _floor => (h * 0.685).roundToDouble();
+  double get _start => _floor - h / 2;
+  double get _ppm => math.min(190 * u, h * 0.215);
 
   @override
-  void initState() {
-    super.initState();
-    ref.listenManual(openingSkipProvider, (_, _) => _skip());
-    _clock.start();
-    // Decoding starts now; he isn't needed until the logo has played.
-    final clip = openingJoshClip(widget.cut);
-    JoshFrames.codec(clip).then(
-      (codec) {
-        if (_over || !mounted) {
-          codec.dispose();
-          return;
-        }
-        final stepper = JoshStepper(codec, clip.frames)..want(0);
-        stepper.image.addListener(() => _josh.value = stepper.image.value);
-        _stepper = stepper;
-      },
-      onError: (Object error, StackTrace stack) {
-        // He's then drawn as the cream shape the dots made.
-        reportAuraError(error, stack, where: 'opening_josh');
-      },
-    );
+  Lens get lens => Lens(ox: w / 2, oy: _floor, ppm: _ppm);
+
+  void begin() {
+    play.go(_scene());
+    wake();
   }
 
-  void _tick(Duration elapsed) {
-    final step = (elapsed - _lastTick).inMicroseconds / 1e6;
-    _lastTick = elapsed;
-    _seconds += math.min(step, _longestStep);
-    final total = widget.cut.seconds;
-    _play.value = (_seconds / total).clamp(0.0, 1.0);
-    final frame = openingFrame(widget.cut, _seconds, dot: 1);
-    if (frame.colour > 0) {
-      _stepper?.want(openingJoshClip(widget.cut).frameAt(frame.joshSeconds));
+  Scene _scene() sync* {
+    final full = cut == OpeningCut.full;
+    final c = buddy;
+    // It starts where the launch screen left it: the middle of the screen.
+    final start = _start;
+    // It waits for the phone to fade its launch screen away, or there would
+    // be two of them for a moment.
+    yield full ? 0.24 : 0.17;
+    // And for him, or nobody would land: the first start after an update has
+    // to build his drawing. But it never waits long.
+    final late = play.t + 1.5;
+    yield () => !BuddyArt.pending || play.t > late;
+    for (var t = 0.0; t < 0.09; t += 1 / 240) {
+      _dotFlat = lerp(1, 0.66, t / 0.09);
+      yield 1 / 240;
     }
-    if (_seconds >= total) _finish();
+    // Up, over and down, coming nearer all the way.
+    final up = 0.085 * h;
+    final g = 7.2 * h;
+    final speed = math.sqrt(2 * g * up);
+    final time = speed / g + math.sqrt(2 * (up + start) / g);
+    for (var t = 0.0; t < time; t += 1 / 240) {
+      _dotY = start + speed * t - g * t * t / 2;
+      _dotR = lerp(openingDotRadius, 0.23 * _ppm, math.pow(t / time, 1.6) + 0);
+      final v = (speed - g * t).abs() / speed;
+      _dotFlat = 1 + 0.16 * math.min(v, 1.6);
+      yield 1 / 240;
+    }
+
+    // It lands as him: flat as a puddle, then springing up out of it.
+    _dotR = 0;
+    c.visible = true;
+    c
+      ..arms(Arms.up)
+      ..mouth(Mouth.laugh)
+      ..snap();
+    c.sp.squash
+      ..set(0.46)
+      ..t = 1
+      ..asBefore();
+    c.sp.width
+      ..set(1.24)
+      ..to(1, 22, 0.36);
+    fx
+      ..land(0, 0, 1.25)
+      ..puff(0, 0, 6);
+    shake(0.55);
+    thump();
+    yield full ? 0.16 : 0.13;
+    if (full) {
+      named.value = true;
+      c.eyes(Eyes.happy);
+      yield* hop(
+        c,
+        h: 0.20,
+        pre: 0.05,
+        k: 0.80,
+        arms: Arms.high,
+        end: Arms.up,
+        fx: fx,
+      );
+      yield 0.18;
+      c
+        ..eyes(Eyes.open)
+        ..blink(0.05)
+        ..mouth(Mouth.smile)
+        ..arms(Arms.down, w: 18, z: 0.4);
+      yield 0.14;
+    }
+    yield* haul(c, heaves: full ? 1 : 0);
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _over = true;
-      _clock.stop();
-    }
-  }
-
-  void _skip() {
-    if (_over || _fade.isAnimating) return;
-    _fade.reverse().then((_) => _finish());
-  }
-
-  void _finish() {
-    if (_over || !mounted) return;
-    _clock.stop();
-    setState(() => _over = true);
+  void paintFront(Canvas canvas, Lens lens) {
+    if (_dotR <= 0 || size.isEmpty) return;
+    final r = _dotR;
+    canvas
+      ..save()
+      ..translate(w / 2, _floor - (_dotY ?? _start))
+      ..scale(1 / math.sqrt(_dotFlat), _dotFlat)
+      ..drawCircle(Offset.zero, r, Paint()..color = AuraColors.volt)
+      ..restore();
   }
 
   @override
   void dispose() {
-    _stepper?.dispose();
-    _josh.dispose();
-    _clock.dispose();
-    _play.dispose();
-    _fade.dispose();
+    named.dispose();
     super.dispose();
   }
+}
+
+/// "AURA", as wide as the screen, over whoever's there.
+class OpeningName extends StatelessWidget {
+  const OpeningName({super.key, required this.shown});
+
+  final ValueListenable<bool> shown;
 
   @override
   Widget build(BuildContext context) {
-    // Always a Stack, so the app underneath is never rebuilt from scratch.
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        ExcludeSemantics(excluding: !_over, child: widget.child),
-        if (!_over)
-          FadeTransition(
-            opacity: _fade,
-            child: Semantics(
-              container: true,
-              label: 'AURA FIT AI is opening',
-              onTapHint: 'skip',
-              onTap: _skip,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                excludeFromSemantics: true,
-                onTap: _skip,
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: OpeningPainter(
-                      cut: widget.cut,
-                      time: _play,
-                      josh: _josh,
+    final size = MediaQuery.sizeOf(context);
+    final letters = AuraType.fit(
+      'AURA',
+      AuraType.wide,
+      width: size.width - 44,
+      max: 150,
+    );
+    return Padding(
+      padding: EdgeInsets.only(top: size.height * 0.15),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ValueListenableBuilder(
+          valueListenable: shown,
+          builder: (context, shown, _) => !shown
+              ? const SizedBox.shrink()
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    BigWords(
+                      'AURA',
+                      style: AuraType.wide(
+                        letters,
+                        height: 1,
+                        color: AuraColors.volt,
+                      ),
                     ),
-                    child: const SizedBox.expand(),
-                  ),
+                    const SizedBox(height: 4),
+                    BigWords(
+                      'FIT AI',
+                      wait: const Duration(milliseconds: 90),
+                      style: AuraType.wide(
+                        letters * 0.30,
+                        height: 1.1,
+                        color: AuraColors.ink,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// Draws the opening at [time] (0 to 1) through [cut], full screen.
-/// Josh's clip in [cut]: a jump on the full opening, a happy bounce on the
-/// quick one.
-JoshClip openingJoshClip(OpeningCut cut) =>
-    heroClip(cut == OpeningCut.full ? JoshHero.jump : JoshHero.happy);
-
-class OpeningPainter extends CustomPainter {
-  OpeningPainter({required this.cut, required this.time, this.josh})
-    : super(repaint: Listenable.merge([time, josh]));
-
-  final OpeningCut cut;
-  final Animation<double> time;
-
-  /// Josh's frame on show, once his clip is decoding. Until then he's the
-  /// cream shape the dots made.
-  final ValueListenable<ui.Image?>? josh;
-
-  static const _ink = AuraColors.black;
-  static const _cream = AuraColors.paper;
-  static const _guide = AuraColors.faint;
-
-  /// Colour spreads out from Josh's nose.
-  static const _nose = Offset(100, 96);
-
-  /// Where Josh is drawn: his clip's frame, standing on the grid's floor.
-  static const _grid = Rect.fromLTWH(0, 0, 200, 230);
-
-  List<List<Offset>>? _dashes;
-  double _dashScale = 0;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // Pixels per unit of Josh's grid: he and the logo fill about half the
-    // width.
-    final scale = math.min(size.width * 0.56, 240.0) / 200;
-    final centre = size.center(Offset.zero);
-    final frame = openingFrame(
-      cut,
-      time.value * cut.seconds,
-      dot: openingDotRadius / scale,
-    );
-    if (frame.reveal > 0) {
-      _paintReveal(canvas, size, centre, frame.reveal);
-      return;
-    }
-
-    canvas
-      ..drawRect(Offset.zero & size, Paint()..color = _ink)
-      ..save()
-      ..translate(centre.dx, centre.dy)
-      ..scale(scale)
-      ..translate(-openingCentre.dx, -openingCentre.dy);
-    if (frame.guides > 0 && frame.guidesFade > 0) {
-      _paintGuides(canvas, scale, frame);
-    }
-    if (frame.shrink > 0) {
-      _paintShrinking(canvas, scale, frame);
-    } else {
-      _paintFigure(canvas, scale, frame);
-    }
-    canvas.restore();
-
-    if (frame.name > 0) _paintName(canvas, centre, scale, frame.name);
-  }
-
-  /// Josh turning cream and shrinking back into the dot.
-  void _paintShrinking(Canvas canvas, double scale, OpeningFrame frame) {
-    final size = 1 - Curves.easeInBack.transform(frame.shrink);
-    if (size > 0.01) {
-      canvas
-        ..save()
-        ..translate(openingCentre.dx, openingCentre.dy)
-        ..scale(size)
-        ..translate(-openingCentre.dx, -openingCentre.dy)
-        ..saveLayer(null, Paint());
-      _paintFigure(canvas, scale, frame);
-      canvas
-        ..drawPaint(
-          Paint()
-            ..color = _cream.withValues(alpha: _part(frame.shrink, 0, 0.5))
-            ..blendMode = BlendMode.srcATop,
-        )
-        ..restore()
-        ..restore();
-    }
-    final dot = _part(frame.shrink, 0.55, 1);
-    if (dot > 0) {
-      canvas.drawCircle(
-        openingCentre,
-        openingDotRadius / scale * dot,
-        Paint()..color = _cream,
-      );
-    }
-  }
-
-  /// The cream goo, and Josh in colour where the colour has reached.
-  void _paintFigure(Canvas canvas, double scale, OpeningFrame frame) {
-    final reached = Rect.fromCircle(center: _nose, radius: 150 * frame.colour);
-    if (frame.colour < 1) {
-      canvas.save();
-      if (frame.colour > 0) {
-        canvas.clipPath(
-          Path()
-            ..fillType = PathFillType.evenOdd
-            ..addRect(const Rect.fromLTWH(-1000, -1000, 3000, 3000))
-            ..addOval(reached),
-        );
-      }
-      _paintGoo(canvas, scale, frame);
-      canvas.restore();
-    }
-    if (frame.colour > 0) {
-      canvas.save();
-      if (frame.colour < 1) canvas.clipPath(Path()..addOval(reached));
-      _paintJosh(canvas);
-      canvas.restore();
-    }
-  }
-
-  void _paintJosh(Canvas canvas) {
-    final image = josh?.value;
-    if (image == null) return;
-    final source = Rect.fromLTWH(
-      0,
-      0,
-      image.width.toDouble(),
-      image.height.toDouble(),
-    );
-    final fitted = applyBoxFit(BoxFit.contain, source.size, _grid.size);
-    canvas.drawImageRect(
-      image,
-      source,
-      Alignment.bottomCenter.inscribe(fitted.destination, _grid),
-      Paint()..filterQuality = FilterQuality.medium,
-    );
-  }
-
-  void _paintGoo(Canvas canvas, double scale, OpeningFrame frame) {
-    final blobs = frame.blobs;
-    Paint cream(double alpha) =>
-        Paint()..color = _cream.withValues(alpha: alpha);
-
-    if (frame.arms > 0) {
-      for (final MapEntry(key: hand, value: shoulder)
-          in openingShoulders.entries) {
-        final blob = blobs[hand.index];
-        canvas.drawLine(
-          shoulder,
-          blob.at,
-          cream(blob.fill)
-            ..strokeWidth = openingArmWidth * frame.arms
-            ..strokeCap = StrokeCap.round,
-        );
-      }
-    }
-    for (var i = 0; i < openingLinks.length; i++) {
-      if (frame.links[i] <= 0) continue;
-      final (a, b) = openingLinks[i];
-      final from = blobs[a];
-      final to = blobs[b];
-      final neck = gooBridge(
-        from.at,
-        from.radius,
-        to.at,
-        to.radius,
-        stick: frame.links[i],
-      );
-      if (neck != null) {
-        canvas.drawPath(neck, cream(math.min(from.fill, to.fill)));
-      }
-    }
-    for (final blob in blobs) {
-      canvas.drawCircle(blob.at, blob.radius, cream(blob.fill));
-      if (blob.outline > 0) {
-        canvas.drawCircle(
-          blob.at,
-          blob.radius,
-          cream(blob.outline)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.3 / scale,
-        );
-      }
-    }
-  }
-
-  /// The sketch's dashed guide lines, drawn on as [OpeningFrame.guides]
-  /// grows.
-  void _paintGuides(Canvas canvas, double scale, OpeningFrame frame) {
-    final points = <double>[];
-    for (final dashes in _guideDashes(scale)) {
-      final shown = (dashes.length ~/ 2 * frame.guides).ceil() * 2;
-      for (final point in dashes.take(shown)) {
-        points
-          ..add(point.dx)
-          ..add(point.dy);
-      }
-    }
-    canvas.drawRawPoints(
-      ui.PointMode.lines,
-      Float32List.fromList(points),
-      Paint()
-        ..color = _guide.withValues(alpha: 0.8 * frame.guidesFade)
-        ..strokeWidth = 1 / scale,
-    );
-  }
-
-  /// Each guide as dashes, start and end points in turn, in the order
-  /// they're drawn on.
-  List<List<Offset>> _guideDashes(double scale) {
-    final cached = _dashes;
-    if (cached != null && _dashScale == scale) return cached;
-    final dash = 4 / scale;
-    final step = 8 / scale;
-    List<Offset> line(Offset a, Offset b) {
-      final length = (b - a).distance;
-      final along = (b - a) / length;
-      return [
-        for (var s = 0.0; s < length; s += step) ...[
-          a + along * s,
-          a + along * math.min(s + dash, length),
-        ],
-      ];
-    }
-
-    List<Offset> ring(Offset c, double r) => [
-      // From the top, clockwise.
-      for (var s = 0.0; s < 2 * math.pi * r; s += step) ...[
-        c + Offset.fromDirection(-math.pi / 2 + s / r, r),
-        c + Offset.fromDirection(-math.pi / 2 + (s + dash) / r, r),
-      ],
-    ];
-
-    // As in a logo's construction drawing: a cross through the middle, a
-    // ring round the outside and one round the middle.
-    const c = openingCentre;
-    _dashScale = scale;
-    return _dashes = [
-      line(c + const Offset(0, -122), c + const Offset(0, 122)),
-      line(c + const Offset(-122, 0), c + const Offset(122, 0)),
-      ring(c, OpeningLogo.ring + OpeningLogo.dot + 3),
-      ring(c, OpeningLogo.inner + OpeningLogo.dot + 2),
-    ];
-  }
-
-  /// "AURA", and "FIT AI" under it, rising in below the logo and Josh.
-  void _paintName(Canvas canvas, Offset centre, double scale, double shown) {
-    final rise = 16 * (1 - Curves.easeOutCubic.transform(shown));
-    final top = centre.dy + 122 * scale + 12 + rise;
-    final word = TextPainter(
-      text: TextSpan(
-        text: 'AURA',
-        style: AuraType.display(
-          46,
-          color: _cream.withValues(alpha: shown),
-        ).copyWith(letterSpacing: 4),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final line = TextPainter(
-      text: TextSpan(
-        text: 'FIT AI',
-        style: TextStyle(
-          fontFamily: 'DMSans',
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 6,
-          color: AuraColors.accent.withValues(alpha: shown),
         ),
       ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    // Letter spacing trails the last letter too, so half of it comes off.
-    word.paint(canvas, Offset(centre.dx - (word.width - 4) / 2, top));
-    line.paint(
-      canvas,
-      Offset(centre.dx - (line.width - 6) / 2, top + word.height + 6),
     );
-    word.dispose();
-    line.dispose();
   }
-
-  /// The dot opening into a ring that grows past the screen's corners,
-  /// showing the app inside it.
-  void _paintReveal(Canvas canvas, Size size, Offset centre, double reveal) {
-    final corner = size.center(Offset.zero).distance;
-    final outer =
-        openingDotRadius + Curves.easeInCubic.transform(reveal) * corner;
-    final rim = openingDotRadius * (1 - reveal);
-    final hole = Rect.fromCircle(
-      center: centre,
-      radius: math.max(0, outer - rim),
-    );
-    canvas.drawPath(
-      Path()
-        ..fillType = PathFillType.evenOdd
-        ..addRect(Offset.zero & size)
-        ..addOval(hole),
-      Paint()..color = _ink,
-    );
-    if (rim > 0) {
-      canvas.drawPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addOval(Rect.fromCircle(center: centre, radius: outer))
-          ..addOval(hole),
-        Paint()
-          ..color = _cream.withValues(
-            alpha: 1 - Curves.easeIn.transform(reveal),
-          ),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(OpeningPainter old) =>
-      old.cut != cut || old.time != time || old.josh != josh;
 }
-
-double _part(double t, double from, double to) =>
-    ((t - from) / (to - from)).clamp(0.0, 1.0);

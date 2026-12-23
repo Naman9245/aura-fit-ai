@@ -3,13 +3,13 @@
      opening's starting dot in the middle, where the app picks it up
      (openingDotRadius in lib/features/opening/opening.dart). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/aura_black" />
+    <item android:drawable="@color/aura_page" />
     <item
         android:width="22dp"
         android:height="22dp"
         android:gravity="center">
         <shape android:shape="oval">
-            <solid android:color="@color/aura_paper" />
+            <solid android:color="@color/aura_volt" />
         </shape>
     </item>
 </layer-list>

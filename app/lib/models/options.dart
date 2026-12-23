@@ -140,11 +140,11 @@ enum Meal implements StoredOption {
   final String label;
 }
 
-/// How much oil or ghee a dish was made with (PRD N9).
+/// How much oil or butter a dish was made with (PRD N9).
 enum OilLevel implements StoredOption {
-  low('low', 'No ghee / low oil'),
+  low('low', 'Low / no oil'),
   home('home', 'Home style'),
-  extra('extra', 'Extra ghee / restaurant');
+  extra('extra', 'Extra oil, or a restaurant’s');
 
   const OilLevel(this.storage, this.label);
 

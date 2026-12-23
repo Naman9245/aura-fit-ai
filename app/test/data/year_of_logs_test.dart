@@ -133,7 +133,7 @@ void main() {
       'recent dishes': () => logs.watchRecentFoods().first,
       'last portions': () => logs.watchLastPortions().first,
       'usual lunch': () => logs.watchUsualFoods(Meal.lunch).first,
-      'this week\'s workouts': () => workouts
+      'this week’s workouts': () => workouts
           .watchBetween(monday, monday.add(const Duration(days: 6)))
           .first,
       'workout days': () => workouts.watchWorkoutDays().first,

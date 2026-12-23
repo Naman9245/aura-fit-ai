@@ -1,9 +1,11 @@
+import 'package:aurafit/buddies/shape.dart';
 import 'package:aurafit/data/db/app_database.dart';
-import 'package:aurafit/features/progress/progress_screen.dart';
+import 'package:aurafit/features/progress/road.dart';
 import 'package:aurafit/features/progress/streak.dart';
-import 'package:aurafit/services/coach_rules.dart';
-import 'package:aurafit/widgets/josh.dart';
+import 'package:aurafit/features/progress/weight_trend.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 WeightLogRow _weighIn(DateTime day, double kg) => WeightLogRow(
   dirty: false,
@@ -31,54 +33,66 @@ void main() {
     );
   });
 
-  test('Josh says how far his next stage is, and never resets', () {
-    expect(streakTitle(0), 'DAY 1');
-    expect(streakTitle(24), '24-DAY STREAK');
-    expect(streakLine(0), startsWith('Log a meal and Josh starts growing'));
-    expect(
-      streakLine(4),
-      'Josh is a cub. 1 more day logged and he picks up his first dumbbell.',
+  group('who\'s here', () {
+    ProviderContainer container(int days) {
+      final container = ProviderContainer(
+        overrides: [streakProvider.overrideWithValue(days)],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    test(
+      'Josh until day 60; then he says goodbye once, and Jeet stays',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        expect(container(0).read(whoProvider), Who.josh);
+        expect(container(59).read(whoProvider), Who.josh);
+        expect(container(59).read(handoverDueProvider), isFalse);
+
+        final sixty = container(60)..listen(whoProvider, (_, _) {});
+        await pumpEventQueue();
+        expect(sixty.read(handoverDueProvider), isTrue);
+        expect(sixty.read(whoProvider), Who.josh, reason: 'not gone yet');
+
+        await sixty.read(handoverProvider.notifier).finish();
+        expect(sixty.read(handoverDueProvider), isFalse);
+        expect(sixty.read(whoProvider), Who.jeet);
+
+        // The next time the app opens, he's still here.
+        final later = container(61)..listen(whoProvider, (_, _) {});
+        await pumpEventQueue();
+        expect(later.read(whoProvider), Who.jeet);
+        expect(later.read(handoverDueProvider), isFalse);
+      },
     );
-    expect(
-      streakLine(5),
-      'Josh is lifting. 10 more days and his arms get stronger.',
-    );
-    expect(streakLine(30), 'Josh is fit. 15 more days and his abs show.');
-    expect(streakLine(60), 'Josh is nearly there. 30 more days to beast mode.');
-    expect(streakLine(90), startsWith('Beast mode.'));
-    expect(nextStageAt(0), 5);
-    expect(nextStageAt(14), 15);
-    expect(nextStageAt(89), 90);
-    expect(nextStageAt(90), isNull);
+
+    test('the streak you go for is kept', () async {
+      SharedPreferences.setMockInitialValues({});
+      final first = container(3);
+      expect(first.read(streakGoalProvider), StreakGoal.usual);
+      await first.read(streakGoalProvider.notifier).set(60);
+
+      final next = container(3)..listen(streakGoalProvider, (_, _) {});
+      await pumpEventQueue();
+      expect(next.read(streakGoalProvider), 60);
+      expect(StreakGoal.choices, contains(StreakGoal.usual));
+    });
   });
 
-  test('Josh is never cross: calm when the day needs a second look', () {
-    const fine = CalmFeedback(tone: CalmTone.neutral, message: '');
-    const amber = CalmFeedback(tone: CalmTone.amber, message: '');
-    JoshMood mood({
-      CalmFeedback feedback = fine,
-      bool isToday = true,
-      int hour = 13,
-      int meals = 2,
-      double protein = 40,
-    }) => todayMood(
-      feedback: feedback,
-      isToday: isToday,
-      hour: hour,
-      mealCount: meals,
-      proteinEatenG: protein,
-      proteinTargetG: 100,
-    );
-
-    expect(mood(), JoshMood.fired);
-    expect(mood(meals: 0, protein: 0), JoshMood.happy);
-    expect(mood(protein: 100), JoshMood.proud);
-    expect(mood(feedback: amber), JoshMood.calm);
-    expect(mood(isToday: false), JoshMood.calm);
-    expect(mood(hour: 23), JoshMood.sleepy);
-    expect(todayGreeting(isToday: true, hour: 9), 'GOOD MORNING');
-    expect(todayGreeting(isToday: true, hour: 19), 'GOOD EVENING');
-    expect(todayGreeting(isToday: false, hour: 9), 'YESTERDAY');
+  test('the road goes through every mark, there and back', () {
+    for (final who in Who.values) {
+      final road = RoadShape(360, who);
+      final marks = who == Who.josh ? joshRoad : jeetRoad;
+      expect(road.nodes.keys, containsAll(marks));
+      var before = -1.0;
+      for (final day in [for (var d = marks.first; d <= marks.last; d++) d]) {
+        final along = road.alongFor(day);
+        expect(along, greaterThan(before), reason: '${who.name}, day $day');
+        expect(road.dayAt(along), day);
+        before = along;
+      }
+    }
   });
 
   test('the weight trend averages each week, in plain words', () {

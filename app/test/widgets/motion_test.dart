@@ -68,8 +68,9 @@ void main() {
   });
 
   test('amounts read naturally', () {
-    expect(portionLabel(1, 'katori'), '1 katori');
-    expect(portionLabel(2, 'katori'), '2 katori');
+    // The catalogue's own words, in English anyone knows.
+    expect(portionLabel(1, 'katori'), '1 small bowl');
+    expect(portionLabel(2, 'katori'), '2 small bowls');
     expect(portionLabel(2, 'piece'), '2 pieces');
     expect(portionLabel(2, 'egg + gravy'), '2 eggs + gravy');
     expect(portionLabel(3, 'potato + gravy'), '3 potatoes + gravy');
@@ -79,10 +80,11 @@ void main() {
     expect(portionLabel(1, 'medium paratha'), '1 medium paratha');
     expect(portionLabel(2, 'medium paratha'), '2 medium parathas');
     expect(portionLabel(3, 'small roti'), '3 small rotis');
-    expect(portionLabel(2, 'small katori'), '2 small katori');
+    expect(portionLabel(2, 'small katori'), '2 mini bowls');
+    expect(portionLabel(2, 'katori chopped'), '2 small bowls (chopped)');
     expect(portionLabel(2, 'medium piece + gravy'), '2 medium pieces + gravy');
-    expect(portionLabel(2, 'cutting glass'), '2 cutting glasses');
-    expect(portionLabel(2, 'bowl dry'), '2 bowl dry');
+    expect(portionLabel(2, 'cutting glass'), '2 small glasses');
+    expect(portionLabel(2, 'bowl dry'), '2 bowls (dry)');
     expect(portionLabel(2, 'vada pav'), '2 vada pav');
     expect(portionLabel(2, 'bunch'), '2 bunches');
     expect(portionLabel(150, 'g'), '150 g');

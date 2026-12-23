@@ -3,12 +3,19 @@ import 'package:flutter/material.dart';
 // The motion the whole app shares. All of it stands still when the phone
 // asks for less motion, and none of it repeats for ever, so screens settle.
 
+/// The page's own curves: a quick settle, and a spring that goes a little
+/// past and comes back.
+abstract final class AuraCurves {
+  static const out = Cubic(0.2, 0.8, 0.2, 1);
+  static const spring = Cubic(0.3, 1.5, 0.5, 1);
+}
+
 /// Whether the phone asks for less motion.
 bool motionOff(BuildContext context) =>
     MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
-/// Shrinks a little under the finger, so a tap feels like a press. It only
-/// listens, so taps still reach the button or card inside.
+/// Gives under the finger and springs back, so a tap feels like a press. It
+/// only listens, so taps still reach the button or card inside.
 class Pressable extends StatefulWidget {
   const Pressable({super.key, required this.child, this.enabled = true});
 
@@ -34,9 +41,9 @@ class _PressableState extends State<Pressable> {
       onPointerUp: (_) => _set(false),
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
-        scale: _down ? 0.96 : 1,
-        duration: const Duration(milliseconds: 110),
-        curve: Curves.easeOut,
+        scale: _down ? 0.95 : 1,
+        duration: Duration(milliseconds: _down ? 70 : 300),
+        curve: _down ? Curves.easeOut : AuraCurves.spring,
         child: widget.child,
       ),
     );

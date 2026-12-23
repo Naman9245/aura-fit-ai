@@ -68,10 +68,10 @@ void main() {
         seed: (repo) => repo.saveProfile(_answers),
       );
       expect(find.text('TODAY'), findsOneWidget);
-      expect(find.text('DAY 1'), findsOneWidget);
-      expect(find.text('GOOD MORNING'), findsOneWidget);
-      expect(find.text("TODAY'S GOALS"), findsOneWidget);
-      expect(find.textContaining('4 goals today'), findsOneWidget);
+      expect(find.text('Sunday, 22 November'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('0-day streak')), findsOneWidget);
+      expect(find.text('Today’s goals'), findsOneWidget);
+      expect(find.text('0 of 4'), findsOneWidget);
 
       // Drag the pill from Today to Progress, and let go.
       Offset tab(String label) => tester.getCenter(
@@ -87,9 +87,9 @@ void main() {
 
       await _openTab(tester, 'Train');
       expect(find.text('TRAIN'), findsOneWidget);
-      expect(find.text('WHERE DO YOU TRAIN?'), findsOneWidget);
+      expect(find.text('Where do you train?'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('STEPS TODAY'),
+        find.text('Steps today'),
         200,
         scrollable: find
             .byWidgetPredicate(
@@ -98,7 +98,7 @@ void main() {
             .last,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('STEPS TODAY'));
+      await tester.tap(find.text('Steps today'));
       await tester.pumpAndSettle();
       expect(find.text('Steps walked'), findsOneWidget);
       await tester.tapAt(const Offset(20, 20));
@@ -114,8 +114,8 @@ void main() {
 
       await _openTab(tester, 'Food');
       expect(find.text('FOOD'), findsOneWidget);
-      await _scrollTo(tester, find.text('EATEN YESTERDAY'));
-      expect(find.text('EATEN YESTERDAY'), findsOneWidget);
+      await _scrollTo(tester, find.text('Eaten yesterday'));
+      expect(find.text('Eaten yesterday'), findsOneWidget);
     });
   });
 
@@ -136,16 +136,9 @@ void main() {
         },
       );
 
-      expect(find.text('3-DAY STREAK'), findsOneWidget);
-      expect(
-        find.text(
-          'Josh is a cub. 2 more days logged and he picks up his first '
-          'dumbbell.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.bySemanticsLabel(RegExp('^3-day streak')), findsOneWidget);
 
-      // Logged days have Josh's fiery eyes; the days between are no guilt.
+      // Every day says whether it was logged; the ones between are no guilt.
       expect(find.bySemanticsLabel('18 November: logged'), findsOneWidget);
       expect(find.bySemanticsLabel('19 November: no log'), findsOneWidget);
       expect(
@@ -157,23 +150,23 @@ void main() {
       expect(find.bySemanticsLabel('23 November'), findsOneWidget);
 
       // There's no month before the plan began, or after this one.
-      for (final icon in [
-        Icons.chevron_left_rounded,
-        Icons.chevron_right_rounded,
-      ]) {
+      for (final way in ['October', 'December']) {
         final button = tester.widget<IconButton>(
-          find.widgetWithIcon(IconButton, icon),
+          find.ancestor(
+            of: find.byTooltip(way),
+            matching: find.byType(IconButton),
+          ),
         );
         expect(button.onPressed, isNull);
       }
 
       // Tapping a day: Josh says how it went.
+      await tester.ensureVisible(find.bySemanticsLabel('18 November: logged'));
+      await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('18 November: logged'));
       await tester.pumpAndSettle();
-      expect(find.text('WEDNESDAY 18 NOVEMBER'), findsOneWidget);
-      expect(find.text("THAT DAY'S GOALS"), findsOneWidget);
-      expect(find.textContaining('new chance'), findsOneWidget);
-      Navigator.of(tester.element(find.text('WEDNESDAY 18 NOVEMBER'))).pop();
+      expect(find.text('Wednesday, 18 November'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Wednesday, 18 November'))).pop();
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('19 November: no log'));
       await tester.pumpAndSettle();
@@ -182,7 +175,6 @@ void main() {
       await tester.pumpAndSettle();
 
       await _scrollTo(tester, find.text('0.8 kg down since 8 November'));
-      expect(find.text('65.2 KG'), findsOneWidget);
       expect(
         find.bySemanticsLabel(
           'Weight trend: lowest 65.2 kg, highest 66 kg, latest 65.2 kg.',

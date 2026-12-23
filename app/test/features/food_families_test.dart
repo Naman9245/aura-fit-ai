@@ -21,8 +21,7 @@ Future<void> _seed(ProfileRepository repo) => repo.saveProfile(
   ),
 );
 
-Finder _search() =>
-    find.widgetWithText(TextField, 'Search Indian foods & staples');
+Finder _search() => find.widgetWithText(TextField, 'Search foods');
 
 Future<void> _openLogger(WidgetTester tester) async {
   await tester.tap(find.text('Log food'));
@@ -34,9 +33,12 @@ Future<void> _type(WidgetTester tester, String words) async {
   await tester.pumpAndSettle();
 }
 
-/// Closes the sheet showing [text].
-Future<void> _closeSheet(WidgetTester tester, String text) async {
-  Navigator.of(tester.element(find.text(text))).pop();
+/// The line under a family's name, on its sheet and nowhere else.
+Finder _familySheet() => find.textContaining('or build your own from');
+
+/// Closes the family's sheet.
+Future<void> _closeSheet(WidgetTester tester) async {
+  Navigator.of(tester.element(_familySheet())).pop();
   await tester.pumpAndSettle();
 }
 
@@ -80,8 +82,7 @@ void main() {
         await _type(tester, 'anda');
         await tester.tap(find.text('Eggs'));
         await tester.pumpAndSettle();
-        expect(find.text('EGGS'), findsOneWidget);
-        expect(find.text('JUST EGGS'), findsOneWidget);
+        expect(find.text('Just eggs'), findsOneWidget);
         await tester.tap(find.byTooltip('Add Boiled Whole Egg'));
         await tester.pumpAndSettle();
         expect(find.text('Added'), findsOneWidget);
@@ -89,25 +90,25 @@ void main() {
         // Build an omelette: 3 eggs, onion, in a teaspoon of oil.
         await tester.tap(find.text('Build your omelette'));
         await tester.pumpAndSettle();
-        expect(find.text('BUILD YOUR OMELETTE'), findsOneWidget);
+        expect(find.text('Whole eggs'), findsOneWidget);
         expect(
-          find.text('Saved as "Omelette: 2 eggs, plain, in 1 tsp oil"'),
+          find.text('Saved as “Omelette: 2 eggs, plain, in 1 tsp oil”'),
           findsOneWidget,
         );
         await tester.tap(find.byTooltip('More whole eggs'));
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(FilterChip, 'Onion'));
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Onion'));
         await tester.pumpAndSettle();
         expect(
-          find.text('Saved as "Omelette: 3 eggs, onion, in 1 tsp oil"'),
+          find.text('Saved as “Omelette: 3 eggs, onion, in 1 tsp oil”'),
           findsOneWidget,
         );
         await tester.tap(find.text('Add to breakfast'));
         await tester.pumpAndSettle();
         // Back on the eggs, with the omelette added too.
-        expect(find.text('EGGS'), findsOneWidget);
+        expect(_familySheet(), findsOneWidget);
         expect(find.text('Added'), findsNWidgets(2));
-        await _closeSheet(tester, 'EGGS');
+        await _closeSheet(tester);
 
         expect(find.text('2 added to breakfast'), findsOneWidget);
         await tester.tap(find.text('Done'));
@@ -135,7 +136,7 @@ void main() {
         await tester.tap(find.text('Build your omelette'));
         await tester.pumpAndSettle();
         expect(
-          find.text('Saved as "Omelette: 3 eggs, onion, in 1 tsp oil"'),
+          find.text('Saved as “Omelette: 3 eggs, onion, in 1 tsp oil”'),
           findsOneWidget,
         );
       });
@@ -152,7 +153,7 @@ void main() {
       expect(find.text('Chicken'), findsOneWidget);
       await tester.tap(find.text('Chicken'));
       await tester.pumpAndSettle();
-      expect(find.text('PLAIN & GRILLED'), findsOneWidget);
+      expect(find.text('Plain & grilled'), findsOneWidget);
       await tester.tap(find.text('Build your chicken'));
       await tester.pumpAndSettle();
 
@@ -164,13 +165,13 @@ void main() {
       await tester.tap(find.widgetWithText(ChoiceChip, 'No oil'));
       await tester.pumpAndSettle();
       expect(
-        find.text('Saved as "Chicken breast: 200 g raw, no oil"'),
+        find.text('Saved as “Chicken breast: 200 g raw, no oil”'),
         findsOneWidget,
       );
       expect(find.textContaining('about 146 g cooked'), findsOneWidget);
       await tester.tap(find.text('Add to breakfast'));
       await tester.pumpAndSettle();
-      await _closeSheet(tester, 'CHICKEN');
+      await _closeSheet(tester);
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
 
@@ -183,38 +184,37 @@ void main() {
     });
   });
 
-  testWidgets(
-    'the thali\'s protein row opens with the families the diet eats',
-    (tester) async {
-      await withClock(Clock.fixed(testNow), () async {
-        await pumpAura(tester, startAt: Routes.today, seed: _seed);
-        await _openLogger(tester);
-        await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Protein'));
-        await tester.tap(find.widgetWithText(ChoiceChip, 'Protein'));
-        await tester.pumpAndSettle();
-        // Vegetarian: paneer, not eggs or chicken.
-        expect(find.text('Paneer'), findsOneWidget);
-        expect(find.text('Eggs'), findsNothing);
-        expect(find.text('Chicken'), findsNothing);
-        expect(find.text('Soya Chunks Sabzi / Curry'), findsOneWidget);
-        // Paneer bhurji is inside the paneer card now.
-        expect(find.text('Paneer Bhurji'), findsNothing);
+  testWidgets('the thali’s protein row opens with the families the diet eats', (
+    tester,
+  ) async {
+    await withClock(Clock.fixed(testNow), () async {
+      await pumpAura(tester, startAt: Routes.today, seed: _seed);
+      await _openLogger(tester);
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Protein'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Protein'));
+      await tester.pumpAndSettle();
+      // Vegetarian: paneer, not eggs or chicken.
+      expect(find.text('Paneer'), findsOneWidget);
+      expect(find.text('Eggs'), findsNothing);
+      expect(find.text('Chicken'), findsNothing);
+      expect(find.text('Soya Chunks Sabzi / Curry'), findsOneWidget);
+      // Paneer bhurji is inside the paneer card now.
+      expect(find.text('Paneer Bhurji'), findsNothing);
 
-        await tester.tap(find.text('Paneer'));
-        await tester.pumpAndSettle();
-        expect(find.text('PANEER'), findsOneWidget);
-        await tester.scrollUntilVisible(
-          find.text('Paneer Bhurji'),
-          200,
-          scrollable: find
-              .descendant(
-                of: find.byType(BottomSheet),
-                matching: find.byType(Scrollable),
-              )
-              .first,
-        );
-        expect(find.text('Paneer Bhurji'), findsOneWidget);
-      });
-    },
-  );
+      await tester.tap(find.text('Paneer'));
+      await tester.pumpAndSettle();
+      expect(_familySheet(), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Paneer Bhurji'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(BottomSheet),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(find.text('Paneer Bhurji'), findsOneWidget);
+    });
+  });
 }

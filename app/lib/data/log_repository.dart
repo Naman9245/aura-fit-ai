@@ -565,7 +565,7 @@ class LogRepository {
     ];
     return logEntries(
       inputs,
-      summaryLabel: 'Repeated yesterday\'s ${meal.label.toLowerCase()}',
+      summaryLabel: 'Repeated yesterday’s ${meal.label.toLowerCase()}',
     );
   }
 

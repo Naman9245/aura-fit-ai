@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:aurafit/buddies/shape.dart';
 import 'package:aurafit/core/error_reporter.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/providers.dart';
+import 'package:aurafit/features/progress/streak.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -17,6 +19,7 @@ class WidgetNumbers {
     required this.kcalEaten,
     required this.proteinTarget,
     required this.proteinEaten,
+    this.who = Who.josh,
   });
 
   final DateTime day;
@@ -24,6 +27,9 @@ class WidgetNumbers {
   final int kcalEaten;
   final int proteinTarget;
   final int proteinEaten;
+
+  /// Who stands beside them.
+  final Who who;
 
   /// The day as the widget compares it with its own: 2026-11-29.
   String get dayKey =>
@@ -37,6 +43,7 @@ class WidgetNumbers {
     'kcalEaten': kcalEaten,
     'proteinTarget': proteinTarget,
     'proteinEaten': proteinEaten,
+    'who': who.name,
   };
 
   @override
@@ -46,11 +53,18 @@ class WidgetNumbers {
       other.kcalTarget == kcalTarget &&
       other.kcalEaten == kcalEaten &&
       other.proteinTarget == proteinTarget &&
-      other.proteinEaten == proteinEaten;
+      other.proteinEaten == proteinEaten &&
+      other.who == who;
 
   @override
-  int get hashCode =>
-      Object.hash(dayKey, kcalTarget, kcalEaten, proteinTarget, proteinEaten);
+  int get hashCode => Object.hash(
+    dayKey,
+    kcalTarget,
+    kcalEaten,
+    proteinTarget,
+    proteinEaten,
+    who,
+  );
 }
 
 /// A tap on the widget that opened the app.
@@ -161,6 +175,7 @@ final homeWidgetSyncProvider = Provider<void>((ref) {
             kcalEaten: summary.totalKcal.round(),
             proteinTarget: plan.goal.proteinG,
             proteinEaten: summary.totalProteinG.round(),
+            who: ref.watch(whoProvider),
           ),
         ),
       );

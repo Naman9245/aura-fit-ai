@@ -5,14 +5,18 @@ import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/shell/diary.dart';
 import 'package:aurafit/services/next_meal.dart';
-import 'package:aurafit/widgets/bright_card.dart';
-import 'package:aurafit/widgets/motion.dart';
+import 'package:aurafit/widgets/aura_icon.dart';
+import 'package:aurafit/widgets/buddy_host.dart';
+import 'package:aurafit/widgets/cards.dart';
+import 'package:aurafit/widgets/food_icon.dart';
+import 'package:aurafit/widgets/keys.dart';
 import 'package:aurafit/widgets/portion_wheel_picker.dart';
+import 'package:aurafit/widgets/sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Three meals that fit what's left of today, for the next meal. Tapping
-/// one shows what's in it, to log in one go.
+/// Meals that fit what's left of today, for the next meal. Tapping one shows
+/// what's in it, to log in one go.
 class NextMealCard extends StatelessWidget {
   const NextMealCard({super.key, required this.plan, required this.day});
 
@@ -23,25 +27,34 @@ class NextMealCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final meal = plan.meal.label.toLowerCase();
-    return BrightCard(
-      color: AuraColors.surface,
+    return AuraCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'NEXT MEAL · ${plan.meal.label.toUpperCase()}',
-            style: AuraType.kicker(color: AuraColors.mint),
+            'Next meal',
+            style: AuraType.body(
+              14,
+              weight: FontWeight.w500,
+              height: 1.3,
+              color: AuraColors.soft,
+            ),
           ),
-          const SizedBox(height: 6),
+          Semantics(
+            header: true,
+            child: Text(plan.meal.label, style: headingStyle(context, 22)),
+          ),
+          const SizedBox(height: 2),
           Text(
             plan.proteinBudgetG >= 5
                 ? 'About ${formatWhole(plan.kcalBudget)} kcal and '
-                      '${plan.proteinBudgetG} g protein fit $meal'
-                : 'About ${formatWhole(plan.kcalBudget)} kcal fit $meal',
-            style: text.titleMedium,
+                      '${plan.proteinBudgetG} g protein fit $meal.'
+                : 'About ${formatWhole(plan.kcalBudget)} kcal fit $meal.',
+            style: text.bodyLarge?.copyWith(color: AuraColors.soft),
           ),
+          const SizedBox(height: 4),
           for (final suggestion in plan.suggestions) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             _SuggestionTile(
               suggestion: suggestion,
               onTap: () => _openSuggestion(context, suggestion),
@@ -57,15 +70,17 @@ class NextMealCard extends StatelessWidget {
     MealSuggestion suggestion,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
-    final undo = await showModalBottomSheet<UndoAction>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AuraColors.surface,
+    final undo = await showAuraSheet<UndoAction>(
+      context,
+      says: 'How about this?',
       builder: (context) =>
           _SuggestionSheet(suggestion: suggestion, plan: plan, day: day),
+      fixed: (context) =>
+          _LogSuggestion(suggestion: suggestion, plan: plan, day: day),
     );
-    if (undo != null) showUndoOn(messenger, undo);
+    if (undo == null) return;
+    StageHand.feedWhenBack();
+    showUndoOn(messenger, undo);
   }
 }
 
@@ -77,84 +92,42 @@ class _SuggestionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final kcal = formatWhole(suggestion.kcal.round());
     final protein = suggestion.proteinG.round();
-    return Pressable(
-      child: Material(
-        color: AuraColors.surfaceStrong,
-        clipBehavior: Clip.antiAlias,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(18)),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          child: Semantics(
-            button: true,
-            label:
-                '${suggestion.title}: ${suggestion.line}. $kcal kcal, '
-                '$protein grams protein',
-            excludeSemantics: true,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          suggestion.title,
-                          style: text.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          suggestion.line,
-                          style: text.bodySmall?.copyWith(
-                            color: AuraColors.muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        '$kcal kcal',
-                        style: text.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        '$protein g protein',
-                        style: text.bodySmall?.copyWith(
-                          color: AuraColors.mint,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(width: 4),
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: AuraColors.muted,
-                  ),
-                ],
+    return AuraCard(
+      color: AuraColors.white,
+      radius: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      onTap: onTap,
+      label:
+          '${suggestion.title}: ${suggestion.line}. $kcal kcal, '
+          '$protein grams protein',
+      child: ExcludeSemantics(
+        child: AuraRow(
+          leading: IconSquare(foodIcon(suggestion.title)),
+          title: suggestion.title,
+          subtitle: '${suggestion.line} · $protein g protein',
+          trailing: [
+            KcalMark(kcal),
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                color: AuraColors.ice,
+                shape: BoxShape.circle,
               ),
+              child: const AuraIcon(AuraIcons.plus, size: 22),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// What's in a suggested meal, and logging all of it.
-class _SuggestionSheet extends ConsumerStatefulWidget {
+/// What's in a suggested meal.
+class _SuggestionSheet extends StatelessWidget {
   const _SuggestionSheet({
     required this.suggestion,
     required this.plan,
@@ -166,10 +139,58 @@ class _SuggestionSheet extends ConsumerStatefulWidget {
   final DateTime day;
 
   @override
-  ConsumerState<_SuggestionSheet> createState() => _SuggestionSheetState();
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SectionHead(suggestion.title),
+      const SizedBox(height: 3),
+      Text(
+        '${formatWhole(suggestion.kcal.round())} kcal · '
+        '${suggestion.proteinG.round()} g protein, for '
+        '${plan.meal.label.toLowerCase()}',
+        style: AuraType.body(
+          16,
+          weight: FontWeight.w600,
+          color: AuraColors.volt,
+        ),
+      ),
+      const SizedBox(height: 4),
+      for (final dish in suggestion.dishes)
+        AuraRow(
+          leading: IconSquare(foodIcon(dish.food.name)),
+          title: dish.food.name,
+          subtitle:
+              '${portionLabel(dish.count, dish.unit)} · '
+              '${formatWhole(dish.nutrients.kcal.round())} kcal · '
+              '${formatDecimal(dish.nutrients.proteinG, places: 1)} '
+              'g protein',
+        ),
+      const SizedBox(height: 6),
+      Text(
+        'Each dish can be changed on the Food tab after.',
+        style: AuraType.body(14, height: 1.3, color: AuraColors.soft),
+      ),
+    ],
+  );
 }
 
-class _SuggestionSheetState extends ConsumerState<_SuggestionSheet> {
+/// Logs the whole suggestion.
+class _LogSuggestion extends ConsumerStatefulWidget {
+  const _LogSuggestion({
+    required this.suggestion,
+    required this.plan,
+    required this.day,
+  });
+
+  final MealSuggestion suggestion;
+  final NextMealPlan plan;
+  final DateTime day;
+
+  @override
+  ConsumerState<_LogSuggestion> createState() => _LogSuggestionState();
+}
+
+class _LogSuggestionState extends ConsumerState<_LogSuggestion> {
   bool _saving = false;
 
   Future<void> _log() async {
@@ -186,61 +207,13 @@ class _SuggestionSheetState extends ConsumerState<_SuggestionSheet> {
           'Logged ${suggestion.title.toLowerCase()} to '
           '${meal.label.toLowerCase()}',
     );
-    if (mounted) Navigator.of(context).pop(undo);
+    if (mounted) closeIfOpen(context, undo);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final suggestion = widget.suggestion;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(suggestion.title.toUpperCase(), style: AuraType.display(28)),
-            const SizedBox(height: 4),
-            Text(
-              '${formatWhole(suggestion.kcal.round())} kcal · '
-              '${suggestion.proteinG.round()} g protein, for '
-              '${widget.plan.meal.label.toLowerCase()}',
-              style: text.bodyMedium?.copyWith(color: AuraColors.mint),
-            ),
-            const SizedBox(height: 8),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final dish in suggestion.dishes)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(dish.food.name),
-                      subtitle: Text(
-                        '${portionLabel(dish.count, dish.unit)} · '
-                        '${formatWhole(dish.nutrients.kcal.round())} kcal · '
-                        '${formatDecimal(dish.nutrients.proteinG, places: 1)} '
-                        'g protein',
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Each dish can be changed on the Food tab after.',
-              style: text.bodySmall?.copyWith(color: AuraColors.muted),
-            ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: _saving ? null : _log,
-              icon: const Icon(Icons.add_rounded),
-              label: Text('Log to ${widget.plan.meal.label.toLowerCase()}'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AuraKey(
+    'Log to ${widget.plan.meal.label.toLowerCase()}',
+    icon: AuraIcons.plus,
+    onPressed: _saving ? null : _log,
+  );
 }

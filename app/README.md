@@ -6,7 +6,8 @@ Android first, offline first: every screen reads and writes the phone's own data
 
 | Path | What it holds |
 |------|---------------|
-| `lib/core/` | The theme (colours, DM Sans and Barlow Condensed), the router, links, formatting, `error_reporter.dart` |
+| `lib/core/` | The theme (`aura_colors.dart`, `aura_type.dart`), the router, links, formatting, `error_reporter.dart` |
+| `lib/buddies/` | Josh and Jeet. `shape.dart` is how they're built, `buddy.dart` one of them alive (springs, limbs, face), `moves.dart` and `scenes.dart` what they do, `play.dart` runs it, `stage.dart` and `stages.dart` are where they stand, `gaze.dart` what they look at, and `art.dart` draws them with `shaders/buddy.glsl` (a version for each of them, and for what they carry) |
 | `lib/models/options.dart` | Every fixed choice, stored by the string the server also allows |
 | `lib/data/db/` | The Drift tables (schema v5), matching `supabase/migrations/` |
 | `lib/data/sync/` | The sync engine: push dirty rows, pull by `seq`, per table |
@@ -16,7 +17,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/data/workout_repository.dart` | Finished workouts and the sets done in them |
 | `lib/data/providers.dart` | The Riverpod providers the screens watch |
 | `lib/services/targets.dart` | The calorie maths, formulas v1 and v2, with the safe floor |
-| `lib/services/goals.dart` | Today's goals and Josh's line about them |
+| `lib/services/goals.dart` | Today's goals and what Josh or Jeet says about them |
 | `lib/services/coach_rules.dart` | The calm feedback |
 | `lib/services/next_meal.dart` | The next meal: three everyday meals that fit what's left, by diet |
 | `lib/services/food_families.dart` | Eggs, chicken and paneer: their foods under headings, and which searches call them up |
@@ -27,43 +28,50 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/services/meal_text_parser.dart` | Typed meals: `parse-meal`, then matching against the food list |
 | `lib/services/data_export.dart` | The JSON and CSV export |
 | `lib/services/rounding.dart` | Rounding that matches Python's `round()` |
-| `lib/features/opening/` | The opening as the app starts: the goo between circles (`goo.dart`), the logo and what shows when (`opening_timeline.dart`), and drawing and playing it over the app (`opening.dart`) |
-| `lib/features/intro/` | Josh's five-screen intro before onboarding: a headline, his move and his line on each |
-| `lib/features/onboarding/`, `targets/`, `profile/`, `account/` | Onboarding, the targets and how they were worked out, My details, sign-in and the account sheet |
+| `lib/features/opening/` | How the app arrives: `shutter.dart` brings the whole app down like a shutter, and `opening.dart` is the short one at every start |
+| `lib/features/story/` | The first opening: `story.dart` runs it scene by scene on `story_stage.dart`, `story_screen.dart` and its pages draw what's round them, `story_questions.dart` is the six questions, and `handover_screen.dart` is day 60 |
+| `lib/features/onboarding/`, `targets/`, `profile/`, `account/` | The answers and their limits, the plan and how it was worked out, My details, sign-in and the account sheet |
 | `lib/features/shell/` | The four tabs (Today, Train, Food, Progress), the draggable tab pill and the Yesterday/Today switch they share |
-| `lib/features/today/` | Today: Josh's card, today's goals, calories, protein, water, steps, weight, the next meal; and their sheets |
+| `lib/features/today/` | Today: the calories left with Josh on them, today's goals, water, steps, protein, weight, the next meal; and their sheets |
 | `lib/features/food/` | Food: type a meal for AI, search, saved meals, quick add, and the day's meals to edit |
 | `lib/features/nutrition/` | The meal logger: search results, the portion wheel, oil, macros; the egg, chicken and paneer cards and builders (`log_meal_families.dart`) |
 | `lib/features/train/` | Train: the training setup, the week strip, the day's exercises, the workout screen, editing a workout and the exercise picker, steps |
-| `lib/features/progress/` | Progress: Josh's streak, the calendar and its day bubble, the weight trend |
-| `lib/widgets/josh.dart` | Josh, the mascot: the widget, his six moods and the move each plays, his seven looks, and what screen readers hear |
-| `lib/widgets/josh_clips.dart` | Josh's 3D clips: their builds and moves, and `josh_clips.g.dart`, which `tool/pack_josh3d.py` writes |
-| `lib/widgets/josh_player.dart` | Plays a clip: decodes one frame at a time, plays for a while then rests on the clip's resting frame, holds still when the phone asks for less motion, and draws his Z's and sparkles |
+| `lib/features/progress/` | Progress: the road to day 60, the calendar and its days, the weight trend, and the streak (`streak.dart`: who's here, the handover, the streak you go for) |
+| `lib/widgets/buddy_host.dart` | Puts Josh or Jeet on a screen, with what he says beside him, and lets a sheet borrow him |
+| `lib/widgets/keys.dart`, `cards.dart`, `sheet.dart`, `wheels.dart`, `aura_icon.dart` | Buttons and chips, cards and rows, sheets, number wheels, and the app's own icons |
 | `lib/widgets/motion.dart` | The shared motion: cards that rise in, numbers that count, bars that fill, presses; all still when the phone asks for less motion |
-| `lib/widgets/portion_wheel_picker.dart` | The unit cards and number wheel for portions, and how amounts read ("2 eggs + gravy") |
+| `lib/widgets/portion_wheel_picker.dart` | The unit chips and number strip for portions, and how amounts read ("2 eggs + gravy", "1 small bowl" for a katori) |
 | `android/app/src/main/kotlin/.../MainActivity.kt` | The share, steps, speech, files and widget channels |
 | `android/app/src/main/kotlin/.../TodayWidget.kt` | The home-screen widget, drawn from the numbers the app last sent |
 | `android/app/src/main/kotlin/.../StepCounter.kt` | Play services' step recording, and the step sensor's readings every 15 minutes through WorkManager |
 | `android/app/proguard-rules.pro` | What R8 must keep in release builds (WorkManager's database) |
 | `tool/build_food_catalogue.py` | The food list: the seed, later fixes (`LATER_FIXES`) and added foods (`ADDED_FOODS`), written to `assets/foods.json` |
 | `tool/screenshots_test.dart` | Draws every screen, at normal and large text |
-| `tool/render_josh_test.dart` | Draws every look and mood of Josh, at rest, to `build/josh/sheet.png` |
-| `tool/josh3d/build_josh.py` | Builds 3D Josh in Blender (model, rig, moves, four builds) and renders his frames to `../design/josh3d/` |
-| `tool/pack_josh3d.py` | Packs those frames into the app's clips in `assets/josh3d/` and writes `lib/widgets/josh_clips.g.dart` |
-| `tool/render_icon_test.dart` | Draws the launcher icon |
-| `tool/opening_frames_test.dart` | Draws the opening frame by frame, 30 a second, to `build/opening/` |
+| `tool/story_frames_test.dart` | Plays the opening, day 60 and the start of the app, frame by frame, to `build/story/` |
+| `tool/render_buddies_test.dart` | Draws Josh and Jeet in poses and through their scenes, to `build/buddies/` |
+| `tool/time_buddies.py` | Times the drawing of Josh and Jeet on a connected phone's graphics chip, off the screen, and compares the pictures with the last kept run |
+| `tool/build_fonts.py` | Cuts the fonts down to the letters and widths the app uses |
+| `tool/render_icon_test.dart` | Draws the launcher icon, and the two of them for the home-screen widget |
 
 ## Commands
 
 ```bash
 flutter test                                # every test
+flutter test test/monkey_test.dart          # random taps through the whole app; MONKEY_SEEDS and MONKEY_STEPS for more
 flutter test tool/screenshots_test.dart     # screenshots to build/screenshots/
-flutter test tool/opening_frames_test.dart  # the opening's frames to build/opening/
-python tool/pack_josh3d.py                  # after Josh's renders change
+flutter test tool/story_frames_test.dart    # the opening's frames to build/story/
+flutter test tool/render_buddies_test.dart  # Josh and Jeet to build/buddies/
 dart run build_runner build                 # after changing a Drift table
 dart format lib test tool                   # CI fails on unformatted code
 python tool/build_food_catalogue.py         # after changing the food lists
 ```
+
+## Josh and Jeet
+
+- **A new move** is a `Scene`: write it in the order it happens, and `yield` how long to wait, or what to wait for. Get ready, go fast, overshoot, settle.
+- **On a screen**, use `BuddyHost` with a `StandStage` (all of him, on a bar), a `LedgeStage` (looking over an edge) or a `SoloStage` (on his own).
+- **In tests** they aren't drawn (`test/flutter_test_config.dart` sees to it), so screens settle. The opening moves for ever: open it with `still: true`, or play it frame by frame as `test/features/intro_test.dart` does.
+- **Less motion** shows every scene where it ends (`Stage.settle`), so a scene that's a step on the way to something must finish by itself.
 
 ## Crash reports
 

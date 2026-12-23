@@ -1,21 +1,60 @@
 part of 'log_meal_screen.dart';
 
 // Eggs, chicken and paneer in the logger: one card each in search and in
-// the thali's protein row, a sheet with every way they come, and building
+// the plate's protein row, a sheet with every way they come, and building
 // an omelette, chicken or paneer from what went in.
 
 extension on FoodFamily {
-  Color get colour => switch (this) {
-    FoodFamily.eggs => AuraColors.yellow,
-    FoodFamily.chicken => AuraColors.sky,
-    FoodFamily.paneer => AuraColors.mint,
+  AuraIcons get icon => switch (this) {
+    FoodFamily.eggs => AuraIcons.egg,
+    FoodFamily.chicken || FoodFamily.paneer => AuraIcons.food,
   };
+}
 
-  IconData get icon => switch (this) {
-    FoodFamily.eggs => Icons.egg_outlined,
-    FoodFamily.chicken => Icons.kebab_dining_outlined,
-    FoodFamily.paneer => Icons.grid_view_rounded,
-  };
+/// A blue door to somewhere further: a white square, what's behind it, and
+/// an arrow.
+class _DoorCard extends StatelessWidget {
+  const _DoorCard({
+    required this.icon,
+    required this.title,
+    required this.line,
+    required this.onTap,
+    this.note,
+  });
+
+  final AuraIcons icon;
+  final String title;
+  final String line;
+  final String? note;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => AuraCard(
+    radius: 24,
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+    onTap: onTap,
+    label: '$title: $line${note == null ? '' : '. $note'}',
+    child: ExcludeSemantics(
+      child: AuraRow(
+        leading: IconSquare(icon, color: AuraColors.white),
+        title: title,
+        subtitle: line,
+        trailing: [
+          if (note != null)
+            Text(
+              note!,
+              style: AuraType.body(
+                14,
+                weight: FontWeight.w600,
+                height: 1.2,
+                color: AuraColors.volt,
+              ),
+            ),
+          const AuraIcon(AuraIcons.right, size: 20),
+        ],
+      ),
+    ),
+  );
 }
 
 /// The door to a family: "Eggs · 16 ways · or build your omelette".
@@ -26,56 +65,12 @@ class _FamilyCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final line =
-        '${family.ways} ways · or ${family.builder.title.toLowerCase()}';
-    return BrightCard(
-      color: family.colour,
-      radius: 20,
-      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-      onTap: onTap,
-      child: Semantics(
-        button: true,
-        label: '${family.label}: $line',
-        excludeSemantics: true,
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: const BoxDecoration(
-                color: Color(0x1F17151F),
-                borderRadius: BorderRadius.all(Radius.circular(14)),
-              ),
-              child: Icon(family.icon, size: 24),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    family.label,
-                    style: text.titleMedium?.copyWith(
-                      color: AuraColors.ink,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    line,
-                    style: text.bodySmall?.copyWith(color: AuraColors.ink),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(Icons.chevron_right_rounded),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _DoorCard(
+    icon: family.icon,
+    title: family.label,
+    line: '${family.ways} ways · or ${family.builder.title.toLowerCase()}',
+    onTap: onTap,
+  );
 }
 
 /// Every way a family comes, under headings, with building your own first.
@@ -110,95 +105,41 @@ class _FamilySheetState extends State<_FamilySheet> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final family = widget.family;
     final built = widget.built();
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHead(family.label),
+        const SizedBox(height: 3),
+        Text(
+          '${family.ways} ways, or build your own from what went in.',
+          style: AuraType.body(16, color: AuraColors.soft),
         ),
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          children: [
-            Text(family.label.toUpperCase(), style: AuraType.display(30)),
-            Text(
-              '${family.ways} ways, or build your own from what went in',
-              style: text.bodyMedium?.copyWith(color: AuraColors.muted),
-            ),
-            const SizedBox(height: 14),
-            BrightCard(
-              color: family.colour,
-              radius: 20,
-              padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-              onTap: () async {
-                await widget.onBuild();
-                _refresh();
-              },
-              child: Row(
-                children: [
-                  const Icon(Icons.tune_rounded, size: 26),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          family.builder.title,
-                          style: text.titleMedium?.copyWith(
-                            color: AuraColors.ink,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          family.builder.line,
-                          style: text.bodySmall?.copyWith(
-                            color: AuraColors.ink,
-                          ),
-                        ),
-                        if (built > 0) ...[
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              const Icon(Icons.check_rounded, size: 16),
-                              const SizedBox(width: 4),
-                              Text(
-                                built == 1 ? 'Added' : 'Added $built',
-                                style: text.labelMedium?.copyWith(
-                                  color: AuraColors.ink,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right_rounded),
-                ],
-              ),
-            ),
-            for (final group in family.groups) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
-                child: Text(
-                  group.title.toUpperCase(),
-                  style: AuraType.kicker(color: AuraColors.mint),
-                ),
-              ),
-              for (final number in group.foods)
-                if (widget.foods[foodIdFor(number)] case final food?)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: widget.rowFor(food, _refresh),
-                  ),
+        const SizedBox(height: 12),
+        _DoorCard(
+          icon: AuraIcons.sliders,
+          title: family.builder.title,
+          line: family.builder.line,
+          note: built == 0
+              ? null
+              : built == 1
+              ? 'Added'
+              : 'Added $built',
+          onTap: () async {
+            await widget.onBuild();
+            _refresh();
+          },
+        ),
+        for (final group in family.groups) ...[
+          _FieldLabel(group.title),
+          for (final (i, number) in group.foods.indexed)
+            if (widget.foods[foodIdFor(number)] case final food?) ...[
+              if (i > 0) const Divider(),
+              widget.rowFor(food, _refresh),
             ],
-          ],
-        ),
-      ),
+        ],
+      ],
     );
   }
 }
@@ -226,32 +167,35 @@ class _Stepper extends StatelessWidget {
   final VoidCallback? onMore;
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Row(
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
       children: [
-        Expanded(child: Text(label, style: text.titleSmall)),
-        IconButton.outlined(
-          tooltip: lessTip,
-          onPressed: onLess,
-          icon: const Icon(Icons.remove_rounded),
+        Expanded(
+          child: Text(label, style: Theme.of(context).textTheme.titleMedium),
         ),
-        SizedBox(
-          width: 76,
-          child: Text(
-            value,
-            textAlign: TextAlign.center,
-            style: AuraType.display(24),
+        StepKeys(
+          value: value,
+          less: lessTip,
+          more: moreTip,
+          onLess: onLess,
+          onMore: onMore,
+          color: AuraColors.ice,
+          child: SizedBox(
+            width: 64,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: AuraType.tall(24, color: AuraColors.ink, height: 1.1),
+              ),
+            ),
           ),
         ),
-        IconButton.outlined(
-          tooltip: moreTip,
-          onPressed: onMore,
-          icon: const Icon(Icons.add_rounded),
-        ),
       ],
-    );
-  }
+    ),
+  );
 }
 
 /// What it's cooked in, and how many teaspoons.
@@ -269,39 +213,32 @@ class _FatPicker extends StatelessWidget {
   final ValueChanged<double> onTsp;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('COOKED IN', style: AuraType.kicker(color: AuraColors.muted)),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final option in CookingFat.values)
-              ChoiceChip(
-                backgroundColor: AuraColors.surfaceStrong,
-                label: Text(option.label),
-                selected: option == fat,
-                onSelected: (_) => onFat(option),
-              ),
-          ],
-        ),
-        if (fat != CookingFat.none) ...[
-          const SizedBox(height: 6),
-          _Stepper(
-            label: 'Teaspoons of ${fat.word}',
-            value: '${_tspLabel(tsp)} tsp',
-            lessTip: 'Less ${fat.word}',
-            moreTip: 'More ${fat.word}',
-            onLess: tsp > 0.5 ? () => onTsp(tsp - 0.5) : null,
-            onMore: tsp < 4 ? () => onTsp(tsp + 0.5) : null,
-          ),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const _FieldLabel('Cooked in'),
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final option in CookingFat.values)
+            AuraChip(
+              option.label,
+              selected: option == fat,
+              onTap: () => onFat(option),
+            ),
         ],
-      ],
-    );
-  }
+      ),
+      if (fat != CookingFat.none)
+        _Stepper(
+          label: 'Teaspoons of ${fat.word}',
+          value: '${_tspLabel(tsp)} tsp',
+          lessTip: 'Less ${fat.word}',
+          moreTip: 'More ${fat.word}',
+          onLess: tsp > 0.5 ? () => onTsp(tsp - 0.5) : null,
+          onMore: tsp < 4 ? () => onTsp(tsp + 0.5) : null,
+        ),
+    ],
+  );
 }
 
 String _tspLabel(double tsp) => tsp == tsp.roundToDouble()
@@ -313,60 +250,34 @@ class _BuiltFooter extends StatelessWidget {
   const _BuiltFooter({
     required this.dish,
     required this.meal,
-    required this.saving,
     required this.onAdd,
   });
 
   final BuiltDish? dish;
   final Meal meal;
-  final bool saving;
   final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final dish = this.dish;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (dish != null) ...[
           Text(
-            'Saved as "${dish.name}"',
-            style: text.bodySmall?.copyWith(color: AuraColors.muted),
+            'Saved as “${dish.name}”',
+            textAlign: TextAlign.center,
+            style: AuraType.body(14, height: 1.3, color: AuraColors.soft),
           ),
           const SizedBox(height: 10),
         ],
-        FilledButton(
-          onPressed: dish == null || saving ? null : onAdd,
-          child: Text('Add to ${meal.label.toLowerCase()}'),
+        AuraKey(
+          'Add to ${meal.label.toLowerCase()}',
+          onPressed: dish == null ? null : onAdd,
         ),
       ],
     );
   }
-}
-
-/// Logs [dish], and closes [context]'s sheet with it.
-Future<void> _logBuilt(
-  BuildContext context,
-  WidgetRef ref,
-  BuiltDish dish, {
-  required Meal meal,
-  required DateTime day,
-}) async {
-  final nav = Navigator.of(context);
-  final undo = await ref
-      .read(logRepositoryProvider)
-      .logEntry(dish.entry(meal: meal, day: day));
-  if (!context.mounted) return;
-  nav.pop(
-    _Added(
-      foodId: null,
-      name: dish.name,
-      kcal: dish.nutrients.kcal,
-      proteinG: dish.nutrients.proteinG,
-      undo: undo,
-    ),
-  );
 }
 
 /// An omelette from its eggs and whites, what went in, and the fat. It
@@ -384,7 +295,6 @@ class _OmeletteSheet extends ConsumerStatefulWidget {
 class _OmeletteSheetState extends ConsumerState<_OmeletteSheet> {
   var _build = const OmeletteBuild();
   var _touched = false;
-  var _saving = false;
 
   @override
   void initState() {
@@ -408,15 +318,14 @@ class _OmeletteSheetState extends ConsumerState<_OmeletteSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final foods = ref.watch(foodsByIdProvider).value;
     final dish = foods == null ? null : _build.build(foods);
     final b = _build;
+    final soft = AuraType.body(14, height: 1.35, color: AuraColors.soft);
     return _BuilderFrame(
-      title: 'BUILD YOUR OMELETTE',
+      title: 'Build your omelette',
       dish: dish,
       choices: [
-        Text('EGGS', style: AuraType.kicker(color: AuraColors.muted)),
         _Stepper(
           label: 'Whole eggs',
           value: '${b.eggs}',
@@ -444,25 +353,21 @@ class _OmeletteSheetState extends ConsumerState<_OmeletteSheet> {
         if (!b.valid)
           Text(
             'Add at least an egg or a white.',
-            style: text.bodySmall?.copyWith(color: AuraColors.accentSoft),
+            style: soft.copyWith(color: AuraColors.amber),
           ),
-        const SizedBox(height: 14),
-        Text('WHAT WENT IN?', style: AuraType.kicker(color: AuraColors.muted)),
-        const SizedBox(height: 8),
+        const _FieldLabel('What went in?'),
         Wrap(
           spacing: 8,
-          runSpacing: 8,
           children: [
             for (final addIn in AddIn.values)
-              FilterChip(
-                backgroundColor: AuraColors.surfaceStrong,
-                label: Text(addIn.label),
+              AuraChip(
+                addIn.label,
                 selected: b.addIns.contains(addIn),
-                onSelected: (on) => _update(
+                onTap: () => _update(
                   (b) => b.copyWith(
-                    addIns: on
-                        ? {...b.addIns, addIn}
-                        : ({...b.addIns}..remove(addIn)),
+                    addIns: b.addIns.contains(addIn)
+                        ? ({...b.addIns}..remove(addIn))
+                        : {...b.addIns, addIn},
                   ),
                 ),
               ),
@@ -474,9 +379,8 @@ class _OmeletteSheetState extends ConsumerState<_OmeletteSheet> {
               ? 'Nothing chosen: a plain omelette, just egg and salt.'
               : 'Each vegetable is about 2 tablespoons; cheese is a slice, '
                     'paneer 2 cubes, milk 2 tablespoons.',
-          style: text.bodySmall?.copyWith(color: AuraColors.muted),
+          style: soft,
         ),
-        const SizedBox(height: 14),
         _FatPicker(
           fat: b.fat,
           tsp: b.tsp,
@@ -487,14 +391,9 @@ class _OmeletteSheetState extends ConsumerState<_OmeletteSheet> {
       footer: _BuiltFooter(
         dish: dish,
         meal: widget.meal,
-        saving: _saving,
-        onAdd: () {
-          if (dish == null) return;
-          setState(() => _saving = true);
-          unawaited(
-            _logBuilt(context, ref, dish, meal: widget.meal, day: widget.day),
-          );
-        },
+        onAdd: () =>
+            Navigator.of(context)
+                .pop(dish?.entry(meal: widget.meal, day: widget.day)),
       ),
     );
   }
@@ -517,7 +416,6 @@ class _CutSheet extends ConsumerStatefulWidget {
 class _CutSheetState extends ConsumerState<_CutSheet> {
   late CutBuild _build;
   var _touched = false;
-  var _saving = false;
 
   bool get _chicken => widget.cuts.first.isChicken;
 
@@ -551,39 +449,32 @@ class _CutSheetState extends ConsumerState<_CutSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final foods = ref.watch(foodsByIdProvider).value;
     final dish = foods == null ? null : _build.build(foods);
     final b = _build;
     final step = CutBuild.step;
     return _BuilderFrame(
-      title: _chicken ? 'BUILD YOUR CHICKEN' : 'BUILD YOUR PANEER',
+      title: _chicken ? 'Build your chicken' : 'Build your paneer',
       dish: dish,
       choices: [
         Wrap(
           spacing: 8,
-          runSpacing: 8,
           children: [
             for (final cut in widget.cuts)
-              ChoiceChip(
-                backgroundColor: AuraColors.surfaceStrong,
-                label: Text(cut.label),
+              AuraChip(
+                cut.label,
                 selected: cut == b.cut,
-                onSelected: (_) => _update((b) => b.copyWith(cut: cut)),
+                onTap: () => _update((b) => b.copyWith(cut: cut)),
               ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 4),
         if (_chicken) ...[
-          SegmentedButton<bool>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: false, label: Text('Cooked weight')),
-              ButtonSegment(value: true, label: Text('Raw weight')),
-            ],
-            selected: {b.raw},
-            onSelectionChanged: (choice) =>
-                _update((b) => b.copyWith(raw: choice.first)),
+          AuraSeg<bool>(
+            expand: true,
+            options: const {false: 'Cooked weight', true: 'Raw weight'},
+            selected: b.raw,
+            onSelect: (raw) => _update((b) => b.copyWith(raw: raw)),
           ),
           const SizedBox(height: 4),
         ],
@@ -607,9 +498,8 @@ class _CutSheetState extends ConsumerState<_CutSheet> {
                     : 'As it is on the plate. Weighed it raw? Switch to raw '
                           'weight: chicken loses about a quarter in the pan.')
               : 'About ${(b.grams / 15).round()} cubes.',
-          style: text.bodySmall?.copyWith(color: AuraColors.muted),
+          style: AuraType.body(14, height: 1.35, color: AuraColors.soft),
         ),
-        const SizedBox(height: 14),
         _FatPicker(
           fat: b.fat,
           tsp: b.tsp,
@@ -620,14 +510,9 @@ class _CutSheetState extends ConsumerState<_CutSheet> {
       footer: _BuiltFooter(
         dish: dish,
         meal: widget.meal,
-        saving: _saving,
-        onAdd: () {
-          if (dish == null) return;
-          setState(() => _saving = true);
-          unawaited(
-            _logBuilt(context, ref, dish, meal: widget.meal, day: widget.day),
-          );
-        },
+        onAdd: () =>
+            Navigator.of(context)
+                .pop(dish?.entry(meal: widget.meal, day: widget.day)),
       ),
     );
   }
@@ -651,40 +536,30 @@ class _BuilderFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final nutrients = dish?.nutrients;
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHead(title),
+        const SizedBox(height: 14),
+        DishNumbers(
+          kcal: nutrients?.kcal ?? 0,
+          proteinG: nutrients?.proteinG ?? 0,
+          carbsG: nutrients?.carbsG ?? 0,
+          fatG: nutrients?.fatG ?? 0,
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(title, style: AuraType.display(28)),
-              const SizedBox(height: 10),
-              MacroTiles(
-                kcal: nutrients?.kcal ?? 0,
-                proteinG: nutrients?.proteinG ?? 0,
-                carbsG: nutrients?.carbsG ?? 0,
-                fatG: nutrients?.fatG ?? 0,
-              ),
-              const SizedBox(height: 12),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: choices,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              footer,
-            ],
+        const SizedBox(height: 10),
+        Flexible(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: choices,
+            ),
           ),
         ),
-      ),
+        const SizedBox(height: 14),
+        footer,
+      ],
     );
   }
 }

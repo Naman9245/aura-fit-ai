@@ -1,4 +1,6 @@
 import 'package:aurafit/services/speech.dart';
+import 'package:aurafit/widgets/aura_icon.dart';
+import 'package:aurafit/widgets/keys.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,7 +33,7 @@ Future<bool> speakInto(
       messenger.showSnackBar(
         const SnackBar(
           content: Text(
-            'This phone can\'t listen here. Use the mic on your keyboard '
+            'This phone can’t listen here. Use the mic on your keyboard '
             'instead.',
           ),
         ),
@@ -43,30 +45,19 @@ Future<bool> speakInto(
 /// A round mic button that fills [controller] with what's said, then calls
 /// [onHeard].
 class SpeakButton extends ConsumerWidget {
-  const SpeakButton({
-    super.key,
-    required this.controller,
-    this.onHeard,
-    this.background,
-    this.foreground,
-  });
+  const SpeakButton({super.key, required this.controller, this.onHeard});
 
   final TextEditingController controller;
   final VoidCallback? onHeard;
-  final Color? background;
-  final Color? foreground;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => IconButton.filled(
-    tooltip: 'Speak your meal',
-    style: IconButton.styleFrom(
-      backgroundColor: background,
-      foregroundColor: foreground,
-      minimumSize: const Size(48, 48),
-    ),
+  Widget build(BuildContext context, WidgetRef ref) => RoundKey(
+    AuraIcons.mic,
+    label: 'Speak your meal',
+    tone: KeyTone.volt,
+    iconSize: 22,
     onPressed: () async {
       if (await speakInto(context, ref, controller)) onHeard?.call();
     },
-    icon: const Icon(Icons.mic_rounded),
   );
 }

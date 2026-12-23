@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_account_service.dart';
 import 'fake_sync_remote.dart';
@@ -23,7 +24,11 @@ final testNow = DateTime(2026, 11, 22, 9);
 /// Starts the app on a phone-sized screen at [startAt], with an in-memory
 /// database holding what [seed] saves. With [accounts] and [remote], it
 /// signs in and syncs with those fakes; without them, it's a build with no
-/// server, which never syncs.
+/// server, which never syncs. [prefs] is what the phone already remembers.
+///
+/// [still] is a phone set to remove animations. The opening's characters
+/// never stop moving otherwise, so tests that meet it need it to settle, or
+/// play it themselves with [settle] off.
 ///
 /// Seed here rather than after start-up: writing from outside the test's
 /// fake time while the app's live queries are open deadlocks drift.
@@ -38,7 +43,16 @@ Future<AppDatabase> pumpAura(
   CrashReportSwitch? crashReports,
   Future<void> Function(Uri)? openLink,
   List<Override> overrides = const [],
+  Map<String, Object> prefs = const {},
+  bool still = false,
+  bool settle = true,
 }) async {
+  SharedPreferences.setMockInitialValues(prefs);
+  if (still) {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  }
   tester.view
     ..physicalSize = const Size(1080, 2400)
     ..devicePixelRatio = 2.625;
@@ -70,6 +84,6 @@ Future<AppDatabase> pumpAura(
       child: AuraApp(startAt: startAt, startExtra: startExtra),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
   return db;
 }

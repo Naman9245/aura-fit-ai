@@ -864,7 +864,7 @@ final Map<String, Exercise> exerciseLibrary = {
       'Upper chest, shoulders',
       [
         'Feet up on a bed or step, hands on the floor',
-        'Keep your hips in line; don\'t let them sag',
+        'Keep your hips in line; don’t let them sag',
         'Lower your chest, then push the floor away',
       ],
       reps: (6, 12),
@@ -953,7 +953,7 @@ final Map<String, Exercise> exerciseLibrary = {
       [
         'Lie on your back, knees bent, hands by your ears',
         'Curl your shoulders off the floor with your abs',
-        'Lower slowly, and don\'t pull on your neck',
+        'Lower slowly, and don’t pull on your neck',
       ],
       reps: (12, 20),
       group: Muscle.core,
@@ -1141,7 +1141,7 @@ final Map<String, Exercise> exerciseLibrary = {
       [
         'Stand tall, dumbbells at your sides',
         'Lift your shoulders straight up towards your ears',
-        'Pause, then lower slowly; don\'t roll them',
+        'Pause, then lower slowly; don’t roll them',
       ],
       reps: (10, 15),
       group: Muscle.back,
@@ -1290,7 +1290,7 @@ final Map<String, Exercise> exerciseLibrary = {
       [
         'A heavy dumbbell in each hand',
         'Walk tall with small steps, shoulders back',
-        'Don\'t let the weights swing',
+        'Don’t let the weights swing',
       ],
       seconds: 40,
       group: Muscle.core,
@@ -1361,7 +1361,7 @@ final Map<String, Exercise> exerciseLibrary = {
       [
         'Sit tall, pads on the outside of your knees',
         'Push your knees out against the pads',
-        'Come back slowly; don\'t let the weights bang',
+        'Come back slowly; don’t let the weights bang',
       ],
       reps: (12, 15),
       group: Muscle.legs,
@@ -1429,7 +1429,7 @@ final Map<String, Exercise> exerciseLibrary = {
       [
         'Bar at your collarbone, hands just outside your shoulders',
         'Press straight up, moving your head back out of the way',
-        'Squeeze your glutes so your back doesn\'t arch',
+        'Squeeze your glutes so your back doesn’t arch',
       ],
       reps: (6, 10),
       kgStep: 2.5,

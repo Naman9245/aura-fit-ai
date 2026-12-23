@@ -3,11 +3,16 @@ import 'dart:async';
 import 'package:aurafit/core/links.dart';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
+import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/account.dart';
 import 'package:aurafit/features/account/account_messages.dart';
 import 'package:aurafit/features/account/code_screen.dart';
 import 'package:aurafit/features/account/finish_sign_in.dart';
-import 'package:aurafit/widgets/aura_background.dart';
+import 'package:aurafit/features/account/ledged_page.dart';
+import 'package:aurafit/features/account/not_now.dart';
+import 'package:aurafit/widgets/aura_icon.dart';
+import 'package:aurafit/widgets/cards.dart';
+import 'package:aurafit/widgets/keys.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -39,7 +44,7 @@ class SignInArgs {
 const consentText =
     'I agree that AURA FIT AI keeps my profile, targets and my food, water '
     'and steps logs in my account, to work out my targets and keep my '
-    'phones in sync. Meals I type are sent to Google\'s Gemini to be read. '
+    'phones in sync. Meals I type are sent to Google’s Gemini to be read. '
     'AURA never sells my data, and I can delete my account and everything '
     'in it at any time.';
 
@@ -56,6 +61,7 @@ class SignInScreen extends ConsumerStatefulWidget {
 class _SignInScreenState extends ConsumerState<SignInScreen> {
   late final _email = TextEditingController(text: widget.args.email);
   final _password = TextEditingController();
+  late final _passwordFocus = FocusNode()..addListener(() => setState(() {}));
   late var _creating = widget.args.reason == SignInReason.savePlan;
   var _agreed = false;
   var _showPassword = false;
@@ -67,6 +73,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -148,6 +155,15 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     });
   }
 
+  void _notNow() {
+    // A session that ended is asked about every time: until then nothing
+    // new reaches the account.
+    if (widget.args.reason == SignInReason.savePlan) {
+      unawaited(NotNow.remember());
+    }
+    context.go(Routes.today);
+  }
+
   void _enterCode(String email, CodePurpose purpose) => unawaited(
     context.push(
       Routes.code,
@@ -157,160 +173,142 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final service = ref.watch(accountServiceProvider);
-    final (title, subtitle) = switch (widget.args.reason) {
+    final (title, subtitle, says) = switch (widget.args.reason) {
       SignInReason.savePlan => (
         'Save your plan',
         'Create an account to keep your targets safe, and on every phone.',
+        'Let’s keep it safe!',
       ),
       SignInReason.returning => (
         'Welcome back',
         'Sign in to bring your plan to this phone.',
+        'I missed you!',
       ),
       SignInReason.expired => (
         'Sign in again',
         'Your session ended. Sign in to keep saving to your account.',
+        'Just a quick one!',
       ),
     };
-    final ready = _agreed && !_busy && !_saving;
+    final idle = !_busy && !_saving;
+    final ready = _agreed && idle;
 
-    return Scaffold(
-      appBar: AppBar(),
-      extendBodyBehindAppBar: true,
-      body: AuraBackground(
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
-            children: [
-              Semantics(
-                header: true,
-                child: Text(title, style: text.headlineSmall),
+    return LedgedPage(
+      title: title,
+      subtitle: subtitle,
+      says: says,
+      // He looks away from the password.
+      shy: _passwordFocus.hasFocus && !_showPassword,
+      // Opened as the first screen, with a plan already on the phone: the
+      // app stays a tap away.
+      action: GoRouter.of(context).canPop()
+          ? null
+          : TextButton(
+              onPressed: idle ? _notNow : null,
+              child: const Text('Not now'),
+            ),
+      // What the consent box agrees to, in full.
+      after: const [LegalLinks()],
+      children: !service.canSignIn
+          ? const [
+              FormProblem(
+                'This build of AURA can’t sign in: it was built without the '
+                'server’s address (env/supabase.json).',
               ),
-              const SizedBox(height: 8),
-              Text(
-                subtitle,
-                style: text.bodyLarge?.copyWith(color: AuraColors.muted),
+            ]
+          : [
+              _Consent(
+                agreed: _agreed,
+                onChanged: idle
+                    ? (value) => setState(() => _agreed = value)
+                    : null,
               ),
-              const SizedBox(height: 24),
-              if (!service.canSignIn)
-                Text(
-                  'This build of AURA can\'t sign in: it was built without '
-                  'the server\'s address (env/supabase.json).',
-                  style: text.bodyLarge?.copyWith(color: AuraColors.error),
-                )
-              else ...[
-                _Consent(
-                  agreed: _agreed,
-                  onChanged: _busy || _saving
-                      ? null
-                      : (value) => setState(() => _agreed = value),
+              const SizedBox(height: 12),
+              if (service.canUseGoogle) ...[
+                AuraKey(
+                  'Continue with Google',
+                  tone: KeyTone.ice,
+                  onPressed: ready ? _google : null,
                 ),
-                const SizedBox(height: 16),
-                if (service.canUseGoogle) ...[
-                  OutlinedButton(
-                    onPressed: ready ? _google : null,
-                    child: const Text('Continue with Google'),
-                  ),
-                  const SizedBox(height: 16),
-                  Center(
-                    child: Text(
-                      'or',
-                      style: text.bodyMedium?.copyWith(color: AuraColors.muted),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                TextField(
-                  controller: _email,
-                  enabled: !_busy && !_saving,
-                  keyboardType: TextInputType.emailAddress,
-                  autofillHints: const [AutofillHints.email],
-                  autocorrect: false,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Email'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _password,
-                  enabled: !_busy && !_saving,
-                  obscureText: !_showPassword,
-                  autofillHints: [
-                    _creating
-                        ? AutofillHints.newPassword
-                        : AutofillHints.password,
-                  ],
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) => ready ? _submit() : null,
-                  decoration: InputDecoration(
-                    labelText: 'Password',
-                    helperText: _creating ? 'At least 8 characters' : null,
-                    suffixIcon: IconButton(
-                      onPressed: () =>
-                          setState(() => _showPassword = !_showPassword),
-                      tooltip: _showPassword
-                          ? 'Hide password'
-                          : 'Show password',
-                      icon: Icon(
-                        _showPassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                      ),
-                    ),
-                  ),
-                ),
-                if (_error case final error?) ...[
-                  const SizedBox(height: 12),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      error,
-                      style: text.bodyMedium?.copyWith(color: AuraColors.error),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: ready ? _submit : null,
-                  child: _saving
-                      ? const Text('Saving your plan to your account…')
-                      : Text(_creating ? 'Create account' : 'Sign in'),
-                ),
-                if (!_creating)
-                  TextButton(
-                    onPressed: _busy || _saving ? null : _forgot,
-                    child: const Text('Forgot password?'),
-                  ),
-                TextButton(
-                  onPressed: _busy || _saving
-                      ? null
-                      : () => setState(() {
-                          _creating = !_creating;
-                          _error = null;
-                        }),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
-                    _creating ? 'I already have an account' : 'I\'m new here',
+                    'or',
+                    textAlign: TextAlign.center,
+                    style: AuraType.body(14, color: AuraColors.soft),
                   ),
                 ),
               ],
-              // Opened as the first screen, with a plan already on the
-              // phone: the targets stay a tap away.
-              if (!GoRouter.of(context).canPop())
-                TextButton(
-                  onPressed: _busy || _saving
-                      ? null
-                      : () => context.go(Routes.today),
-                  child: const Text('Not now'),
+              TextField(
+                controller: _email,
+                enabled: idle,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                autocorrect: false,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(labelText: 'Email'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _password,
+                focusNode: _passwordFocus,
+                enabled: idle,
+                obscureText: !_showPassword,
+                autofillHints: [
+                  _creating
+                      ? AutofillHints.newPassword
+                      : AutofillHints.password,
+                ],
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => ready ? _submit() : null,
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  helperText: _creating ? 'At least 8 characters' : null,
+                  suffixIcon: IconButton(
+                    onPressed: () =>
+                        setState(() => _showPassword = !_showPassword),
+                    tooltip: _showPassword ? 'Hide password' : 'Show password',
+                    icon: AuraIcon(
+                      _showPassword ? AuraIcons.eyeOff : AuraIcons.eye,
+                      size: 22,
+                    ),
+                  ),
                 ),
-              // What the consent box agrees to, in full.
-              const SizedBox(height: 16),
-              const LegalLinks(),
+              ),
+              if (_error case final error?) ...[
+                const SizedBox(height: 10),
+                FormProblem(error),
+              ],
+              const SizedBox(height: 14),
+              AuraKey(
+                _saving
+                    ? 'Saving your plan to your account…'
+                    : _creating
+                    ? 'Create account'
+                    : 'Sign in',
+                onPressed: ready ? _submit : null,
+              ),
+              const SizedBox(height: 4),
+              if (!_creating)
+                TextButton(
+                  onPressed: idle ? _forgot : null,
+                  child: const Text('Forgot password?'),
+                ),
+              TextButton(
+                onPressed: idle
+                    ? () => setState(() {
+                        _creating = !_creating;
+                        _error = null;
+                      })
+                    : null,
+                child: Text(
+                  _creating ? 'I already have an account' : 'I’m new here',
+                ),
+              ),
             ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -326,11 +324,11 @@ class _Consent extends StatelessWidget {
   Widget build(BuildContext context) {
     final onChanged = this.onChanged;
     return MergeSemantics(
-      child: InkWell(
-        borderRadius: const BorderRadius.all(Radius.circular(16)),
-        onTap: onChanged == null ? null : () => onChanged(!agreed),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+      child: AuraCard(
+        radius: 24,
+        padding: const EdgeInsets.fromLTRB(4, 6, 14, 10),
+        child: InkWell(
+          onTap: onChanged == null ? null : () => onChanged(!agreed),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -340,13 +338,16 @@ class _Consent extends StatelessWidget {
                     ? null
                     : (value) => onChanged(value ?? false),
               ),
-              const SizedBox(width: 4),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.only(top: 8),
                   child: Text(
                     consentText,
-                    style: Theme.of(context).textTheme.bodyMedium,
+                    style: AuraType.body(
+                      14,
+                      height: 1.38,
+                      color: AuraColors.ink,
+                    ),
                   ),
                 ),
               ),

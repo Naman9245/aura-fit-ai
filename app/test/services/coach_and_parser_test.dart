@@ -44,7 +44,7 @@ void main() {
       expect(fb.isAmber, isTrue);
       expect(fb.message, contains('120 kcal over target'));
       expect(fb.message, contains('still below what your body uses'));
-      expect(fb.message, contains('One day doesn\'t change the week'));
+      expect(fb.message, contains('One day doesn’t change the week'));
     });
 
     test('wedding day above maintenance points calmly to 7-day average', () {
@@ -73,7 +73,7 @@ void main() {
         mealCount: 2,
       );
       expect(fb.isAmber, isTrue);
-      expect(fb.message, contains('is a meal missing?'));
+      expect(fb.message, contains('Is a meal missing?'));
       expect(fb.message, contains('1,200 kcal'));
     });
   });

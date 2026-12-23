@@ -1,10 +1,11 @@
 import 'package:aurafit/core/format.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
+import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/targets.dart';
-import 'package:aurafit/widgets/aura_background.dart';
+import 'package:aurafit/widgets/cards.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -17,26 +18,24 @@ class HowWeCalculatedScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final explained = ref.watch(explainedGoalProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('How we calculated this')),
-      extendBodyBehindAppBar: true,
-      body: AuraBackground(
-        child: SafeArea(
-          child: switch (explained) {
-            AsyncData(value: (goal: final g, targets: final t?)) => _Working(
-              goal: g,
-              t: t,
-            ),
-            AsyncData(value: (goal: final g, targets: null)) => _NewerFormula(
-              goal: g,
-            ),
-            AsyncData() => const Center(child: Text('No targets yet.')),
-            AsyncError() => const Center(
-              child: Text('Your targets couldn\'t be loaded.'),
-            ),
-            _ => const Center(child: CircularProgressIndicator()),
-          },
-        ),
+      appBar: AppBar(
+        title: const FitTitle('How we calculated this'),
+        actions: const [SizedBox(width: 20)],
       ),
+      body: switch (explained) {
+        AsyncData(value: (goal: final g, targets: final t?)) => _Working(
+          goal: g,
+          t: t,
+        ),
+        AsyncData(value: (goal: final g, targets: null)) => _NewerFormula(
+          goal: g,
+        ),
+        AsyncData() => const Center(child: Text('No targets yet.')),
+        AsyncError() => const Center(
+          child: Text('Your targets couldn’t be loaded.'),
+        ),
+        _ => const Center(child: CircularProgressIndicator()),
+      },
     );
   }
 }
@@ -51,7 +50,12 @@ class _NewerFormula extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        8,
+        20,
+        32 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         _Section(
           title: 'Update AURA to see the full working',
@@ -89,7 +93,7 @@ class _Working extends StatelessWidget {
     final sexName = switch (inputs.sex) {
       Sex.female => 'women',
       Sex.male => 'men',
-      null => 'anyone who doesn\'t give their sex',
+      null => 'anyone who doesn’t give their sex',
     };
 
     final goalLine = switch ((t.version, inputs.goal)) {
@@ -107,7 +111,12 @@ class _Working extends StatelessWidget {
     };
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        8,
+        20,
+        32 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         _Section(
           title: 'Your details',
@@ -145,8 +154,8 @@ class _Working extends StatelessWidget {
           lines: [
             t.floorApplied
                 ? '${_kcal(t.unflooredKcal)} kcal is below '
-                      '${formatWhole(t.floorKcal)} kcal, the least that\'s safe '
-                      'for $sexName without a doctor\'s care. So your target is '
+                      '${formatWhole(t.floorKcal)} kcal, the least that’s safe '
+                      'for $sexName without a doctor’s care. So your target is '
                       'the minimum.'
                 : 'Never below ${formatWhole(t.floorKcal)} kcal for $sexName. '
                       'Yours is above it, so it stays.',
@@ -175,7 +184,7 @@ class _Working extends StatelessWidget {
               'Held at the safe minimum of $minFatPerKg g per kg '
                   '(${formatDecimal(t.minFatG, places: 1)} g), at 9 kcal a gram'
             else if (t.carbRuleApplied)
-              'What\'s left after protein, at 9 kcal a gram. Usually a '
+              'What’s left after protein, at 9 kcal a gram. Usually a '
                   'quarter of your calories, but that would leave no room '
                   'for carbs'
             else if (t.fatFloorApplied)
@@ -196,7 +205,7 @@ class _Working extends StatelessWidget {
           title: 'Water',
           lines: [
             '$waterMlPerKg ml for each kg you weigh'
-                '${active ? ', plus ${formatDecimal(activeExtraWaterL)} L because you\'re active' : ''}',
+                '${active ? ', plus ${formatDecimal(activeExtraWaterL)} L because you’re active' : ''}',
           ],
           result: formatLitres(goal.waterMl),
         ),
@@ -209,21 +218,20 @@ class _Working extends StatelessWidget {
           result: formatWhole(goal.steps),
         ),
         const _Section(
-          title: 'Oil and ghee on dishes',
+          title: 'Oil and butter on dishes',
           lines: [
-            'Every cooked dish shows its baseline recipe assumption (for '
-                'example, plain phulka with no ghee, or home dal with 1 tsp '
-                'tadka oil per katori).',
-            'Switching between "No ghee / low oil", "Home style" and "Extra '
-                'ghee / restaurant" adjusts cooking fat directly at 9 kcal per '
-                'gram of fat, without altering protein or carbs.',
+            'Every cooked dish says what its recipe assumes, like home '
+                'lentils with 1 teaspoon of oil in a small bowl.',
+            'Choosing "Low / none", "Home style" or "Extra" changes only the '
+                'cooking fat, at 9 kcal a gram. Protein and carbs stay the '
+                'same.',
           ],
         ),
         const SizedBox(height: 8),
         Text(
           'Formula ${goal.formulaVersion}, worked out on your phone on '
           '${formatDate(goal.startedAt)}. For reference, your BMI is '
-          '${formatDecimal(t.bmi, places: 1)}; it can\'t tell muscle from fat, '
+          '${formatDecimal(t.bmi, places: 1)}; it can’t tell muscle from fat, '
           'so AURA never sets calories from it.\n\n'
           'Sources: Mifflin MD, St Jeor ST et al., Am J Clin Nutr (1990) for '
           'resting energy; ICMR–NIN Dietary Guidelines for Indians for safe '
@@ -231,8 +239,7 @@ class _Working extends StatelessWidget {
           'These are general estimates, not medical advice. Talk to a doctor '
           'or a registered dietitian before changing your diet, especially if '
           'you are pregnant or have a medical condition.',
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: AuraColors.muted),
+          style: AuraType.body(14, height: 1.4, color: AuraColors.soft),
         ),
       ],
     );
@@ -256,49 +263,83 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+    final soft = highlight ? AuraColors.onVolt : AuraColors.soft;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Card(
-        shape: highlight
-            ? const RoundedRectangleBorder(
-                borderRadius: BorderRadius.all(Radius.circular(24)),
-                side: BorderSide(color: AuraColors.accent),
-              )
-            : null,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: MergeSemantics(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(title, style: text.titleMedium),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: AuraCard(
+        color: highlight ? AuraColors.volt : AuraColors.ice,
+        padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+        child: MergeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: AuraType.body(
+                    16,
+                    weight: FontWeight.w600,
+                    height: 1.3,
+                    color: highlight ? AuraColors.white : AuraColors.ink,
+                  ),
                 ),
+              ),
+              const SizedBox(height: 4),
+              for (final line in lines)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(
+                    line,
+                    style: AuraType.body(15, height: 1.4, color: soft),
+                  ),
+                ),
+              if (result != null) ...[
                 const SizedBox(height: 8),
-                for (final line in lines)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      line,
-                      style: text.bodyMedium?.copyWith(color: AuraColors.muted),
-                    ),
-                  ),
-                if (result != null) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    '= $result',
-                    style: text.titleLarge?.copyWith(
-                      color: highlight ? AuraColors.accent : null,
-                    ),
-                  ),
-                ],
+                _Result(result!, on: highlight),
               ],
-            ),
+            ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// "1,461 kcal a day": the number tall, and its words small beside it.
+class _Result extends StatelessWidget {
+  const _Result(this.result, {required this.on});
+
+  final String result;
+
+  /// On a blue card.
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    final space = result.indexOf(' ');
+    final number = space < 0 ? result : result.substring(0, space);
+    final words = space < 0 ? '' : result.substring(space);
+    return Text.rich(
+      TextSpan(
+        text: number,
+        style: AuraType.tall(
+          32,
+          height: 1,
+          color: on ? AuraColors.white : AuraColors.volt,
+        ),
+        children: [
+          TextSpan(
+            text: words,
+            style: AuraType.body(
+              16,
+              height: 1,
+              color: on ? AuraColors.onVolt : AuraColors.soft,
+            ),
+          ),
+        ],
+      ),
+      semanticsLabel: 'comes to $result',
     );
   }
 }

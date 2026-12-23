@@ -12,6 +12,11 @@ import 'package:aurafit/data/sync/sync_engine.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
 import 'package:aurafit/services/data_export.dart';
 import 'package:aurafit/services/data_restore.dart';
+import 'package:aurafit/widgets/aura_icon.dart';
+import 'package:aurafit/widgets/cards.dart';
+import 'package:aurafit/widgets/keys.dart';
+import 'package:aurafit/widgets/motion.dart';
+import 'package:aurafit/widgets/sheet.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -20,14 +25,7 @@ import 'package:go_router/go_router.dart';
 
 /// The account, where sync stands, and signing out.
 Future<void> showAccountSheet(BuildContext context) =>
-    showModalBottomSheet<void>(
-      context: context,
-      useRootNavigator: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: AuraColors.surface,
-      builder: (context) => const _AccountSheet(),
-    );
+    showAuraSheet<void>(context, builder: (context) => const _AccountSheet());
 
 /// Where sync stands, in a line: what's saved, and what's still waiting.
 String syncLine(SyncStatus status, int waiting, DateTime now) {
@@ -40,13 +38,13 @@ String syncLine(SyncStatus status, int waiting, DateTime now) {
       null => 'Everything is saved to your account',
     },
     SyncPhase.offline when waiting > 0 =>
-      '$changes waiting: you\'re offline. They go up once you\'re back.',
-    SyncPhase.offline => 'You\'re offline.',
+      '$changes waiting: you’re offline. They go up once you’re back.',
+    SyncPhase.offline => 'You’re offline.',
     SyncPhase.failed when waiting > 0 =>
-      '$changes waiting: your account didn\'t take them. Trying again soon.',
-    SyncPhase.failed => 'Couldn\'t reach your account. Trying again soon.',
+      '$changes waiting: your account didn’t take them. Trying again soon.',
+    SyncPhase.failed => 'Couldn’t reach your account. Trying again soon.',
     SyncPhase.otherAccount =>
-      'This phone\'s plan belongs to another account, so it isn\'t saved '
+      'This phone’s plan belongs to another account, so it isn’t saved '
           'to this one.',
     SyncPhase.off => 'Not saving to an account.',
   };
@@ -66,148 +64,209 @@ class _AccountSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final text = Theme.of(context).textTheme;
     final account = ref.watch(accountProvider).value;
     final owner = ref.watch(phoneOwnerProvider).value;
     final status = ref.watch(syncControllerProvider);
     final waiting = ref.watch(syncWaitingProvider).value ?? 0;
-
     final onlyHere = ref.watch(localLogCountProvider).value ?? 0;
     final canSignIn = ref.watch(accountServiceProvider).canSignIn;
+    final soft = AuraType.body(16, height: 1.35, color: AuraColors.soft);
 
-    final children = account == null && owner == null
-        ? [
-            // Never signed in: everything is on this phone alone.
-            Text('Only on this phone', style: text.titleLarge),
-            const SizedBox(height: 8),
+    final (Widget head, List<Widget> first) = switch ((account, owner)) {
+      // Never signed in: everything is on this phone alone.
+      (null, null) => (
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SectionHead('Only on this phone'),
+            const SizedBox(height: 4),
             Text(
               onlyHere == 0
-                  ? 'Your plan is kept on this phone. Sign in to keep it '
-                        'in an account too, so a new phone gets it back.'
+                  ? 'Your plan is kept on this phone. Sign in to keep it in '
+                        'an account too, so a new phone gets it back.'
                   : '${onlyHere == 1 ? '1 log is' : '$onlyHere logs are'} '
                         'only on this phone. Sign in to keep them in an '
                         'account, or export a backup now and then.',
-              style: text.bodyLarge?.copyWith(color: AuraColors.muted),
+              style: soft,
             ),
-            const SizedBox(height: 24),
             if (canSignIn) ...[
-              FilledButton(
+              const SizedBox(height: 14),
+              AuraKey(
+                'Sign in to keep it safe',
                 onPressed: () {
                   Navigator.of(context).pop();
                   context.push(Routes.signIn, extra: const SignInArgs());
                 },
-                child: const Text('Sign in to keep it safe'),
               ),
-              const SizedBox(height: 8),
             ],
-            OutlinedButton(
-              onPressed: () => exportMyData(context, ref),
-              child: const Text('Export my data'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: () => restoreMyData(context, ref),
-              child: const Text('Restore from a backup'),
-            ),
-            const _CrashReportsTile(),
-          ]
-        : account == null
-        ? [
-            Text('Signed out', style: text.titleLarge),
-            const SizedBox(height: 8),
+          ],
+        ),
+        const [],
+      ),
+      (null, final owner?) => (
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SectionHead('Signed out'),
+            const SizedBox(height: 4),
             Text(
               'Your session ended. Sign in again to keep saving to your '
               'account; everything on this phone stays here meanwhile.',
-              style: text.bodyLarge?.copyWith(color: AuraColors.muted),
+              style: soft,
             ),
-            const SizedBox(height: 24),
-            FilledButton(
+            const SizedBox(height: 14),
+            AuraKey(
+              'Sign in again',
               onPressed: () {
                 Navigator.of(context).pop();
                 context.go(
                   Routes.signIn,
                   extra: SignInArgs(
                     reason: SignInReason.expired,
-                    email: owner?.email,
+                    email: owner.email,
                   ),
                 );
               },
-              child: const Text('Sign in again'),
             ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: () => exportMyData(context, ref),
-              child: const Text('Export my data'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: () => restoreMyData(context, ref),
-              child: const Text('Restore from a backup'),
-            ),
-            const _CrashReportsTile(),
-          ]
-        : [
-            Text(account.email ?? 'Signed in', style: text.titleLarge),
-            const SizedBox(height: 8),
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                syncLine(status, waiting, clock.now()),
-                style: text.bodyLarge?.copyWith(color: AuraColors.muted),
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextButton(
-              onPressed: status.phase == SyncPhase.syncing
-                  ? null
-                  : () => ref.read(syncControllerProvider.notifier).syncNow(),
-              child: const Text('Sync now'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: () => exportMyData(context, ref),
-              child: const Text('Export my data'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: () => restoreMyData(context, ref),
-              child: const Text('Restore from a backup'),
-            ),
-            const _CrashReportsTile(),
-            const SizedBox(height: 8),
-            OutlinedButton(
-              onPressed: () => signOut(context, ref),
-              child: const Text('Sign out'),
-            ),
-            const SizedBox(height: 8),
-            TextButton(
-              style: TextButton.styleFrom(foregroundColor: AuraColors.error),
-              onPressed: () => deleteAccount(context, ref),
-              child: const Text('Delete account'),
-            ),
-          ];
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ...children,
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                context.push(Routes.intro, extra: true);
-              },
-              child: const Text('Meet Josh again'),
-            ),
-            const LegalLinks(),
           ],
         ),
+        const [],
       ),
+      (final account?, _) => (
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              account.email ?? 'Signed in',
+              style: AuraType.body(
+                18,
+                weight: FontWeight.w600,
+                height: 1.3,
+                color: AuraColors.ink,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AuraIcon(
+                  status.phase == SyncPhase.synced && waiting == 0
+                      ? AuraIcons.check
+                      : AuraIcons.sync,
+                  size: 18,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      syncLine(status, waiting, clock.now()),
+                      style: AuraType.body(
+                        14,
+                        height: 1.3,
+                        color: AuraColors.soft,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+        [
+          _Line(
+            icon: AuraIcons.sync,
+            title: 'Sync now',
+            onTap: status.phase == SyncPhase.syncing
+                ? null
+                : () => ref.read(syncControllerProvider.notifier).syncNow(),
+          ),
+        ],
+      ),
+    };
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        head,
+        const SizedBox(height: 10),
+        ...first,
+        _Line(
+          icon: AuraIcons.user,
+          title: 'My details',
+          line: 'Goal, weight, height, diet',
+          onTap: () {
+            Navigator.of(context).pop();
+            context.push(Routes.editDetails);
+          },
+        ),
+        _Line(
+          icon: AuraIcons.download,
+          title: 'Export my data',
+          line: 'Every meal, weigh-in and workout',
+          onTap: () => exportMyData(context, ref),
+        ),
+        _Line(
+          icon: AuraIcons.upload,
+          title: 'Restore from a backup',
+          onTap: () => restoreMyData(context, ref),
+        ),
+        _Line(
+          icon: AuraIcons.play,
+          title: 'Watch the intro again',
+          onTap: () {
+            Navigator.of(context).pop();
+            context.push(Routes.intro, extra: true);
+          },
+        ),
+        const _CrashReportsTile(),
+        if (account != null) ...[
+          _Line(
+            icon: AuraIcons.exit,
+            title: 'Sign out',
+            onTap: () => signOut(context, ref),
+          ),
+          _Line(
+            icon: AuraIcons.trash,
+            title: 'Delete account',
+            onTap: () => deleteAccount(context, ref),
+          ),
+        ],
+        const SizedBox(height: 4),
+        const LegalLinks(),
+      ],
     );
   }
+}
+
+/// A row that does something: a round icon, what it is, and an arrow.
+class _Line extends StatelessWidget {
+  const _Line({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.line,
+  });
+
+  final AuraIcons icon;
+  final String title;
+  final String? line;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    enabled: onTap != null,
+    child: AuraRow(
+      leading: IconSquare(icon, size: 44, round: true),
+      title: title,
+      subtitle: line,
+      minHeight: 59,
+      onTap: onTap,
+      trailing: const [AuraIcon(AuraIcons.right, size: 20)],
+    ),
+  );
 }
 
 /// "Send crash reports", in builds that can send them. A report holds where
@@ -226,20 +285,22 @@ class _CrashReportsTileState extends ConsumerState<_CrashReportsTile> {
   Widget build(BuildContext context) {
     final reports = ref.watch(crashReportsProvider);
     if (!reports.available) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: const Text('Send crash reports'),
-        subtitle: const Text(
-          'Only where the app broke and the phone model. Never your meals '
-          'or email.',
-        ),
-        value: _on,
-        onChanged: (on) {
-          setState(() => _on = on);
-          unawaited(reports.turn(on: on));
-        },
+    return MergeSemantics(
+      child: AuraRow(
+        leading: const IconSquare(AuraIcons.shield, size: 44, round: true),
+        title: 'Send crash reports',
+        subtitle:
+            'Only where the app broke and the phone model. Never your meals '
+            'or email.',
+        trailing: [
+          Switch(
+            value: _on,
+            onChanged: (on) {
+              setState(() => _on = on);
+              unawaited(reports.turn(on: on));
+            },
+          ),
+        ],
       ),
     );
   }
@@ -252,9 +313,7 @@ Future<void> signOut(BuildContext context, WidgetRef ref) async {
   final db = ref.read(appDatabaseProvider);
   final waiting = await SyncEngine.watchWaiting(db).first;
   if (!context.mounted) return;
-  final changes = waiting == 1
-      ? '1 change hasn\'t'
-      : '$waiting changes haven\'t';
+  final changes = waiting == 1 ? '1 change hasn’t' : '$waiting changes haven’t';
   final sure = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
@@ -305,7 +364,7 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
         'This deletes your account and everything saved in it: your '
         'profile, targets, meals, water, steps and weigh-ins. Export your '
         'data first if you want a copy. It clears this phone too. It '
-        'can\'t be undone.',
+        'can’t be undone.',
       ),
       actions: [
         TextButton(
@@ -313,7 +372,7 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
           child: const Text('Cancel'),
         ),
         TextButton(
-          style: TextButton.styleFrom(foregroundColor: AuraColors.error),
+          style: TextButton.styleFrom(foregroundColor: AuraColors.amber),
           onPressed: () => Navigator.of(context).pop(true),
           child: const Text('Delete everything'),
         ),
@@ -336,13 +395,17 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
       context: context,
       useRootNavigator: true,
       barrierDismissible: false,
-      builder: (_) => const AlertDialog(
-        content: Row(
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(width: 20),
-            Expanded(child: Text('Deleting your account…')),
-          ],
+      // Back doesn't close it: what follows closes it, and the sheet.
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(width: 20),
+              Expanded(child: Text('Deleting your account…')),
+            ],
+          ),
         ),
       ),
     ),
@@ -355,9 +418,9 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
       SnackBar(
         content: Text(
           error.failure == AccountFailure.offline
-              ? 'You\'re offline, so nothing was deleted. Try again once '
-                    'you\'re back online.'
-              : 'Your account couldn\'t be deleted, so nothing was. Please '
+              ? 'You’re offline, so nothing was deleted. Try again once '
+                    'you’re back online.'
+              : 'Your account couldn’t be deleted, so nothing was. Please '
                     'try again.',
         ),
       ),
@@ -394,7 +457,7 @@ Future<void> exportMyData(BuildContext context, WidgetRef ref) async {
     if (!context.mounted) return;
     messenger.showSnackBar(
       const SnackBar(
-        content: Text('Your export couldn\'t be prepared. Please try again.'),
+        content: Text('Your export couldn’t be prepared. Please try again.'),
       ),
     );
   }
@@ -432,7 +495,7 @@ Future<void> restoreMyData(BuildContext context, WidgetRef ref) async {
       title: Text(title),
       content: Text(message),
       actions: [
-        FilledButton(
+        TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('OK'),
         ),
@@ -446,9 +509,9 @@ Future<void> restoreMyData(BuildContext context, WidgetRef ref) async {
   } on PlatformException catch (error) {
     if (!context.mounted) return;
     await tell(
-      'Couldn\'t open that file',
+      'Couldn’t open that file',
       error.code == 'too_big'
-          ? 'It\'s too big to be an AURA FIT AI backup.'
+          ? 'It’s too big to be an AURA FIT AI backup.'
           : 'Try picking it again, or from another folder.',
     );
     return;
@@ -463,25 +526,19 @@ Future<void> restoreMyData(BuildContext context, WidgetRef ref) async {
     await tell(
       'Not an AURA FIT AI backup',
       'Pick the .json file that "Export my data" made. The .csv file is '
-          'for spreadsheets and can\'t be restored.',
+          'for spreadsheets and can’t be restored.',
     );
   } catch (error, stack) {
     reportAuraError(error, stack, where: 'account.restore');
     if (!context.mounted) return;
-    await tell(
-      'Couldn\'t restore it',
-      'Nothing was changed. Please try again.',
-    );
+    await tell('Couldn’t restore it', 'Nothing was changed. Please try again.');
   }
 }
 
 /// The account button: opens the account sheet, with a dot when more than
 /// [unsafeLogs] logs are kept only on this phone.
 class AccountButton extends ConsumerWidget {
-  const AccountButton({super.key, this.bright = true});
-
-  /// On the bright yellow button, as on Today; else a plain icon.
-  final bool bright;
+  const AccountButton({super.key});
 
   /// How many logs only on this phone earn the dot.
   static const unsafeLogs = 20;
@@ -499,31 +556,50 @@ class AccountButton extends ConsumerWidget {
         ? ref.watch(syncWaitingProvider).value ?? 0
         : ref.watch(localLogCountProvider).value ?? 0;
     final warn = unsafe > unsafeLogs;
-    final Widget icon = email == null || email.isEmpty
-        ? Icon(
-            account == null && owner == null
-                ? Icons.person_outline_rounded
-                : Icons.person_rounded,
-          )
-        : Text(
-            email.characters.first.toUpperCase(),
-            style: AuraType.display(22, color: AuraColors.ink),
-          );
-    return IconButton(
-      onPressed: () => showAccountSheet(context),
-      tooltip: warn ? 'Account: $unsafe logs only on this phone' : 'Account',
-      style: bright
-          ? IconButton.styleFrom(
-              backgroundColor: AuraColors.yellow,
-              foregroundColor: AuraColors.ink,
+    return Pressable(
+      child: Stack(
+        children: [
+          IconButton(
+            onPressed: () => showAccountSheet(context),
+            tooltip: warn
+                ? 'Account: $unsafe logs only on this phone'
+                : 'Account',
+            style: IconButton.styleFrom(
+              backgroundColor: AuraColors.ice,
+              foregroundColor: AuraColors.volt,
               fixedSize: const Size(44, 44),
-            )
-          : null,
-      icon: Badge(
-        isLabelVisible: warn,
-        smallSize: 10,
-        backgroundColor: AuraColors.accent,
-        child: bright ? icon : const Icon(Icons.account_circle_outlined),
+              padding: EdgeInsets.zero,
+            ),
+            icon: email == null || email.isEmpty
+                ? const AuraIcon(AuraIcons.user, size: 22)
+                : Text(
+                    email.characters.first.toUpperCase(),
+                    textScaler: TextScaler.noScaling,
+                    style: AuraType.body(
+                      18,
+                      weight: FontWeight.w600,
+                      height: 1.1,
+                      color: AuraColors.volt,
+                    ),
+                  ),
+          ),
+          if (warn)
+            Positioned(
+              right: 1,
+              top: 1,
+              child: IgnorePointer(
+                child: Container(
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: AuraColors.volt,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AuraColors.white, width: 2),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
