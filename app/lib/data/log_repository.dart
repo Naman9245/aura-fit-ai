@@ -990,19 +990,22 @@ class LogRepository {
     return true;
   });
 
+  /// The one weigh-in [d] has, if any.
+  Future<WeightLogRow?> _weighIn(DateTime d) =>
+      (_db.select(_db.weightLogs)
+            ..where((w) => w.day.equalsValue(d) & w.deletedAt.isNull())
+            ..limit(1))
+          .getSingleOrNull();
+
   /// Logs or updates the weigh-in for [day] with Undo (PRD N11).
   Future<UndoAction> saveWeightForDay({
     required DateTime day,
     required double weightKg,
-  }) async {
+  }) => _db.transaction(() async {
     final d = diaryDay(day);
     final now = clock.now();
     final rounded = _clampRound(weightKg, 20, 400, 1);
-    final existing =
-        await (_db.select(_db.weightLogs)
-              ..where((w) => w.day.equalsValue(d) & w.deletedAt.isNull())
-              ..limit(1))
-            .getSingleOrNull();
+    final existing = await _weighIn(d);
 
     if (existing == null) {
       final id = _uuid.v7();
@@ -1059,7 +1062,7 @@ class LogRepository {
         );
       },
     );
-  }
+  });
 
   /// Soft-deletes a weigh-in with Undo (PRD N11).
   Future<UndoAction> deleteWeightLog(WeightLogRow row) async {
@@ -1073,7 +1076,9 @@ class LogRepository {
     );
     return UndoAction(
       message: 'Removed weigh-in',
-      undo: () async {
+      undo: () => _db.transaction(() async {
+        // A day has one, so another saved since then stays.
+        if (await _weighIn(row.day) != null) return;
         final restoreAt = clock.now();
         await (_db.update(
           _db.weightLogs,
@@ -1084,7 +1089,7 @@ class LogRepository {
             dirty: const Value(true),
           ),
         );
-      },
+      }),
     );
   }
 

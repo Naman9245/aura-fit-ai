@@ -413,6 +413,7 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
   try {
     await service.deleteAccount();
   } on AccountException catch (error) {
+    if (!navigator.mounted) return;
     navigator.pop();
     messenger.showSnackBar(
       SnackBar(
@@ -432,6 +433,8 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
   await sync.stop();
   await data.removeAll();
   await service.signOut();
+  // The app was closed meanwhile: there's nothing left to close.
+  if (!navigator.mounted) return;
   navigator
     ..pop() // the progress dialog
     ..pop(); // the sheet
