@@ -212,7 +212,8 @@ Future<void> _watchCount(WidgetTester tester, {required String to}) async {
   for (final f in frames) {
     expect(
       f.width,
-      lessThanOrEqualTo(f.room + 0.01),
+      // Give or take how a system rounds its letters.
+      lessThan(f.room + 0.1),
       reason: '${f.words} on the way to $to',
     );
   }

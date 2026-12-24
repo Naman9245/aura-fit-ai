@@ -69,7 +69,8 @@ void main() {
 
     await tester.pumpWidget(count(1461));
     final small = size();
-    expect(tester.getSize(number).width, closeTo(272, 0.01));
+    // As wide as its room, give or take how a system rounds its letters.
+    expect(tester.getSize(number).width, closeTo(272, 0.5));
 
     // The fourth digit goes just before the end, so it's still growing once
     // it has stopped counting.
@@ -78,7 +79,7 @@ void main() {
     var grewAt999 = 0;
     while (tester.hasRunningAnimations) {
       await tester.pump(const Duration(milliseconds: 16));
-      expect(tester.getSize(number).width, lessThanOrEqualTo(272.01));
+      expect(tester.getSize(number).width, lessThan(272.1));
       expect((size() - last).abs(), lessThan((208 - small) / 3));
       if (size() != last && find.text('999').evaluate().isNotEmpty) grewAt999++;
       last = size();
