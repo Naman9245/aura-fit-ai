@@ -1,0 +1,38 @@
+{
+  "fps": 24,
+  "px_per_m": 273,
+  "canvas": 560,
+  "ground": 40,
+  "clips": [
+    {
+      "move": "idle",
+      "frames": 48,
+      "seconds": 2.0,
+      "rest": 0
+    },
+    {
+      "move": "wave",
+      "frames": 36,
+      "seconds": 1.5,
+      "rest": 4
+    },
+    {
+      "move": "talk",
+      "frames": 72,
+      "seconds": 3.0,
+      "rest": 7
+    },
+    {
+      "move": "workout",
+      "frames": 48,
+      "seconds": 2.0,
+      "rest": 2
+    },
+    {
+      "move": "walk",
+      "frames": 24,
+      "seconds": 1.0,
+      "rest": 8
+    }
+  ]
+}
