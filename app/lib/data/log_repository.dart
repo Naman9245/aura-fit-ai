@@ -997,19 +997,66 @@ class LogRepository {
         }
       });
 
-  /// From when the phone's own count is wanted on [day]: all of it, or only
-  /// what came after a number was typed in. Null once the steps were taken
-  /// off: that day is left as it is.
-  Future<DateTime?> phoneStepsFrom(DateTime day) async {
-    final d = diaryDay(day);
-    return _countsFrom(d, await _stepsOn(d));
+  /// The cursor that says from when the phone's step count is this person's,
+  /// in seconds since the epoch. There's none on a phone that has only ever
+  /// had one person's plan: all of its count is theirs.
+  static const phoneStepsKind = 'phone_steps';
+
+  /// That cursor once a plan came off the phone: what it counts is nobody's
+  /// until [startPhoneSteps].
+  static const phoneStepsNobodys = 0;
+
+  /// Makes the phone's step count this person's from now on, if it was left
+  /// nobody's by whoever had the phone before. False with no plan here:
+  /// there's no one to count for.
+  Future<bool> startPhoneSteps() => _db.transaction(() async {
+    final plan = await (_db.select(
+      _db.profiles,
+    )..where((p) => p.deletedAt.isNull())).getSingleOrNull();
+    if (plan == null) return false;
+    // The next whole second, as that's how finely the diary keeps times.
+    final now = clock.now().millisecondsSinceEpoch;
+    await (_db.update(_db.syncCursors)..where(
+          (c) =>
+              c.kind.equals(phoneStepsKind) & c.seq.equals(phoneStepsNobodys),
+        ))
+        .write(SyncCursorsCompanion(seq: Value((now / 1000).ceil())));
+    return true;
+  });
+
+  /// The phone's step count, as this person's cursor has it: from when, or
+  /// null for all of it; and whether it's anyone's at all.
+  Future<({bool theirs, DateTime? since})> _phoneSteps() async {
+    final seq = (await (_db.select(
+      _db.syncCursors,
+    )..where((c) => c.kind.equals(phoneStepsKind))).getSingleOrNull())?.seq;
+    return (
+      theirs: seq != phoneStepsNobodys,
+      since: seq == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(seq * 1000),
+    );
   }
 
-  static DateTime? _countsFrom(DateTime day, List<HealthSampleRow> steps) {
+  /// From when the phone's own count is wanted on [day]: all of it, or only
+  /// what came after a number was typed in, or after this person got the
+  /// phone. Null once the steps were taken off: that day is left as it is.
+  Future<DateTime?> phoneStepsFrom(DateTime day) async {
+    final d = diaryDay(day);
+    return _countsFrom(d, await _stepsOn(d), await _phoneSteps());
+  }
+
+  static DateTime? _countsFrom(
+    DateTime day,
+    List<HealthSampleRow> steps,
+    ({bool theirs, DateTime? since}) phone,
+  ) {
+    if (!phone.theirs) return null;
     final typed = steps.where((s) => s.source != SampleSource.phone);
-    if (typed.isEmpty) return day;
-    if (typed.every((s) => s.value == 0)) return null;
-    return typed.last.measuredAt;
+    if (typed.isNotEmpty && typed.every((s) => s.value == 0)) return null;
+    final from = typed.isEmpty ? day : typed.last.measuredAt;
+    final since = phone.since;
+    return since != null && since.isAfter(from) ? since : from;
   }
 
   /// Saves the [steps] the phone counted on [day] since [from], which is
@@ -1022,13 +1069,20 @@ class LogRepository {
   }) => _db.transaction(() async {
     final d = diaryDay(day);
     final rows = await _stepsOn(d);
+    final phone = await _phoneSteps();
     // Typed in or taken off while the phone was counting: that's the last
-    // word, and the next count goes by it.
-    if (_countsFrom(d, rows) != from) return false;
+    // word, and the next count goes by it. The same goes for a count begun
+    // before the plan came off the phone: it's not this person's.
+    if (_countsFrom(d, rows, phone) != from) return false;
     final counted = _clampRound(steps.toDouble(), 0, 100000, 0);
+    // Steps from before they signed back in stay as they are: this count
+    // began after them, and goes on top.
+    final since = phone.since;
     final byPhone = [
       for (final row in rows)
-        if (row.source == SampleSource.phone) row,
+        if (row.source == SampleSource.phone &&
+            (since == null || !row.measuredAt.isBefore(since)))
+          row,
     ];
     if (counted <= byPhone.fold<double>(0, (sum, s) => sum + s.value)) {
       return false;

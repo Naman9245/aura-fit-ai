@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:aurafit/data/account.dart';
+import 'package:aurafit/data/account_data.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/food_repository.dart';
 import 'package:aurafit/data/profile_repository.dart';
@@ -13,6 +14,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/app_harness.dart';
 import '../helpers/fake_account_service.dart';
 import '../helpers/fake_sync_remote.dart';
 
@@ -82,8 +84,42 @@ void main() {
     expect(remote.sent, isEmpty);
   });
 
+  test(
+    'signed in before agreeing: nothing leaves the phone, whoever asks',
+    () async {
+      await onboard();
+      final container = start(signedIn: me);
+      // By itself as the app opens, after a change, and by hand.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await ProfileRepository(db).saveRoutine(null);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final asked = await container
+          .read(syncControllerProvider.notifier)
+          .syncNow(as: me);
+
+      expect(asked.phase, SyncPhase.off);
+      expect(remote.sent, isEmpty);
+      expect(await AccountData(db).owner(), isNull);
+    },
+  );
+
+  test('agreeing while a sync by itself is under way still counts', () async {
+    await onboard();
+    final container = start(signedIn: me);
+    final controller = container.read(syncControllerProvider.notifier);
+    final alone = controller.syncNow(as: me);
+    final agreed = controller.syncNow(as: me, agreed: true);
+
+    expect((await alone).phase, SyncPhase.off);
+    expect((await agreed).phase, SyncPhase.synced);
+    expect(remote.rows('profiles'), hasLength(1));
+    // From then on it syncs by itself.
+    expect((await controller.syncNow()).phase, SyncPhase.synced);
+  });
+
   test('signed in, it syncs at once, then soon after each change', () async {
     await onboard();
+    await belongsTo(db, me);
     final container = start(signedIn: me);
     final synced = await until(container, SyncPhase.synced);
     expect(synced.lastSynced, isNotNull);
@@ -110,6 +146,7 @@ void main() {
   test('a food added on the server reaches a phone with no catalogue '
       'cursor', () async {
     await onboard();
+    await belongsTo(db, me);
     // An empty bundle, so the server's first catalogue row is new to it.
     final foods = FoodRepository(db, loadSeedJson: () async => '[]');
     remote.put('foods', {
@@ -140,6 +177,7 @@ void main() {
       'back, with no change or reopening needed', () async {
     remote.offline = true;
     await onboard();
+    await belongsTo(db, me);
     final container = start(signedIn: me);
     await until(container, SyncPhase.offline);
 
@@ -162,6 +200,7 @@ void main() {
 
   test('nothing waiting, no retries while offline', () async {
     remote.offline = true;
+    await belongsTo(db, me);
     final container = start(signedIn: me);
     await until(container, SyncPhase.offline);
     final pushes = remote.pushes;
@@ -172,6 +211,7 @@ void main() {
 
   test('a sync asked for during one runs once more after it', () async {
     await onboard();
+    await belongsTo(db, me);
     final container = start(signedIn: me);
     final controller = container.read(syncControllerProvider.notifier);
     // Right after signing in, the new account is named.
@@ -183,6 +223,7 @@ void main() {
 
   test("another account's data: it stops, and says so", () async {
     await onboard();
+    await belongsTo(db, me);
     final first = start(signedIn: me);
     await until(first, SyncPhase.synced);
     first.dispose();

@@ -39,6 +39,9 @@ enum SyncFailure {
   /// This phone's data belongs to another account.
   otherAccount,
 
+  /// Nobody agreed yet to keep this phone's data in the account.
+  notAgreed,
+
   /// The server refused, or something unexpected went wrong.
   failed,
 }

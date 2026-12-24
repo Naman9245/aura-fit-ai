@@ -10,6 +10,7 @@ import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
+import 'package:aurafit/features/account/sign_in_screen.dart';
 import 'package:aurafit/features/shell/app_shell.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
@@ -516,6 +517,41 @@ void main() {
         await _shot(tester, '59a_sign_out$suffix');
       });
     });
+
+    _look('a forgotten password$suffix', (tester) async {
+      await withClock(Clock.fixed(DateTime(2026, 11, 26, 13)), () async {
+        await _still(tester);
+        await _pump(
+          tester,
+          scale,
+          startAt: Routes.signIn,
+          startExtra: const SignInArgs(reason: SignInReason.expired),
+          seed: _seedPlan,
+          accounts: FakeAccountService()
+            ..addAccount('priya@example.com', 'long-forgotten'),
+        );
+        await tester.enterText(_field('Email'), 'priya@example.com');
+        await _tap(tester, 'Forgot password?');
+        await tester.enterText(_field('Code'), FakeAccountService.code);
+        await tester.enterText(_field('New password'), 'a-new-password');
+        await _tap(tester, 'Save new password');
+        await _shot(tester, '59b_keep_in_account$suffix');
+      });
+    });
+
+    _look('someone else’s plan$suffix', (tester) async {
+      await withClock(Clock.fixed(DateTime(2026, 11, 26, 13)), () async {
+        await _still(tester);
+        await _pump(
+          tester,
+          scale,
+          startAt: Routes.signIn,
+          startExtra: const SignInArgs(reason: SignInReason.otherAccount),
+          seed: _seedPlan,
+        );
+        await _shot(tester, '59c_other_account$suffix');
+      });
+    });
   }
 }
 
@@ -739,7 +775,9 @@ Future<void> _pump(
   WidgetTester tester,
   double textScale, {
   required String startAt,
+  Object? startExtra,
   Future<void> Function(AppDatabase db)? seed,
+  FakeAccountService? accounts,
   StepCounter? steps,
 }) async {
   tester.view
@@ -770,12 +808,14 @@ Future<void> _pump(
         overrides: [
           appDatabaseProvider.overrideWithValue(db),
           // Signing in and syncing with stand-ins, so no network is needed.
-          accountServiceProvider.overrideWithValue(FakeAccountService()),
+          accountServiceProvider.overrideWithValue(
+            accounts ?? FakeAccountService(),
+          ),
           mealParseRemoteProvider.overrideWithValue(const _Reader()),
           syncRemoteProvider.overrideWithValue(FakeSyncRemote()),
           if (steps != null) stepCounterProvider.overrideWithValue(steps),
         ],
-        child: AuraApp(startAt: startAt),
+        child: AuraApp(startAt: startAt, startExtra: startExtra),
       ),
     ),
   );
@@ -797,6 +837,9 @@ class _Phone implements StepCounter {
 
   @override
   Future<void> start() async {}
+
+  @override
+  Future<void> stop() async {}
 
   @override
   Future<int?> stepsBetween(DateTime from, DateTime to) async =>

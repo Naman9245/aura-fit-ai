@@ -35,7 +35,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'helpers/app_harness.dart' show closeAfter, testNow;
+import 'helpers/app_harness.dart' show belongsTo, closeAfter, testNow;
 import 'helpers/fake_account_service.dart';
 import 'helpers/fake_sync_remote.dart';
 import 'helpers/streak_days.dart';
@@ -206,12 +206,14 @@ Future<void> _open(
   );
   closeAfter(db);
   if (days > 0) await tester.runAsync(() => _seed(db, days));
-  storage.slow = true;
-
   final accounts = FakeAccountService();
   if (signedIn) {
-    accounts.signInAs(const Account(id: 'email-1', email: 'p@example.com'));
+    const account = Account(id: 'email-1', email: 'p@example.com');
+    accounts.signInAs(account);
+    await tester.runAsync(() => belongsTo(db, account));
   }
+  storage.slow = true;
+
   await tester.pumpWidget(
     ProviderScope(
       overrides: [

@@ -246,6 +246,15 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "stop" -> {
+                    StepCounter.forget(this)
+                    try {
+                        PlaySteps.unsubscribe(this)
+                    } catch (e: Exception) {
+                        // No Play services: it was never recording.
+                    }
+                    result.success(null)
+                }
                 "stepsBetween" -> {
                     val start = call.argument<Number>("start")!!.toLong()
                     val end = call.argument<Number>("end")!!.toLong()

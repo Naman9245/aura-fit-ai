@@ -31,6 +31,9 @@ class _FakeSteps implements StepCounter {
   Future<void> start() async => started = true;
 
   @override
+  Future<void> stop() async => started = false;
+
+  @override
   Future<int?> stepsBetween(DateTime from, DateTime to) async {
     if (from.day != testNow.day) return yesterday;
     return from == DateTime(from.year, from.month, from.day) ? today : lately;

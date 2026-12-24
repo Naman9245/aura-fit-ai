@@ -6,7 +6,7 @@ import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
-import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/drift.dart' show DatabaseConnection, InsertMode, Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,10 +28,25 @@ void closeAfter(AppDatabase db) => addTearDown(
   () => db.close().timeout(const Duration(seconds: 2), onTimeout: () {}),
 );
 
+/// Makes what's on this phone [account]'s, as the first sync after agreeing
+/// to it does. Leaves it alone if it's someone's already.
+Future<void> belongsTo(AppDatabase db, Account account) => db
+    .into(db.syncAccount)
+    .insert(
+      SyncAccountCompanion.insert(
+        accountId: account.id,
+        email: Value(account.email),
+        boundAt: testNow,
+      ),
+      mode: InsertMode.insertOrIgnore,
+    );
+
 /// Starts the app on a phone-sized screen at [startAt], with an in-memory
 /// database holding what [seed] saves. With [accounts] and [remote], it
 /// signs in and syncs with those fakes; without them, it's a build with no
-/// server, which never syncs. [prefs] is what the phone already remembers.
+/// server, which never syncs. Someone signed in from the start agreed to it
+/// before, so the plan is their account's ([belongsTo]), unless [seedDb] says
+/// whose it is. [prefs] is what the phone already remembers.
 ///
 /// [still] is a phone set to remove animations. The opening's characters
 /// never stop moving otherwise, so tests that meet it need it to settle, or
@@ -80,6 +95,9 @@ Future<AppDatabase> pumpAura(
   closeAfter(db);
   if (seed != null) await tester.runAsync(() => seed(ProfileRepository(db)));
   if (seedDb != null) await tester.runAsync(() => seedDb(db));
+  if (accounts?.current case final account?) {
+    await tester.runAsync(() => belongsTo(db, account));
+  }
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
