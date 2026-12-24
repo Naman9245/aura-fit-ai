@@ -1,15 +1,8 @@
 part of 'log_meal_screen.dart';
 
-// Eggs, chicken and paneer in the logger: one card each in search and in
-// the plate's protein row, a sheet with every way they come, and building
-// an omelette, chicken or paneer from what went in.
-
-extension on FoodFamily {
-  AuraIcons get icon => switch (this) {
-    FoodFamily.eggs => AuraIcons.egg,
-    FoodFamily.chicken || FoodFamily.paneer => AuraIcons.food,
-  };
-}
+// Chicken and paneer in the logger: one card each in search and in the
+// plate's protein row, a sheet with every way they come, and building your
+// own from what went in.
 
 /// A blue door to somewhere further: a white square, what's behind it, and
 /// an arrow.
@@ -57,7 +50,7 @@ class _DoorCard extends StatelessWidget {
   );
 }
 
-/// The door to a family: "Eggs · 16 ways · or build your omelette".
+/// The door to a family: "Paneer · 21 ways · or build your paneer".
 class _FamilyCard extends StatelessWidget {
   const _FamilyCard({required this.family, required this.onTap});
 
@@ -66,7 +59,7 @@ class _FamilyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _DoorCard(
-    icon: family.icon,
+    icon: AuraIcons.food,
     title: family.label,
     line: '${family.ways} ways · or ${family.builder.title.toLowerCase()}',
     onTap: onTap,
@@ -280,125 +273,6 @@ class _BuiltFooter extends StatelessWidget {
   }
 }
 
-/// An omelette from its eggs and whites, what went in, and the fat. It
-/// starts from the last one made.
-class _OmeletteSheet extends ConsumerStatefulWidget {
-  const _OmeletteSheet({required this.meal, required this.day});
-
-  final Meal meal;
-  final DateTime day;
-
-  @override
-  ConsumerState<_OmeletteSheet> createState() => _OmeletteSheetState();
-}
-
-class _OmeletteSheetState extends ConsumerState<_OmeletteSheet> {
-  var _build = const OmeletteBuild();
-  var _touched = false;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_startFromLast());
-  }
-
-  Future<void> _startFromLast() async {
-    final name = await ref.read(logRepositoryProvider).lastBuiltName([
-      OmeletteBuild.prefix,
-    ]);
-    final last = name == null ? null : OmeletteBuild.parse(name);
-    if (last != null && mounted && !_touched) setState(() => _build = last);
-  }
-
-  /// Changes the omelette from how it is now, so quick taps all count.
-  void _update(OmeletteBuild Function(OmeletteBuild) change) => setState(() {
-    _touched = true;
-    _build = change(_build);
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final foods = ref.watch(foodsByIdProvider).value;
-    final dish = foods == null ? null : _build.build(foods);
-    final b = _build;
-    final soft = AuraType.body(14, height: 1.35, color: AuraColors.soft);
-    return _BuilderFrame(
-      title: 'Build your omelette',
-      dish: dish,
-      choices: [
-        _Stepper(
-          label: 'Whole eggs',
-          value: '${b.eggs}',
-          lessTip: 'Fewer whole eggs',
-          moreTip: 'More whole eggs',
-          onLess: b.eggs > 0
-              ? () => _update((b) => b.copyWith(eggs: b.eggs - 1))
-              : null,
-          onMore: b.eggs < OmeletteBuild.maxEggs
-              ? () => _update((b) => b.copyWith(eggs: b.eggs + 1))
-              : null,
-        ),
-        _Stepper(
-          label: 'Egg whites',
-          value: '${b.whites}',
-          lessTip: 'Fewer egg whites',
-          moreTip: 'More egg whites',
-          onLess: b.whites > 0
-              ? () => _update((b) => b.copyWith(whites: b.whites - 1))
-              : null,
-          onMore: b.whites < OmeletteBuild.maxWhites
-              ? () => _update((b) => b.copyWith(whites: b.whites + 1))
-              : null,
-        ),
-        if (!b.valid)
-          Text(
-            'Add at least an egg or a white.',
-            style: soft.copyWith(color: AuraColors.amber),
-          ),
-        const _FieldLabel('What went in?'),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final addIn in AddIn.values)
-              AuraChip(
-                addIn.label,
-                selected: b.addIns.contains(addIn),
-                onTap: () => _update(
-                  (b) => b.copyWith(
-                    addIns: b.addIns.contains(addIn)
-                        ? ({...b.addIns}..remove(addIn))
-                        : {...b.addIns, addIn},
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          b.addIns.isEmpty
-              ? 'Nothing chosen: a plain omelette, just egg and salt.'
-              : 'Each vegetable is about 2 tablespoons; cheese is a slice, '
-                    'paneer 2 cubes, milk 2 tablespoons.',
-          style: soft,
-        ),
-        _FatPicker(
-          fat: b.fat,
-          tsp: b.tsp,
-          onFat: (fat) => _update((b) => b.copyWith(fat: fat)),
-          onTsp: (tsp) => _update((b) => b.copyWith(tsp: tsp)),
-        ),
-      ],
-      footer: _BuiltFooter(
-        dish: dish,
-        meal: widget.meal,
-        onAdd: () =>
-            Navigator.of(context)
-                .pop(dish?.entry(meal: widget.meal, day: widget.day)),
-      ),
-    );
-  }
-}
-
 /// Chicken or paneer by weight and the fat it was cooked in. It starts from
 /// the last one made.
 class _CutSheet extends ConsumerStatefulWidget {
@@ -455,7 +329,7 @@ class _CutSheetState extends ConsumerState<_CutSheet> {
     final step = CutBuild.step;
     return _BuilderFrame(
       title: _chicken ? 'Build your chicken' : 'Build your paneer',
-      dish: dish,
+      nutrients: dish?.nutrients,
       choices: [
         Wrap(
           spacing: 8,
@@ -523,19 +397,19 @@ class _CutSheetState extends ConsumerState<_CutSheet> {
 class _BuilderFrame extends StatelessWidget {
   const _BuilderFrame({
     required this.title,
-    required this.dish,
+    required this.nutrients,
     required this.choices,
     required this.footer,
   });
 
   final String title;
-  final BuiltDish? dish;
+  final CalculatedNutrients? nutrients;
   final List<Widget> choices;
   final Widget footer;
 
   @override
   Widget build(BuildContext context) {
-    final nutrients = dish?.nutrients;
+    final nutrients = this.nutrients;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

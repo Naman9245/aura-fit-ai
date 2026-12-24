@@ -257,10 +257,13 @@ void main() {
         await tester.pageBack();
         await tester.pumpAndSettle();
         await _tapTab(tester, 'Food');
-        await _tap(tester, 'Search 527 foods');
+        await _openSearch(tester);
         await tester.enterText(_search, 'egg');
-        await _tap(tester, 'Eggs');
-        await _shot(tester, '68_jeet_eggs$suffix');
+        await _tap(tester, 'Egg');
+        await _shot(tester, '68_jeet_egg$suffix');
+        await _tap(tester, 'Omelette');
+        await _tap(tester, 'Masala');
+        await _shot(tester, '68a_jeet_omelette$suffix');
       });
     });
 
@@ -280,26 +283,48 @@ void main() {
       await withClock(Clock.fixed(now), () async {
         await _tabs(tester, scale, now);
         await _tapTab(tester, 'Food');
-        await _tap(tester, 'Search 527 foods');
+        await _openSearch(tester);
         await _shot(tester, '30_log_start$suffix');
         await tester.enterText(_search, 'egg');
         await _shot(tester, '31_log_search$suffix');
-        await _tap(tester, 'Eggs');
-        await _shot(tester, '32_eggs$suffix');
-        await _tap(tester, 'Build your omelette');
-        await _shot(tester, '33_omelette$suffix');
-        // Tapping above a sheet closes it: the builder, then the eggs.
-        await tester.tapAt(const Offset(20, 10));
-        await tester.pumpAndSettle();
-        await tester.tapAt(const Offset(20, 10));
-        await tester.pumpAndSettle();
-        await tester.enterText(_search, 'egg curry');
-        await _tap(tester, 'Egg Curry (AndaTari)');
+        await tester.enterText(_search, 'jeera aloo');
+        await _tap(tester, 'Jeera Aloo');
         await _shot(tester, '34_dish$suffix');
         await tester.tapAt(const Offset(20, 10));
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Add Egg Curry (AndaTari)').first);
+        await tester.tap(find.byTooltip('Add Jeera Aloo').first);
         await _shot(tester, '35_tray$suffix');
+      });
+    });
+
+    // The one Egg page, each way it's made.
+    _look('egg$suffix', (tester) async {
+      final now = DateTime(2026, 11, 26, 9);
+      await withClock(Clock.fixed(now), () async {
+        await _tabs(tester, scale, now);
+        await _tapTab(tester, 'Food');
+        await _openSearch(tester);
+        await tester.enterText(_search, 'egg');
+        await _shot(tester, '31a_search_egg$suffix');
+        await _tap(tester, 'Egg');
+        await _shot(tester, '32_eggs$suffix');
+        await _tap(tester, 'Omelette');
+        await _shot(tester, '33_omelette$suffix');
+        await _tap(tester, 'Masala');
+        await _shot(tester, '33a_masala_omelette$suffix');
+        await _tap(tester, 'Add egg whites, cheese and more');
+        await _shot(tester, '33b_omelette_more$suffix');
+        await _tap(tester, 'Curry');
+        await _shot(tester, '33c_egg_curry$suffix');
+        await _tap(tester, 'Bhurji');
+        await _shot(tester, '33d_bhurji$suffix');
+        // Tapping above a sheet closes it.
+        await tester.tapAt(const Offset(20, 10));
+        await tester.pumpAndSettle();
+        await tester.enterText(_search, 'egg curry');
+        await _shot(tester, '33e_search_egg_curry$suffix');
+        await tester.enterText(_search, 'egg biryani');
+        await _shot(tester, '33f_search_egg_biryani$suffix');
       });
     });
 
@@ -308,7 +333,7 @@ void main() {
       await withClock(Clock.fixed(now), () async {
         await _tabs(tester, scale, now);
         await _tapTab(tester, 'Food');
-        await _tap(tester, 'Search 527 foods');
+        await _openSearch(tester);
         await tester.enterText(_search, 'qwerty');
         await _shot(tester, '36_no_match$suffix');
         await _tap(tester, 'Saved');
@@ -493,6 +518,20 @@ Future<void> _tabs(
 Finder _field(String label) => find.widgetWithText(TextField, label);
 
 final Finder _search = find.widgetWithText(TextField, 'Search foods');
+
+/// "Search 875 foods", on the Food tab.
+Future<void> _openSearch(WidgetTester tester) async {
+  await tester.pumpAndSettle();
+  final search = find.textContaining(RegExp(r'^Search [\d,]+ foods'));
+  // On a short phone it's further down, and not there until it's near.
+  for (var i = 0; i < 8 && search.evaluate().isEmpty; i++) {
+    await _scroll(tester, -200);
+  }
+  await tester.ensureVisible(search);
+  await tester.pumpAndSettle();
+  await tester.tap(search);
+  await tester.pumpAndSettle();
+}
 
 Future<void> _tapTab(WidgetTester tester, String label) async {
   await tester.tap(

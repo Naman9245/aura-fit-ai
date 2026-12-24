@@ -157,7 +157,7 @@ class _SuggestionSheet extends StatelessWidget {
       const SizedBox(height: 4),
       for (final dish in suggestion.dishes)
         AuraRow(
-          leading: IconSquare(foodIcon(dish.food.name)),
+          leading: IconSquare(foodIcon(dish.food.name, unit: dish.unit)),
           title: dish.food.name,
           subtitle:
               '${portionLabel(dish.count, dish.unit)} · '

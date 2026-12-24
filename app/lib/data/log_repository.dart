@@ -31,6 +31,27 @@ class LastPortion {
   final OilLevel? oil;
 }
 
+/// A dish from the diary as it was logged, for starting the next one from.
+@immutable
+class PastEntry {
+  const PastEntry({
+    required this.foodId,
+    required this.name,
+    required this.unit,
+    required this.count,
+    required this.oil,
+    required this.eatenAt,
+  });
+
+  /// Null when it was built in the app or typed in.
+  final String? foodId;
+  final String name;
+  final String? unit;
+  final double? count;
+  final OilLevel? oil;
+  final DateTime eatenAt;
+}
+
 /// Input to log a single dish onto a diary day.
 @immutable
 class NewMealEntry {
@@ -397,6 +418,37 @@ class LogRepository {
         )
         .getSingleOrNull();
     return row?.read<String>('name');
+  }
+
+  /// The newest entries that are one of [foodIds], or were built in the app
+  /// under a name that starts with [prefix], newest first.
+  Future<List<PastEntry>> newestOf({
+    required Iterable<String> foodIds,
+    required String prefix,
+    int limit = 30,
+  }) async {
+    final ids = foodIds.toList();
+    final query = _db.select(_db.mealEntries)
+      ..where(
+        (e) =>
+            e.deletedAt.isNull() &
+            (e.foodId.isIn(ids) |
+                (e.foodId.isNull() &
+                    e.name.substr(1, prefix.length).equals(prefix))),
+      )
+      ..orderBy([(e) => OrderingTerm.desc(e.eatenAt)])
+      ..limit(limit);
+    return [
+      for (final row in await query.get())
+        PastEntry(
+          foodId: row.foodId,
+          name: row.name,
+          unit: row.portionUnit,
+          count: row.portionCount,
+          oil: row.oilLevel,
+          eatenAt: row.eatenAt,
+        ),
+    ];
   }
 
   /// How each food was last logged: its unit, how many and the oil, so

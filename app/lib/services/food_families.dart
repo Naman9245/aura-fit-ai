@@ -3,10 +3,11 @@ import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/thali.dart';
 import 'package:flutter/foundation.dart';
 
-// Eggs, chicken and paneer each come in many ways. Rather than a long list
-// of them in search, each is one card: tap it, then pick how it was made,
-// or build your own from what went in. Foods are named by the number at
-// the end of their catalogue id, which never changes.
+// Chicken and paneer each come in many ways. Rather than a long list of
+// them in search, each is one card: tap it, then pick how it was made, or
+// build your own from what went in. Eggs have a page of their own, in
+// egg.dart. Foods are named by the number at the end of their catalogue id,
+// which never changes.
 
 /// Some of a family's foods, under a heading: "Curries".
 @immutable
@@ -20,10 +21,6 @@ class FamilyGroup {
 /// A dish the app puts together from what went in, rather than one picked
 /// from the list.
 enum DishBuilder {
-  omelette(
-    'Build your omelette',
-    'Eggs and whites, what went in, and what it’s cooked in',
-  ),
   chicken(
     'Build your chicken',
     'Breast or thigh, by weight raw or cooked, and the oil',
@@ -37,35 +34,22 @@ enum DishBuilder {
 }
 
 enum FoodFamily {
-  eggs(
-    'Eggs',
-    DishBuilder.omelette,
-    ['egg', 'eggs', 'anda', 'ande', 'omelette', 'omelet', 'omlet', 'amlet'],
-    [
-      FamilyGroup('Just eggs', [235, 236, 240, 239, 237, 238]),
-      FamilyGroup('Curry', [241]),
-      FamilyGroup('With bread, rice & more', [307, 433, 140, 168, 164, 310]),
-      FamilyGroup('Raw', [51, 52, 53]),
-    ],
-  ),
   chicken(
     'Chicken',
     DishBuilder.chicken,
     ['chicken', 'chiken', 'murg', 'murgh', 'murga', 'murgi'],
     [
       FamilyGroup('Plain & grilled', [242, 243, 244, 245, 495, 256, 494]),
-      FamilyGroup('Curries', [246, 247, 248, 249, 430, 250]),
-      FamilyGroup('Fried & Indo-Chinese', [429, 444, 492, 493, 491]),
+      FamilyGroup('Curries', [
+        246, 248, 691, 247, 430, 692, 693, 694, 695, 249, //
+        696, 697, 698, 699, 700, 250,
+      ]),
+      FamilyGroup('Dry, fried & Indo-Chinese', [
+        429, 444, 702, 701, 703, 704, 492, 493, 491, 705, 706, 707, //
+      ]),
       FamilyGroup('Rice, rolls & more', [
-        165,
-        168,
-        441,
-        434,
-        436,
-        437,
-        448,
-        290,
-        251,
+        165, 654, 655, 168, 441, 434, 436, 690, 437, 448, 763, 290, //
+        251, 743,
       ]),
       FamilyGroup('Raw', [54, 55]),
     ],
@@ -76,8 +60,13 @@ enum FoodFamily {
     ['paneer', 'panir', 'paner'],
     [
       FamilyGroup('Plain', [41, 42, 332, 333, 347, 201]),
-      FamilyGroup('Dishes', [195, 196, 197, 198, 199, 200, 507, 202, 460]),
-      FamilyGroup('With bread, rice & more', [134, 278, 306, 435, 152, 289]),
+      FamilyGroup('Dishes', [
+        195, 196, 197, 198, 199, 200, 507, 600, 602, 604, 603, 599, 601, //
+        202, 605, 606, 460,
+      ]),
+      FamilyGroup('With bread, rice & more', [
+        134, 632, 278, 674, 306, 435, 152, 645, 289, //
+      ]),
     ],
   );
 
@@ -93,7 +82,6 @@ enum FoodFamily {
   /// Whether it fits [diet]: shown before anything is typed. Search shows
   /// every family, since it was asked for.
   bool fits(DietType? diet) => switch (this) {
-    eggs => diet != DietType.veg && diet != DietType.vegan,
     chicken => diet == DietType.nonVeg || diet == null,
     paneer => diet != DietType.vegan,
   };
@@ -108,24 +96,39 @@ enum FoodFamily {
   int get ways => foodIds.length;
 }
 
-/// Little joining words, which never call up a family: "rice and".
-const _joining = {'and', 'aur', 'with', 'of', 'the', 'in', 'ka', 'ki', 'ke'};
+/// Little joining words, which never call up a family: "rice and". Nor does
+/// "pani", water, on its way to "panir" but whole in "nimbu pani".
+const _joining = {
+  'and',
+  'aur',
+  'with',
+  'of',
+  'the',
+  'in',
+  'ka',
+  'ki',
+  'ke',
+  'pani',
+};
 
 /// The family [query] asks for, if any, and whether it asks for only that
 /// ("anda", "chicken") or something more ("egg curry"). A word counts when
-/// it's one of the family's words; the word still being typed counts once
-/// three letters of one are in.
+/// it's one of the family's words, spelled one way or another; the word
+/// still being typed counts once three letters of one are in, as they're
+/// spelled: "chikki" isn't on its way to "chicken".
 ({FoodFamily family, bool only})? familyFor(String query) {
   final words = [
     for (final word in query.trim().toLowerCase().split(RegExp(r'\s+')))
-      if (word.isNotEmpty && !_joining.contains(word)) foldSpelling(word),
+      if (word.isNotEmpty && !_joining.contains(word)) word,
   ];
   if (words.isEmpty) return null;
   for (final family in FoodFamily.values) {
-    final folded = [for (final w in family.words) foldSpelling(w)];
+    final folded = {for (final w in family.words) foldSpelling(w)};
     bool calls(String word, {required bool typing}) =>
-        folded.contains(word) ||
-        (typing && word.length >= 3 && folded.any((f) => f.startsWith(word)));
+        folded.contains(foldSpelling(word)) ||
+        (typing &&
+            word.length >= 3 &&
+            family.words.any((w) => w.startsWith(word)));
     final hits = [
       for (final (i, word) in words.indexed)
         calls(word, typing: i == words.length - 1),
