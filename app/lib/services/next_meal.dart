@@ -173,7 +173,7 @@ const _meals = <_Meal>[
     'eggs',
     {Meal.breakfast},
     [
-      _Dish(237, 'omelette (2 eggs)', [1], _Made.egg, 'masala omelette'),
+      _Dish(237, 'egg', [2], _Made.egg, 'masala omelette'),
       _toast,
     ],
   ),
@@ -654,7 +654,7 @@ NextMealPlan? suggestMeals({
       return;
     }
     final (food, dish) = resolved[i];
-    final oil = food.source == 'recipe'
+    final oil = food.hasOilChoice
         ? (lastPortions[food.id]?.oil ?? food.defaultOil)
         : null;
     for (final count in dish.counts) {

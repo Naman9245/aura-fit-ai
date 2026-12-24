@@ -10,6 +10,7 @@ import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/dish_builder.dart';
+import 'package:aurafit/services/egg.dart';
 import 'package:aurafit/services/food_families.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
 import 'package:aurafit/services/oil.dart';
@@ -27,6 +28,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+part 'log_meal_egg.dart';
 part 'log_meal_families.dart';
 
 enum LogMealMode { search, text, saved, manual }
@@ -72,15 +74,13 @@ class LogMealArgs {
   return (unit: first, count: first == 'g' ? 100 : 1, oil: food.defaultOil);
 }
 
-/// A food that has cooking oil to choose: dishes worked out by recipe.
-bool hasCookingOil(FoodItem food) => food.source == 'recipe';
-
 /// Something added while the logger is open: saved already, with its undo.
 @immutable
 class _Added {
   const _Added({
     required this.foodId,
     required this.name,
+    required this.unit,
     required this.kcal,
     required this.proteinG,
     required this.undo,
@@ -88,6 +88,7 @@ class _Added {
 
   final String? foodId;
   final String name;
+  final String? unit;
   final double kcal;
   final double proteinG;
   final UndoAction undo;
@@ -222,7 +223,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
   /// Adds [food] in one tap, as it starts.
   Future<void> _quickAdd(FoodItem food) {
     final start = _startOf(food);
-    final oil = hasCookingOil(food) ? start.oil : null;
+    final oil = food.hasOilChoice ? start.oil : null;
     final calc = food.calculate(
       unit: start.unit,
       count: start.count,
@@ -258,6 +259,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
         _Added(
           foodId: entry.foodId,
           name: entry.name,
+          unit: entry.portionUnit,
           kcal: entry.kcal,
           proteinG: entry.proteinG,
           undo: undo,
@@ -302,7 +304,20 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
     });
   }
 
-  /// Eggs, chicken or paneer: every way they come, and building your own.
+  /// The one Egg page, on the way that was asked for.
+  Future<void> _openEgg([EggAsk? ask]) async {
+    FocusScope.of(context).unfocus();
+    final entries = await showAuraSheet<List<NewMealEntry>>(
+      context,
+      scrolls: false,
+      builder: (_) => _EggSheet(meal: _meal, day: _day, ask: ask),
+    );
+    for (final entry in entries ?? const <NewMealEntry>[]) {
+      await _add(entry);
+    }
+  }
+
+  /// Chicken or paneer: every way they come, and building your own.
   Future<void> _openFamily(FoodFamily family) async {
     final foods = await ref.read(foodsByIdProvider.future);
     if (!mounted) return;
@@ -333,13 +348,12 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
     );
   }
 
-  /// An omelette, chicken or paneer made from what went in.
+  /// Chicken or paneer made from what went in.
   Future<void> _openBuilder(DishBuilder builder) async {
     final entry = await showAuraSheet<NewMealEntry>(
       context,
       scrolls: false,
       builder: (context) => switch (builder) {
-        DishBuilder.omelette => _OmeletteSheet(meal: _meal, day: _day),
         DishBuilder.chicken => _CutSheet(
           cuts: Cut.chicken,
           meal: _meal,
@@ -624,29 +638,17 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
     ],
   );
 
-  /// What the search found, or null for nothing. Typing just egg, chicken
-  /// or paneer shows only its family's card. With more words ("boiled
-  /// egg"), the few of its foods they name come after the card, then the
-  /// rest of what was found.
+  /// What the search found, or null for nothing. An egg, however it was
+  /// made, is one card, then the other dishes with egg in them. Typing just
+  /// chicken or paneer shows only its family's card. With more words
+  /// ("paneer tikka"), what was found comes after the card.
   Widget? _buildResults() {
+    final egg = eggAskFor(_searchCtrl.text);
+    if (egg != null) return _buildEggResults(egg);
     final match = familyFor(_searchCtrl.text);
-    var foods = _results;
-    if (match != null) {
-      final order = {for (final (i, id) in match.family.foodIds.indexed) id: i};
-      final named = [
-        for (final food in _results)
-          if (order.containsKey(food.id)) food,
-      ]..sort((a, b) => order[a.id]!.compareTo(order[b.id]!));
-      foods = match.only
-          ? const []
-          : [
-              ...named.take(3),
-              for (final food in _results)
-                if (!order.containsKey(food.id)) food,
-            ];
-    }
+    final foods = match != null && match.only ? const <FoodItem>[] : _results;
     if (match == null && foods.isEmpty) return null;
-    final items = <(Key, Widget)>[
+    return _resultList([
       if (match != null)
         (
           ValueKey('family ${match.family.name}'),
@@ -656,33 +658,80 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
           ),
         ),
       for (final food in foods) (ValueKey(food.id), _foodRow(food)),
-    ];
-    return ListView.separated(
-      padding: _pad,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: items.length,
-      separatorBuilder: (_, i) =>
-          i == 0 && match != null ? const SizedBox(height: 6) : const Divider(),
-      itemBuilder: (context, index) {
-        final (key, child) = items[index];
-        // Keyed by food, so new results rise in as you type.
-        return Entrance(
-          key: key,
-          index: index,
-          step: const Duration(milliseconds: 24),
-          rise: 12,
-          child: child,
-        );
-      },
-    );
+    ]);
   }
+
+  /// The Egg card, and the dishes with egg in them: every one for just
+  /// "egg", else those that were found ("omelette": bread omelette). A dish
+  /// that was named ("egg biryani") comes before the card.
+  Widget _buildEggResults(EggAsk ask) {
+    final all = ref.watch(foodsByIdProvider).value ?? const {};
+    final withEgg = [for (final number in eggDishes) foodIdFor(number)];
+    final foods = ask.only && ask.way == null
+        ? [for (final id in withEgg) ?all[id]]
+        : [
+            for (final food in _results)
+              if (ask.only
+                  ? withEgg.contains(food.id)
+                  : !eggPageFoods.contains(food.id))
+                food,
+          ];
+    final card = (
+      const ValueKey('egg'),
+      _EggCard(way: ask.way, onTap: () => _openEgg(ask)),
+    );
+    final rows = [
+      for (final food in foods) (ValueKey(food.id), _foodRow(food)),
+    ];
+    if (!ask.only) return _resultList([...rows, card]);
+    return _resultList([
+      card,
+      if (rows.isNotEmpty)
+        (
+          const ValueKey('egg dishes'),
+          Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 2),
+            child: Text(
+              'Dishes with egg',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+        ),
+      ...rows,
+    ]);
+  }
+
+  /// Search results, one under the other: a line between two foods, and
+  /// room around a card or a heading.
+  Widget _resultList(List<(Key, Widget)> items) => ListView.separated(
+    padding: _pad,
+    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    itemCount: items.length,
+    separatorBuilder: (_, i) =>
+        items[i].$2 is _FoodRow && items[i + 1].$2 is _FoodRow
+        ? const Divider()
+        : const SizedBox(height: 6),
+    itemBuilder: (context, index) {
+      final (key, child) = items[index];
+      // Keyed by food, so new results rise in as you type.
+      return Entrance(
+        key: key,
+        index: index,
+        step: const Duration(milliseconds: 24),
+        rise: 12,
+        child: child,
+      );
+    },
+  );
 
   /// A food to tap for its portions, with + to add it as it was last logged.
   Widget _foodRow(FoodItem food) => _FoodRow(
     food: food,
     start: startPortion(food, ref.watch(lastPortionsProvider).value?[food.id]),
     added: _tray.where((a) => a.foodId == food.id).length,
-    onOpen: () => _openFoodSheet(food),
+    onOpen: () => eggPageFoods.contains(food.id)
+        ? _openEgg(EggAsk.food(food))
+        : _openFoodSheet(food),
     onAdd: () => _quickAdd(food),
   );
 
@@ -699,13 +748,16 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
     ];
     final diet = ref.watch(profileProvider).value?.dietType;
     // In the protein row, eggs, chicken and paneer are one card each.
-    final families = _part == ThaliPart.protein
-        ? [
-            for (final family in FoodFamily.values)
-              if (family.fits(diet)) family,
-          ]
-        : const <FoodFamily>[];
-    final inFamilies = {for (final family in families) ...family.foodIds};
+    final protein = _part == ThaliPart.protein;
+    final eggs = protein && diet != DietType.veg && diet != DietType.vegan;
+    final families = [
+      for (final family in FoodFamily.values)
+        if (protein && family.fits(diet)) family,
+    ];
+    final inFamilies = {
+      if (eggs) ...eggPageFoods,
+      for (final family in families) ...family.foodIds,
+    };
     final plate = [
       for (final id in thaliFoodIds(_part, diet))
         if (!inFamilies.contains(id)) ?foods[id],
@@ -744,6 +796,11 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
           ),
         ),
         const SizedBox(height: 4),
+        if (eggs)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _EggCard(onTap: _openEgg),
+          ),
         for (final family in families)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -1201,7 +1258,7 @@ class _DraftItemCardState extends State<_DraftItemCard> {
           if (draft.portionUnit != 'g') const FoodPortion(unit: 'g', grams: 1),
         ];
     final showOil =
-        draft.matchedFood == null || draft.matchedFood!.source == 'recipe';
+        draft.matchedFood == null || draft.matchedFood!.hasOilChoice;
     final amount = portionLabel(draft.portionCount, draft.portionUnit);
 
     return AuraCard(
@@ -1455,7 +1512,7 @@ class _FoodPortionSheetState extends ConsumerState<_FoodPortionSheet> {
   late OilLevel _oil;
   double _count = 1;
 
-  bool get _hasCookingOil => hasCookingOil(widget.food);
+  bool get _hasCookingOil => widget.food.hasOilChoice;
 
   @override
   void initState() {
@@ -1481,7 +1538,7 @@ class _FoodPortionSheetState extends ConsumerState<_FoodPortionSheet> {
         if (widget.food.assumption.isNotEmpty) ...[
           const SizedBox(height: 3),
           Text(
-            'Assumes: ${widget.food.assumption}',
+            'Assumes: ${noteWords(widget.food.assumption)}',
             style: AuraType.body(14, height: 1.3, color: AuraColors.soft),
           ),
         ],
@@ -1713,7 +1770,7 @@ class _EditMealEntrySheetState extends ConsumerState<_EditMealEntrySheet> {
 
   bool get _hasCookingOil {
     final food = _food;
-    if (food != null) return food.source == 'recipe';
+    if (food != null) return food.hasOilChoice;
     return widget.entry.oilLevel != null;
   }
 
@@ -1874,13 +1931,15 @@ class _FoodRow extends StatelessWidget {
     final preview = food.calculate(
       unit: start.unit,
       count: start.count,
-      oilLevel: hasCookingOil(food) ? start.oil : null,
+      oilLevel: food.hasOilChoice ? start.oil : null,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AuraRow(
-          leading: IconSquare(foodIcon(food.name)),
+          leading: IconSquare(
+            foodIcon(food.name, unit: food.portions.first.unit),
+          ),
           title: food.name,
           subtitle:
               '${portionLabel(start.count, start.unit)} · '
@@ -2039,7 +2098,7 @@ class _TraySheetState extends State<_TraySheet> {
         ),
       for (final added in widget.tray)
         AuraRow(
-          leading: IconSquare(foodIcon(added.name)),
+          leading: IconSquare(foodIcon(added.name, unit: added.unit)),
           title: added.name,
           subtitle:
               '${formatWhole(added.kcal.round())} kcal · '

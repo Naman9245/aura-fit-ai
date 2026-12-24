@@ -34,28 +34,22 @@ void main() {
       }
     });
 
-    test('every egg, chicken and paneer dish in the catalogue is in its '
+    test('every chicken and paneer dish in the catalogue is in its '
         'family', () {
       final words = {
-        FoodFamily.eggs: RegExp(r'\b(egg|eggs|anda|omelette)\b'),
         FoodFamily.chicken: RegExp(r'\bchicken\b'),
         FoodFamily.paneer: RegExp(r'\bpaneer\b'),
       };
-      // Not eggs: the vegetable, and mayonnaise made without them.
-      const notEggs = {77, 406};
       for (final food in foods.values) {
         final name = food.name.toLowerCase();
-        final number = int.parse(food.id.split('-').last, radix: 16);
         for (final MapEntry(key: family, value: word) in words.entries) {
-          if (!word.hasMatch(name) || notEggs.contains(number)) continue;
+          if (!word.hasMatch(name)) continue;
           expect(family.foodIds, contains(food.id), reason: food.name);
         }
       }
     });
 
     test('a family fits the diets that eat it', () {
-      expect(FoodFamily.eggs.fits(DietType.egg), isTrue);
-      expect(FoodFamily.eggs.fits(DietType.veg), isFalse);
       expect(FoodFamily.chicken.fits(DietType.egg), isFalse);
       expect(FoodFamily.chicken.fits(DietType.nonVeg), isTrue);
       expect(FoodFamily.paneer.fits(DietType.veg), isTrue);
@@ -69,12 +63,6 @@ void main() {
         if (only != null) expect(found?.only, only, reason: query);
       }
 
-      expectFamily('egg', FoodFamily.eggs, only: true);
-      expectFamily('Anda', FoodFamily.eggs, only: true);
-      expectFamily('ande', FoodFamily.eggs, only: true);
-      expectFamily('omelette', FoodFamily.eggs, only: true);
-      expectFamily('boiled egg', FoodFamily.eggs, only: false);
-      expectFamily('egg curry', FoodFamily.eggs, only: false);
       expectFamily('chicken', FoodFamily.chicken, only: true);
       expectFamily('murgh makhani', FoodFamily.chicken, only: false);
       expectFamily('chicken 65', FoodFamily.chicken, only: false);
@@ -86,8 +74,11 @@ void main() {
       // Not these.
       expectFamily('ch', null);
       expectFamily('pani puri', null);
+      expectFamily('nimbu pani', null);
+      expectFamily('chikki', null);
       expectFamily('rice and', null);
-      expectFamily('eggplant', null);
+      // Eggs have a page of their own.
+      expectFamily('egg', null);
       expectFamily('dal', null);
       expectFamily('', null);
     });
@@ -166,7 +157,17 @@ void main() {
         expect(back.addIns, build.addIns);
       }
       expect(OmeletteBuild.parse('Masala Omelette (2 Eggs)'), isNull);
-      expect(OmeletteBuild.parse('Omelette: 9 eggs, plain, no oil'), isNull);
+      expect(OmeletteBuild.parse('Omelette: 13 eggs, plain, no oil'), isNull);
+      // Its onion, tomato and chilli are said in one word, and one from
+      // before that reads back just the same.
+      final masala = OmeletteBuild.parse('Omelette: 2 eggs, masala, no oil')!;
+      expect(masala.addIns, AddIn.masala);
+      expect(
+        OmeletteBuild.parse(
+          'Omelette: 2 eggs, onion, tomato, chilli & coriander, no oil',
+        )!.name,
+        masala.name,
+      );
       expect(OmeletteBuild.parse('Omelette: 2 eggs, bacon, no oil'), isNull);
     });
 

@@ -143,13 +143,13 @@ void main() {
       expect(drafts[1].kcal, 340);
       expect(drafts[1].confidence, ParseConfidence.low);
 
-      final foodCount = (await foods.allFoods()).length;
+      final all = await foods.allFoods();
       expect(
-        (await foods.search('secret jackfruit halwa')),
+        all.where((food) => food.name.toLowerCase().contains('secret')),
         isEmpty,
         reason: 'AI estimates must never write to the shared food catalogue',
       );
-      expect(foodCount, greaterThanOrEqualTo(400));
+      expect(all.length, greaterThanOrEqualTo(400));
     });
 
     test(

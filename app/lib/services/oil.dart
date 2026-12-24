@@ -21,15 +21,24 @@ class CalculatedNutrients {
 }
 
 /// Whether a food's baseline recipe has no added oil or ghee (such as plain
-/// phulka, steamed rice, boiled egg or raw staples).
+/// phulka, steamed rice, boiled egg or raw staples). Boiled or steamed means
+/// that only when the recipe names no fat: "boiled rajma in 1 tsp oil" has
+/// its oil counted already.
 bool isNoOilBaseline({required String assumption, required String source}) {
   if (source != 'recipe') return true;
   final lower = assumption.toLowerCase();
-  return lower.contains('no ghee') ||
-      lower.contains('no oil') ||
-      lower.contains('steamed') ||
-      lower.contains('boiled');
+  if (lower.contains('no ghee') || lower.contains('no oil')) return true;
+  if (_namesFat.hasMatch(lower)) return false;
+  return lower.contains('steamed') || lower.contains('boiled');
 }
+
+/// Whether there's oil to choose for a food: a recipe whose note names the
+/// oil, ghee or butter in it, or says there's none, as for a dry roti. Chai
+/// and rasgulla say nothing of the kind, so nobody is asked.
+bool asksForOil({required String assumption, required String source}) =>
+    source == 'recipe' && _namesFat.hasMatch(assumption.toLowerCase());
+
+final _namesFat = RegExp(r'\b(oil|ghee|(?<!peanut )butter|tadka|fried)\b');
 
 /// Default oil choice when picking [assumption] / [source]: `'low'` when the
 /// baseline recipe has no added oil or ghee, `'home'` for cooked dishes.
@@ -69,7 +78,10 @@ CalculatedNutrients calculateFoodNutrients({
   final baseFat = fatGPer100g * scale;
 
   final noOilBase = isNoOilBaseline(assumption: assumption, source: source);
-  final deltaFatPer100g = switch ((oilLevel, noOilBase)) {
+  final level = asksForOil(assumption: assumption, source: source)
+      ? oilLevel
+      : null;
+  final deltaFatPer100g = switch ((level, noOilBase)) {
     (null, _) => 0.0,
     (OilLevel.low, true) => 0.0,
     (OilLevel.home, true) => source == 'recipe' ? 3.5 : 0.0,

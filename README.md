@@ -68,10 +68,11 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
   - AI reads it, and the food list supplies the numbers wherever a dish matches.
   - You check and adjust everything before it's saved.
   - Offline, or past the daily limit, it falls back calmly to search and quick add.
-- **Search 527 Indian foods**, offline and in under 50 ms:
-  - What's in the list: raw staples from USDA, home and mess dishes worked out by recipe with their assumptions shown, packaged staples from labels, and fast food, Indo-Chinese, sweets and drinks.
+- **Search 875 Indian foods**, offline and in under 50 ms:
+  - What's in the list: the everyday sabzis, dals, breads, rice, dosas, curries, snacks, sweets and drinks, worked out from their recipes with what was assumed shown on each; raw staples and fruit from USDA; and packaged staples from labels.
+  - The dish people mean comes first: "dal" is toor dal, "bhindi" the cooked one before the raw one.
   - Spelling-tolerant: "parantha", "gobhi", "daal", "panner", "chaval" and "makke di roti" all work.
-  - Typo-tolerant: "chiken curry" and "panir tika" work.
+  - Typo-tolerant: "chiken curry" and "panir tika" work, and so do "panipuri" and "2 bowls of dal".
 - **Portions the way people eat:**
   - small bowl (a katori), bowl, plate or grams;
   - rotis, parathas, puris, naans and other breads by the bread, in a small, medium or large size;
@@ -83,13 +84,16 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 - **A whole plate in one go.** The logger stays open while you add: a bar at the bottom shows "3 added to lunch · 520 kcal" with **Done**, and one Undo takes back the lot.
   - **+** on every food adds it in one tap, as you last had it ("3 small rotis, low oil"); tapping the food opens its portions, starting there too.
   - Before you type: the foods you have most often at that meal, and **Build a plate**, row by row (bread and rice, lentils and beans, vegetables, yogurt and salad, protein), matched to your diet.
-- **Oil and ghee in one tap.** Low, home style or extra, on cooked dishes.
-- **Eggs, chicken and paneer: one card each.**
-  - Type "egg", "anda", "chicken" or "paneer" and you get one card, not a long list. Inside are all the ways it comes, under headings ("Just eggs", "Curries", "Fried & Indo-Chinese"), each with **+**.
-  - A search that names a dish ("boiled egg", "chicken 65") shows those dishes straight after the card.
+- **Oil and ghee in one tap.** Low, home style or extra, on dishes cooked in it. Tea, sweets and fruit don't ask.
+- **One Egg.** Type "egg", "anda" or "omelette" and there's one card, not a row for two eggs and another for three.
+  - Inside, pick how it was made (boiled, omelette, curry, bhurji or fried) and how many eggs. Then only what that needs: plain or masala, and the oil, butter or ghee, for an omelette; nothing more for a boiled egg.
+  - Egg whites, and cheese or vegetables in an omelette, are one tap further. With nothing added, it's a plain omelette: just egg and salt.
+  - It starts from the last egg you had. Egg biryani, egg rolls and the like stay dishes of their own.
+- **Chicken and paneer: one card each.**
+  - Type "chicken" or "paneer" and you get one card, not a long list. Inside are all the ways it comes, under headings ("Plain & grilled", "Curries", "Dry, fried & Indo-Chinese"), each with **+**.
+  - A search that names a dish ("chicken 65", "kadai paneer") shows it straight after the card.
   - The plate's protein row opens with the cards your diet eats.
 - **Build it yourself**, from what went in. The numbers come from the raw foods, and each builder starts from the last one you made.
-  - **Omelette:** whole eggs and whites, what went in (onion, tomato, capsicum, spinach, mushroom, cheese, paneer, milk), and the oil, butter or ghee by the teaspoon. With nothing added, it's a plain omelette: just egg and salt.
   - **Chicken:** breast or thigh by weight, weighed raw or cooked (chicken loses about a quarter in the pan).
   - **Paneer:** regular or low-fat, by weight.
 - **Saved meals** (your usual plate in one tap), **quick add** (just the calories, from a label), and **recent dishes again in one tap**.
@@ -198,7 +202,7 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
   - `buddies/` holds Josh and Jeet: their bodies, springs, moves and scenes, the stages they stand on, and drawing them.
   - `services/` holds the rules as plain, tested Dart: targets, goals, coach lines, workout plans, the step bridge and the export.
   - `widgets/` holds the shared pieces: keys, cards, sheets, wheels, icons and motion.
-- **Food search** runs in memory over the bundled catalogue. It tries exact matches first, then Hinglish spelling folded (`foldSpelling`), then near misses (`editDistance`), each worked out once per food.
+- **Food search** (`food_search.dart`) runs in memory over the bundled catalogue. A dish's own name counts for more than its other names, and a cooked dish for more than a raw one; words are compared with their Hinglish spelling folded (`foldSpelling`), and near misses (`editDistance`) are tried only when nothing fits. Each food's names are worked out once, and a list of which words are in which foods keeps every key quick.
 - **Native Android.**
   - `MainActivity.kt` shares export files through a `FileProvider`.
   - `StepCounter.kt` reads `TYPE_STEP_COUNTER` and keeps timed readings, every 15 minutes through WorkManager and whenever the app asks. A day's steps are how much the count grew within the day.
@@ -222,11 +226,11 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 ### The food catalogue
 
-- **The generator.** `app/tool/build_food_catalogue.py` writes `app/assets/foods.json` from four lists:
+- **The generator.** `app/tool/build_food_catalogue.py` writes `app/assets/foods.json` from these lists, each row with the `seq` the server gave it:
   - the original seed;
-  - `LATER_FIXES`, changes to seeded foods;
+  - `LATER_FIXES`, changes to foods already there;
   - `ADDED_FOODS`, new foods;
-  - each with the `seq` the server gave it.
+  - `dish_recipes.py`, dishes written as what goes in, in grams, and what the cooked dish weighs. Their numbers are worked out from `dish_ingredients.py`, never typed in, and the script checks each one.
 - **The server's copy** comes from migrations. CI applies every migration to Postgres and checks the server's catalogue matches `foods.json` row for row (`supabase/tests/check_catalogue.py`).
 
 ### CI (GitHub Actions)
@@ -298,7 +302,7 @@ The database checks run in CI. On a Supabase project, paste `supabase/tests/secu
 - **After applying a migration to the live project,** rename its file to the version Supabase recorded.
 - **To change or add a food:**
   1. Add a migration that updates or inserts it, letting `foods_seq` number it.
-  2. Add the change to `LATER_FIXES` or `ADDED_FOODS` with that number.
+  2. Add the change to `LATER_FIXES` with that number. For new dishes, write a list of recipes like `dish_recipes.py`.
   3. Run the generator. CI then checks the two match.
 - **To change the phone's schema:**
   1. Bump `schemaVersion`.
