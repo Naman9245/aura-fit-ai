@@ -6,6 +6,7 @@ import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/data/workout_repository.dart';
 import 'package:aurafit/models/options.dart';
+import 'package:aurafit/services/day_targets.dart';
 import 'package:aurafit/services/workouts.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
 import 'package:aurafit/services/streak.dart';
@@ -67,6 +68,34 @@ final profileProvider = StreamProvider<ProfileRow?>((ref) {
 final explainedGoalProvider = StreamProvider<ExplainedGoal?>(
   (ref) => ref.watch(profileRepositoryProvider).watchExplainedGoal(),
 );
+
+/// The targets of every day, or null without a plan.
+final targetHistoryProvider = Provider<TargetHistory?>((ref) {
+  final all = ref.watch(explainedGoalProvider).value?.all;
+  final today = ref.watch(todayProvider);
+  return all == null ? null : TargetHistory(all, today: today);
+});
+
+/// The targets of a diary [DateTime]: its own goal's, with weekend flex.
+/// Whatever shows a day's target takes it from here.
+final dayTargetsProvider = Provider.family<DayTargets?, DateTime>(
+  (ref, day) => ref.watch(targetHistoryProvider)?.on(day),
+);
+
+/// What the body uses on a diary [DateTime], from the working behind that
+/// day's goal, when it's known.
+final maintenanceProvider = Provider.family<double?, DateTime>((ref, day) {
+  final plan = ref.watch(explainedGoalProvider).value;
+  final goal = ref.watch(dayTargetsProvider(day))?.goal;
+  if (plan == null || goal == null) return null;
+  if (goal.id == plan.goal.id) return plan.targets?.maintenanceKcal;
+  final profile = ref.watch(profileProvider).value;
+  if (profile == null) return null;
+  return ref
+      .watch(profileRepositoryProvider)
+      .explainPast(profile, goal, plan.all)
+      ?.maintenanceKcal;
+});
 
 /// Live summary of meals, water, steps and weigh-in for a diary [DateTime].
 final daySummaryProvider = StreamProvider.family<DaySummary, DateTime>(

@@ -198,6 +198,8 @@ class DataRestorer {
                   waterMl: g['water_ml']! as int,
                   steps: g['steps']! as int,
                   formulaVersion: g['formula_version']! as String,
+                  // Exports from before weekend flex don't have it: off.
+                  weekdayCutKcal: Value(g['weekday_cut_kcal'] as int?),
                   startedAt: startedAt,
                   endedAt: Value(endedAt),
                   createdAt: exportedAt,

@@ -218,6 +218,60 @@ begin
 end;
 $$;
 
+-- Weekend flex turned on, then the details changed on an older app that
+-- doesn't know the column. Its rows come without it, so the goal it ends
+-- keeps its choice, and past days the target they had.
+do $$
+declare
+  flexed constant uuid := '019a8c3e-6a00-7000-8000-0000000000c6';
+begin
+  update public.goals set ended_at = '2026-11-23T03:30:00Z',
+    updated_at = '2026-11-23T03:30:00Z'
+  where ended_at is null;
+  insert into public.goals (
+    id, goal_type, basis_weight_kg, calories_kcal, protein_g, carbs_g,
+    fat_g, water_ml, steps, formula_version, weekday_cut_kcal, started_at,
+    created_at, updated_at
+  ) values (
+    flexed, 'lose_fat', 56, 1220, 101, 117, 41, 1960, 8000, 'v1', 20,
+    '2026-11-23T03:30:00Z', '2026-11-23T03:30:00Z', '2026-11-23T03:30:00Z'
+  );
+  insert into public.goals (
+    id, goal_type, basis_weight_kg, calories_kcal, protein_g, carbs_g,
+    fat_g, water_ml, steps, formula_version, started_at, ended_at,
+    created_at, updated_at, deleted_at
+  )
+  select * from json_to_recordset('[
+      {"id": "019a8c3e-6a00-7000-8000-0000000000c6", "goal_type": "lose_fat",
+       "basis_weight_kg": 56, "calories_kcal": 1220, "protein_g": 101,
+       "carbs_g": 117, "fat_g": 41, "water_ml": 1960, "steps": 8000,
+       "formula_version": "v1", "started_at": "2026-11-23T03:30:00Z",
+       "ended_at": "2026-11-25T03:30:00Z",
+       "created_at": "2026-11-23T03:30:00Z",
+       "updated_at": "2026-11-25T03:30:00Z", "deleted_at": null},
+      {"id": "019a8c3e-6a00-7000-8000-0000000000c7", "goal_type": "maintain",
+       "basis_weight_kg": 56, "calories_kcal": 1720, "protein_g": 90,
+       "carbs_g": 220, "fat_g": 50, "water_ml": 1960, "steps": 8000,
+       "formula_version": "v1", "started_at": "2026-11-25T03:30:00Z",
+       "ended_at": null, "created_at": "2026-11-25T03:30:00Z",
+       "updated_at": "2026-11-25T03:30:00Z", "deleted_at": null}]')
+    as x(id uuid, goal_type text, basis_weight_kg numeric,
+         calories_kcal integer, protein_g integer, carbs_g integer,
+         fat_g integer, water_ml integer, steps integer,
+         formula_version text, started_at timestamptz, ended_at timestamptz,
+         created_at timestamptz, updated_at timestamptz,
+         deleted_at timestamptz)
+  on conflict (user_id, id) do update set
+    ended_at = excluded.ended_at,
+    updated_at = excluded.updated_at,
+    deleted_at = excluded.deleted_at;
+  assert (select weekday_cut_kcal from public.goals where id = flexed) = 20,
+    'an older app should leave weekend flex on the goal it ends';
+  assert (select weekday_cut_kcal from public.goals where ended_at is null)
+    is null, 'weekend flex should be off on a goal from an older app';
+end;
+$$;
+
 reset role;
 rollback;
 

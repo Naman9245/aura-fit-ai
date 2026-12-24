@@ -139,6 +139,12 @@ class Goals extends Table with Synced {
   IntColumn get waterMl => integer().check(waterMl.isBiggerThanValue(0))();
   IntColumn get steps => integer().check(steps.isBiggerThanValue(0))();
   TextColumn get formulaVersion => text()();
+
+  /// Weekend flex: the kcal that come off each day from Monday to Friday,
+  /// for Sunday to get back (services/day_targets.dart). Null while it's
+  /// off, and 0 when it's on without any room above the safe minimum.
+  IntColumn get weekdayCutKcal =>
+      integer().nullable().check(weekdayCutKcal.isBetweenValues(0, 100))();
   DateTimeColumn get startedAt => dateTime()();
   DateTimeColumn get endedAt => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime()();
@@ -151,6 +157,8 @@ class Goals extends Table with Synced {
   @override
   List<String> get customConstraints => [
     'CHECK (ended_at IS NULL OR ended_at >= started_at)',
+    // Weekend flex never takes a day under the lowest floor either.
+    'CHECK (calories_kcal - weekday_cut_kcal >= 1200)',
   ];
 }
 

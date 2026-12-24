@@ -11,6 +11,8 @@ import 'generated/schema_v1.dart' as v1;
 import 'generated/schema_v2.dart' as v2;
 import 'generated/schema_v3.dart' as v3;
 import 'generated/schema_v4.dart' as v4;
+import 'generated/schema_v6.dart' as v6;
+import 'generated/schema_v7.dart' as v7;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -227,6 +229,56 @@ void main() {
         expect(samples.single.day, '2026-11-22');
         expect(await newDb.select(newDb.foods).get(), isEmpty);
         expect(await newDb.select(newDb.savedMeals).get(), isEmpty);
+      },
+    );
+  });
+
+  // v7 adds weekend flex to the goals, off on each of them, and rebuilds the
+  // table for its limits. Old and active goals come through as they were,
+  // and so do the rules that keep one active and its stamp moving forward.
+  test('v6 to v7 keeps every goal, with weekend flex off', () async {
+    const saved = 1795320000;
+    v6.GoalsData goal(String id, {required int dirty, int? endedAt}) =>
+        v6.GoalsData(
+          dirty: dirty,
+          id: id,
+          goalType: 'lose_fat',
+          targetWeightKg: 58,
+          basisWeightKg: 63.9,
+          caloriesKcal: 1461,
+          proteinG: 115,
+          carbsG: 159,
+          fatG: 41,
+          waterMl: 2240,
+          steps: 9000,
+          formulaVersion: 'v2',
+          startedAt: saved,
+          endedAt: endedAt,
+          createdAt: saved,
+          updatedAt: endedAt ?? saved,
+          deletedAt: null,
+        );
+    final goals = [
+      goal(
+        '019a8c3e-6a00-7000-8000-000000000001',
+        dirty: 0,
+        endedAt: saved + 9,
+      ),
+      goal('019a8c3e-6a00-7000-8000-000000000002', dirty: 1),
+    ];
+
+    await verifier.testWithDataIntegrity(
+      oldVersion: 6,
+      newVersion: 7,
+      createOld: v6.DatabaseAtV6.new,
+      createNew: v7.DatabaseAtV7.new,
+      openTestedDatabase: AppDatabase.new,
+      createItems: (batch, oldDb) => batch.insertAll(oldDb.goals, goals),
+      validateItems: (newDb) async {
+        expect(await newDb.select(newDb.goals).get(), [
+          for (final goal in goals)
+            v7.GoalsData.fromJson({...goal.toJson(), 'weekdayCutKcal': null}),
+        ]);
       },
     );
   });

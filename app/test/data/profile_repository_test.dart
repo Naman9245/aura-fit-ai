@@ -1,6 +1,7 @@
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/models/options.dart';
+import 'package:aurafit/services/day_targets.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
@@ -175,6 +176,163 @@ void main() {
     });
   });
 
+  group('weekend flex', () {
+    // 1,326 kcal, with room for all of it, and 1,294, with room for 94.
+    final roomy = _withWeight(72.4);
+    final tight = _withWeight(69);
+    final later = DateTime(2026, 12, 24, 13);
+
+    Future<void> flexAt(DateTime time, {required bool on}) =>
+        withClock(Clock.fixed(time), () => repo.setWeekendFlex(on: on));
+
+    Future<List<GoalRow>> goals() => (db.select(
+      db.goals,
+    )..orderBy([(g) => OrderingTerm.asc(g.startedAt)])).get();
+
+    test('turned on, the goal ends and one with its numbers starts', () async {
+      final first = await saveAt(day1, roomy);
+      await db
+          .update(db.goals)
+          .write(const GoalsCompanion(dirty: Value(false)));
+      await flexAt(later, on: true);
+
+      final [old, now] = await goals();
+      expect(
+        (old.id, old.endedAt, old.weekdayCutKcal),
+        (
+          first.id, later, null, //
+        ),
+      );
+      expect(
+        (now.startedAt, now.endedAt, now.weekdayCutKcal),
+        (
+          later, null, 100, //
+        ),
+      );
+      expect(sameNumbers(old, now), isTrue);
+      expect(now.createdAt, later);
+      expect(old.dirty && now.dirty, isTrue, reason: 'both go to the account');
+    });
+
+    test('turned off again, past days still have theirs', () async {
+      await saveAt(day1, roomy);
+      await flexAt(later, on: true);
+      await flexAt(later.add(const Duration(days: 5)), on: false);
+
+      final all = await goals();
+      expect([for (final g in all) g.weekdayCutKcal], [null, 100, null]);
+      expect(all.last.endedAt, isNull);
+      expect(sameNumbers(all.first, all.last), isTrue);
+    });
+
+    test('flipped on the day the goal started, it just changes', () async {
+      final first = await saveAt(day1, roomy);
+      for (final (hours, on) in [(1, true), (2, false), (3, true)]) {
+        await flexAt(day1.add(Duration(hours: hours)), on: on);
+        final goal = (await goals()).single;
+        expect((goal.id, goal.startedAt), (first.id, day1));
+        expect(goal.weekdayCutKcal, on ? 100 : null);
+        expect(goal.updatedAt, day1.add(Duration(hours: hours)));
+      }
+      // The same again changes nothing.
+      await flexAt(day1.add(const Duration(hours: 4)), on: true);
+      expect(
+        (await goals()).single.updatedAt,
+        day1.add(const Duration(hours: 3)),
+      );
+    });
+
+    test('can’t be turned on without room above the minimum', () async {
+      await saveAt(day1, _answers);
+      await flexAt(later, on: true);
+      expect((await goals()).single.weekdayCutKcal, isNull);
+    });
+
+    test('without a sex given, the higher minimum counts', () async {
+      ProfileAnswers unsaid(double weightKg) => ProfileAnswers(
+        goal: GoalType.loseFat,
+        birthDate: _answers.birthDate,
+        sex: null,
+        heightCm: 155,
+        weightKg: weightKg,
+        activity: ActivityLevel.sedentary,
+      );
+      final goal = await saveAt(day1, unsaid(84));
+      expect(goal.caloriesKcal, 1518);
+      await flexAt(day1, on: true);
+      expect((await goals()).single.weekdayCutKcal, 18);
+    });
+
+    test('stays on with new details, with the room they leave', () async {
+      await saveAt(day1, roomy);
+      await flexAt(day1, on: true);
+      final same = await saveAt(later, roomy);
+      expect(same.startedAt, day1, reason: 'nothing changed');
+
+      var at = later;
+      for (final (answers, kcal, cut) in [
+        (tight, 1294, 94),
+        (_answers, 1200, 0),
+        (roomy, 1326, 100),
+      ]) {
+        at = at.add(const Duration(days: 1));
+        final goal = await saveAt(at, answers);
+        expect((goal.caloriesKcal, goal.weekdayCutKcal), (kcal, cut));
+      }
+      // On with no room, it can still be turned off.
+      await saveAt(at.add(const Duration(days: 1)), _answers);
+      await flexAt(at.add(const Duration(days: 2)), on: false);
+      expect((await repo.activeGoal())!.weekdayCutKcal, isNull);
+      expect(await db.select(db.goals).get(), hasLength(6));
+    });
+
+    test('nobody’s goal has it before they turn it on', () async {
+      expect((await saveAt(day1, roomy)).weekdayCutKcal, isNull);
+      expect((await saveAt(later, tight)).weekdayCutKcal, isNull);
+    });
+
+    test('doesn’t change how the numbers are explained', () async {
+      final goal = await saveAt(day1, roomy);
+      // Turned on after a birthday, on 10 May.
+      final summer = DateTime(2027, 6, 1, 9);
+      await flexAt(summer, on: true);
+
+      final plan = (await repo.watchExplainedGoal().first)!;
+      expect(plan.goal.startedAt, summer);
+      expect(plan.workedOut, day1);
+      expect(plan.targets!.inputs.age, 30);
+      expect(plan.targets!.caloriesKcal.round(), goal.caloriesKcal);
+      expect(plan.all, hasLength(2));
+    });
+
+    test('a past goal is explained while the details still fit it', () async {
+      final first = await saveAt(day1, roomy);
+      await saveAt(later, tight);
+      Future<double?> maintenance() async {
+        final all = await goals();
+        final past = all.firstWhere((g) => g.id == first.id);
+        return repo
+            .explainPast((await repo.profile())!, past, all)
+            ?.maintenanceKcal;
+      }
+
+      expect(await maintenance(), closeTo(1658.1, 0.01));
+      // Taller now: that goal wasn't worked out from this.
+      await saveAt(
+        later,
+        ProfileAnswers(
+          goal: GoalType.loseFat,
+          birthDate: _answers.birthDate,
+          sex: Sex.female,
+          heightCm: 175,
+          weightKg: 69,
+          activity: ActivityLevel.sedentary,
+        ),
+      );
+      expect(await maintenance(), isNull);
+    });
+  });
+
   group('the database itself', () {
     GoalsCompanion goal(String id, {int kcal = 2000, DateTime? endedAt}) =>
         GoalsCompanion.insert(
@@ -218,6 +376,20 @@ void main() {
       final tooMuch = <String, Future<void> Function()>{
         'a 12,000 kcal goal': () =>
             db.into(db.goals).insert(goal('high', kcal: 12000)),
+        '101 kcal off a weekday': () => db
+            .into(db.goals)
+            .insert(goal('flex').copyWith(weekdayCutKcal: const Value(101))),
+        'less than nothing off a weekday': () => db
+            .into(db.goals)
+            .insert(goal('flex').copyWith(weekdayCutKcal: const Value(-1))),
+        'a weekday under the lowest floor': () => db
+            .into(db.goals)
+            .insert(
+              goal(
+                'flex',
+                kcal: 1250,
+              ).copyWith(weekdayCutKcal: const Value(51)),
+            ),
         '6 litres of water at once': () => db
             .into(db.healthSamples)
             .insert(
@@ -271,6 +443,12 @@ void main() {
         );
       }
 
+      // Down to the floor, but not under it, is fine.
+      await db
+          .into(db.goals)
+          .insert(
+            goal('flex', kcal: 1250).copyWith(weekdayCutKcal: const Value(50)),
+          );
       // 100,000 steps is a lot, but allowed.
       await db
           .into(db.healthSamples)

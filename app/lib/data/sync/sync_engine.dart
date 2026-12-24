@@ -443,6 +443,7 @@ const _kinds = [
       'water_ml',
       'steps',
       'formula_version',
+      'weekday_cut_kcal',
       'started_at',
       'ended_at',
       'created_at',

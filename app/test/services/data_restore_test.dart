@@ -7,6 +7,7 @@ import 'package:aurafit/data/workout_repository.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/data_export.dart';
 import 'package:aurafit/services/data_restore.dart';
+import 'package:aurafit/services/day_targets.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
@@ -14,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 final _now = DateTime(2026, 11, 29, 20);
 DateTime _daysAgo(int n) => DateTime(_now.year, _now.month, _now.day - n);
+const _nine = Duration(hours: 9);
 
 ProfileAnswers _profile({double weightKg = 80}) => ProfileAnswers(
   goal: GoalType.loseFat,
@@ -204,6 +206,78 @@ void main() {
       db.goals,
     )..where((g) => g.endedAt.isNull())).get();
     expect(active, hasLength(1));
+  });
+
+  group('weekend flex', () {
+    late String flexed;
+
+    /// The calories of the last ten days, and of the eight to come.
+    Future<List<int>> days(AppDatabase db) async {
+      final goals = await db.select(db.goals).get();
+      final history = TargetHistory(goals, today: _daysAgo(0));
+      return [
+        for (var d = 10; d > -9; d--) history.on(_daysAgo(d))!.caloriesKcal,
+      ];
+    }
+
+    late List<int> before;
+    setUpAll(() async {
+      final db = AppDatabase(NativeDatabase.memory());
+      final profiles = ProfileRepository(db);
+      Future<void> at(int daysAgo, Future<void> Function() action) =>
+          withClock(Clock.fixed(_daysAgo(daysAgo).add(_nine)), action);
+      await at(10, () => profiles.saveProfile(_profile()));
+      await at(6, () => profiles.setWeekendFlex(on: true));
+      before = await days(db);
+      flexed = (await DataExporter(db).buildExport()).first.content;
+      await db.close();
+    });
+
+    test('comes back with the plan, and every day’s target', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await withClock(
+        Clock.fixed(_now),
+        () => DataRestorer(db).restore(flexed),
+      );
+      final active = await ProfileRepository(db).activeGoal();
+      expect(active!.weekdayCutKcal, 100);
+      expect(await days(db), before);
+      // Today is a Sunday, the 29th.
+      expect(before[10], active.caloriesKcal + 500);
+    });
+
+    test('a phone with its own plan keeps it, and gets the old days', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final profiles = ProfileRepository(db);
+      await withClock(Clock.fixed(_now), () async {
+        await profiles.saveProfile(_profile());
+        await DataRestorer(db).restore(flexed);
+      });
+      expect((await profiles.activeGoal())!.weekdayCutKcal, isNull);
+      final after = await days(db);
+      expect(after.take(10), before.take(10));
+      expect(after.skip(10).toSet(), hasLength(1), reason: 'it’s off here');
+    });
+
+    test('an export from before there was any leaves it off', () async {
+      final json = jsonDecode(flexed) as Map<String, Object?>;
+      for (final goal in json['goals']! as List<Object?>) {
+        (goal! as Map<String, Object?>).remove('weekday_cut_kcal');
+      }
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final report = await withClock(
+        Clock.fixed(_now),
+        () => DataRestorer(db).restore(jsonEncode(json)),
+      );
+      expect(report.alreadyHere, 0);
+      expect(
+        (await ProfileRepository(db).activeGoal())!.weekdayCutKcal,
+        isNull,
+      );
+    });
   });
 
   test('anything else is refused, and nothing changes', () async {

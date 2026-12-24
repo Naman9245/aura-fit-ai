@@ -4,6 +4,7 @@ import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/data/sync/sync_engine.dart';
 import 'package:aurafit/data/sync/sync_remote.dart';
 import 'package:aurafit/models/options.dart';
+import 'package:aurafit/services/day_targets.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' show Value, Variable, driftRuntimeOptions;
 import 'package:drift/native.dart';
@@ -207,6 +208,98 @@ void main() {
 
     expect((await phone.repo.profile())!.heightCm, 160);
     expect(await phone.waiting(), 0);
+  });
+
+  group('weekend flex', () {
+    /// This week, Monday to Sunday, as [on] shows it on Sunday the 29th.
+    Future<List<int>> week(_Phone on) async {
+      final goals = await on.db.select(on.db.goals).get();
+      final sunday = DateTime(2026, 11, 29);
+      return [
+        for (final day in TargetHistory(goals, today: sunday).weekOf(sunday))
+          day.caloriesKcal,
+      ];
+    }
+
+    late _Phone other;
+    setUp(() async {
+      // Both phones have the plan: 1,326 kcal, from Sunday the 22nd on.
+      await phone.onboard(weightKg: 72.4);
+      await phone.sync();
+      other = _Phone(remote, start.add(const Duration(hours: 1)));
+      addTearDown(other.db.close);
+      await other.sync();
+    });
+
+    test(
+      'goes to the other phone, both ways, with the days it was on',
+      () async {
+        phone.now = DateTime(2026, 11, 24, 10);
+        await phone.at(() => phone.repo.setWeekendFlex(on: true));
+        await phone.sync();
+        final live = remote
+            .rows('goals')
+            .values
+            .where((g) => g['ended_at'] == null);
+        expect(live.single['weekday_cut_kcal'], 100);
+        expect(live.single['calories_kcal'], 1326);
+        other.now = DateTime(2026, 11, 24, 11);
+        await other.sync();
+        expect((await other.repo.activeGoal())!.weekdayCutKcal, 100);
+        expect(await week(other), [1326, 1226, 1226, 1226, 1226, 1326, 1726]);
+
+        // Turned off over there on Friday.
+        other.now = DateTime(2026, 11, 27, 9);
+        await other.at(() => other.repo.setWeekendFlex(on: false));
+        await other.sync();
+        phone.now = DateTime(2026, 11, 27, 10);
+        await phone.sync();
+        expect((await phone.repo.activeGoal())!.weekdayCutKcal, isNull);
+        expect(await week(phone), [1326, 1226, 1226, 1226, 1326, 1326, 1326]);
+        expect(await phone.table('goals'), await other.table('goals'));
+        expect(await phone.waiting() + await other.waiting(), 0);
+      },
+    );
+
+    test('turned on on both while offline, it’s on once', () async {
+      phone.now = DateTime(2026, 11, 24, 10);
+      other.now = DateTime(2026, 11, 25, 10);
+      await phone.at(() => phone.repo.setWeekendFlex(on: true));
+      await other.at(() => other.repo.setWeekendFlex(on: true));
+      phone.now = other.now = DateTime(2026, 11, 26, 10);
+      for (final each in [phone, other, phone, other]) {
+        await each.sync();
+      }
+      expect(await phone.table('goals'), await other.table('goals'));
+      final active = await other.repo.activeGoal();
+      expect(active!.weekdayCutKcal, 100);
+      expect(active.startedAt, DateTime(2026, 11, 25, 10), reason: 'the newer');
+      // Tuesday had it too, on the phone that was first.
+      expect(await week(phone), [1326, 1226, 1226, 1226, 1226, 1326, 1726]);
+      expect(await week(other), await week(phone));
+    });
+
+    test('an older app’s goal, without the column, has it off', () async {
+      final theirs = {...remote.rows('goals').values.single}
+        ..remove('weekday_cut_kcal')
+        ..remove('seq');
+      remote
+        ..put('goals', {
+          ...theirs,
+          'ended_at': _iso(DateTime(2026, 11, 24)),
+          'updated_at': _iso(DateTime(2026, 11, 24)),
+        })
+        ..put('goals', {
+          ...theirs,
+          'id': const Uuid().v7(),
+          'started_at': _iso(DateTime(2026, 11, 24)),
+          'updated_at': _iso(DateTime(2026, 11, 24)),
+        });
+      phone.now = DateTime(2026, 11, 24, 10);
+      await phone.sync();
+      expect(phone.logs, isEmpty);
+      expect((await phone.repo.activeGoal())!.weekdayCutKcal, isNull);
+    });
   });
 
   test('a reply lost on the way leaves one row on the server', () async {

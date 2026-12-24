@@ -101,6 +101,48 @@ void main() {
     },
   );
 
+  test('weekend flex is in both files, off and on', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = ProfileRepository(db);
+    await withClock(
+      Clock.fixed(DateTime(2026, 11, 22, 13)),
+      () => repo.saveProfile(
+        ProfileAnswers(
+          goal: GoalType.loseFat,
+          birthDate: DateTime(1996, 5, 10),
+          sex: Sex.female,
+          heightCm: 155,
+          weightKg: 72.4,
+          activity: ActivityLevel.sedentary,
+        ),
+      ),
+    );
+    final files = await withClock(
+      Clock.fixed(DateTime(2026, 11, 24, 13)),
+      () async {
+        await repo.setWeekendFlex(on: true);
+        return DataExporter(db).buildExport();
+      },
+    );
+    final json = jsonDecode(files.first.content) as Map<String, Object?>;
+    expect(
+      [
+        for (final goal in json['goals']! as List<Object?>)
+          (goal! as Map)['weekday_cut_kcal'],
+      ],
+      [null, 100],
+    );
+    expect(
+      files.last.content,
+      contains('steps=8000;weekday_cut_kcal=;ended=2'),
+    );
+    expect(
+      files.last.content,
+      contains('steps=8000;weekday_cut_kcal=100;ended='),
+    );
+  });
+
   testWidgets('EditDetailsScreen exports data offline in one tap', (
     tester,
   ) async {
