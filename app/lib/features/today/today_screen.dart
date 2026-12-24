@@ -434,13 +434,6 @@ class CaloriesStage extends ConsumerWidget {
         builder: (context, box) {
           final w = (box.maxWidth + 22) / 412;
           final numbers = 172 * w;
-          final words = formatWhole(left.abs());
-          final size = AuraType.fit(
-            words,
-            AuraType.tall,
-            width: box.maxWidth - _inset * 2 - 74,
-            max: 208 * w,
-          );
           return Stack(
             children: [
               Padding(
@@ -488,18 +481,16 @@ class CaloriesStage extends ConsumerWidget {
                 child: Semantics(
                   label:
                       '${formatWhole(eaten)} of ${formatWhole(target)} '
-                      'kilocalories eaten, $words '
+                      'kilocalories eaten, ${formatWhole(left.abs())} '
                       '${over ? 'over' : 'left'}',
                   excludeSemantics: true,
-                  child: MediaQuery.withNoTextScaling(
-                    child: CountUp(
-                      value: left.abs().toDouble(),
-                      fromZero: false,
-                      format: (v) => formatWhole(v.round()),
-                      style: AuraType.tall(size, color: AuraColors.volt),
-                      maxLines: 1,
-                      softWrap: false,
-                    ),
+                  child: FitCountUp(
+                    value: left.abs().toDouble(),
+                    format: (v) => formatWhole(v.round()),
+                    // Up to "kcal left".
+                    width: box.maxWidth - _inset * 2 - 74,
+                    max: 208 * w,
+                    color: AuraColors.volt,
                   ),
                 ),
               ),

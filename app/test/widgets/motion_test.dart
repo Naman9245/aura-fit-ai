@@ -1,3 +1,4 @@
+import 'package:aurafit/core/format.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:aurafit/widgets/portion_wheel_picker.dart';
 import 'package:flutter/material.dart';
@@ -49,6 +50,51 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(count(450, still: true));
     expect(find.text('450 kcal'), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('a number as big as it fits keeps to its room, and grows when a '
+      'digit drops off', (tester) async {
+    Widget count(double value, {bool still = false}) => _frame(
+      FitCountUp(
+        value: value,
+        format: (v) => formatWhole(v.round()),
+        width: 272,
+        max: 208,
+      ),
+      still: still,
+    );
+    final number = find.byType(Text);
+    double size() => tester.widget<Text>(number).style!.fontSize!;
+
+    await tester.pumpWidget(count(1461));
+    final small = size();
+    // As wide as its room, give or take how a system rounds its letters.
+    expect(tester.getSize(number).width, closeTo(272, 0.5));
+
+    // The fourth digit goes just before the end, so it's still growing once
+    // it has stopped counting.
+    await tester.pumpWidget(count(999));
+    var last = small;
+    var grewAt999 = 0;
+    while (tester.hasRunningAnimations) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.getSize(number).width, lessThan(272.1));
+      expect((size() - last).abs(), lessThan((208 - small) / 3));
+      if (size() != last && find.text('999').evaluate().isNotEmpty) grewAt999++;
+      last = size();
+    }
+    expect(find.text('999'), findsOneWidget);
+    expect(size(), 208);
+    expect(grewAt999, greaterThan(10));
+
+    // With less motion it's there at once, as big as it ends up.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(count(1461, still: true));
+    expect(size(), small);
+    await tester.pumpWidget(count(999, still: true));
+    expect(find.text('999'), findsOneWidget);
+    expect(size(), 208);
     expect(tester.hasRunningAnimations, isFalse);
   });
 
