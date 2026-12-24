@@ -10,6 +10,7 @@ import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/dish_builder.dart';
+import 'package:aurafit/services/egg.dart';
 import 'package:aurafit/services/food_families.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
 import 'package:aurafit/services/oil.dart';
@@ -27,6 +28,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+part 'log_meal_egg.dart';
 part 'log_meal_families.dart';
 
 enum LogMealMode { search, text, saved, manual }
@@ -302,7 +304,20 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
     });
   }
 
-  /// Eggs, chicken or paneer: every way they come, and building your own.
+  /// The one Egg page, on the way that was asked for.
+  Future<void> _openEgg([EggAsk? ask]) async {
+    FocusScope.of(context).unfocus();
+    final entries = await showAuraSheet<List<NewMealEntry>>(
+      context,
+      scrolls: false,
+      builder: (_) => _EggSheet(meal: _meal, day: _day, ask: ask),
+    );
+    for (final entry in entries ?? const <NewMealEntry>[]) {
+      await _add(entry);
+    }
+  }
+
+  /// Chicken or paneer: every way they come, and building your own.
   Future<void> _openFamily(FoodFamily family) async {
     final foods = await ref.read(foodsByIdProvider.future);
     if (!mounted) return;
@@ -333,13 +348,12 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
     );
   }
 
-  /// An omelette, chicken or paneer made from what went in.
+  /// Chicken or paneer made from what went in.
   Future<void> _openBuilder(DishBuilder builder) async {
     final entry = await showAuraSheet<NewMealEntry>(
       context,
       scrolls: false,
       builder: (context) => switch (builder) {
-        DishBuilder.omelette => _OmeletteSheet(meal: _meal, day: _day),
         DishBuilder.chicken => _CutSheet(
           cuts: Cut.chicken,
           meal: _meal,
@@ -624,29 +638,17 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
     ],
   );
 
-  /// What the search found, or null for nothing. Typing just egg, chicken
-  /// or paneer shows only its family's card. With more words ("boiled
-  /// egg"), the few of its foods they name come after the card, then the
-  /// rest of what was found.
+  /// What the search found, or null for nothing. An egg, however it was
+  /// made, is one card, then the other dishes with egg in them. Typing just
+  /// chicken or paneer shows only its family's card. With more words
+  /// ("paneer tikka"), what was found comes after the card.
   Widget? _buildResults() {
+    final egg = eggAskFor(_searchCtrl.text);
+    if (egg != null) return _buildEggResults(egg);
     final match = familyFor(_searchCtrl.text);
-    var foods = _results;
-    if (match != null) {
-      final order = {for (final (i, id) in match.family.foodIds.indexed) id: i};
-      final named = [
-        for (final food in _results)
-          if (order.containsKey(food.id)) food,
-      ]..sort((a, b) => order[a.id]!.compareTo(order[b.id]!));
-      foods = match.only
-          ? const []
-          : [
-              ...named.take(3),
-              for (final food in _results)
-                if (!order.containsKey(food.id)) food,
-            ];
-    }
+    final foods = match != null && match.only ? const <FoodItem>[] : _results;
     if (match == null && foods.isEmpty) return null;
-    final items = <(Key, Widget)>[
+    return _resultList([
       if (match != null)
         (
           ValueKey('family ${match.family.name}'),
@@ -656,33 +658,80 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
           ),
         ),
       for (final food in foods) (ValueKey(food.id), _foodRow(food)),
-    ];
-    return ListView.separated(
-      padding: _pad,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      itemCount: items.length,
-      separatorBuilder: (_, i) =>
-          i == 0 && match != null ? const SizedBox(height: 6) : const Divider(),
-      itemBuilder: (context, index) {
-        final (key, child) = items[index];
-        // Keyed by food, so new results rise in as you type.
-        return Entrance(
-          key: key,
-          index: index,
-          step: const Duration(milliseconds: 24),
-          rise: 12,
-          child: child,
-        );
-      },
-    );
+    ]);
   }
+
+  /// The Egg card, and the dishes with egg in them: every one for just
+  /// "egg", else those that were found ("omelette": bread omelette). A dish
+  /// that was named ("egg biryani") comes before the card.
+  Widget _buildEggResults(EggAsk ask) {
+    final all = ref.watch(foodsByIdProvider).value ?? const {};
+    final withEgg = [for (final number in eggDishes) foodIdFor(number)];
+    final foods = ask.only && ask.way == null
+        ? [for (final id in withEgg) ?all[id]]
+        : [
+            for (final food in _results)
+              if (ask.only
+                  ? withEgg.contains(food.id)
+                  : !eggPageFoods.contains(food.id))
+                food,
+          ];
+    final card = (
+      const ValueKey('egg'),
+      _EggCard(way: ask.way, onTap: () => _openEgg(ask)),
+    );
+    final rows = [
+      for (final food in foods) (ValueKey(food.id), _foodRow(food)),
+    ];
+    if (!ask.only) return _resultList([...rows, card]);
+    return _resultList([
+      card,
+      if (rows.isNotEmpty)
+        (
+          const ValueKey('egg dishes'),
+          Padding(
+            padding: const EdgeInsets.only(top: 14, bottom: 2),
+            child: Text(
+              'Dishes with egg',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+        ),
+      ...rows,
+    ]);
+  }
+
+  /// Search results, one under the other: a line between two foods, and
+  /// room around a card or a heading.
+  Widget _resultList(List<(Key, Widget)> items) => ListView.separated(
+    padding: _pad,
+    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    itemCount: items.length,
+    separatorBuilder: (_, i) =>
+        items[i].$2 is _FoodRow && items[i + 1].$2 is _FoodRow
+        ? const Divider()
+        : const SizedBox(height: 6),
+    itemBuilder: (context, index) {
+      final (key, child) = items[index];
+      // Keyed by food, so new results rise in as you type.
+      return Entrance(
+        key: key,
+        index: index,
+        step: const Duration(milliseconds: 24),
+        rise: 12,
+        child: child,
+      );
+    },
+  );
 
   /// A food to tap for its portions, with + to add it as it was last logged.
   Widget _foodRow(FoodItem food) => _FoodRow(
     food: food,
     start: startPortion(food, ref.watch(lastPortionsProvider).value?[food.id]),
     added: _tray.where((a) => a.foodId == food.id).length,
-    onOpen: () => _openFoodSheet(food),
+    onOpen: () => eggPageFoods.contains(food.id)
+        ? _openEgg(EggAsk.food(food))
+        : _openFoodSheet(food),
     onAdd: () => _quickAdd(food),
   );
 
@@ -699,13 +748,16 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
     ];
     final diet = ref.watch(profileProvider).value?.dietType;
     // In the protein row, eggs, chicken and paneer are one card each.
-    final families = _part == ThaliPart.protein
-        ? [
-            for (final family in FoodFamily.values)
-              if (family.fits(diet)) family,
-          ]
-        : const <FoodFamily>[];
-    final inFamilies = {for (final family in families) ...family.foodIds};
+    final protein = _part == ThaliPart.protein;
+    final eggs = protein && diet != DietType.veg && diet != DietType.vegan;
+    final families = [
+      for (final family in FoodFamily.values)
+        if (protein && family.fits(diet)) family,
+    ];
+    final inFamilies = {
+      if (eggs) ...eggPageFoods,
+      for (final family in families) ...family.foodIds,
+    };
     final plate = [
       for (final id in thaliFoodIds(_part, diet))
         if (!inFamilies.contains(id)) ?foods[id],
@@ -744,6 +796,11 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
           ),
         ),
         const SizedBox(height: 4),
+        if (eggs)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _EggCard(onTap: _openEgg),
+          ),
         for (final family in families)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),

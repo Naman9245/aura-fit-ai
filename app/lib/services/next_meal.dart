@@ -173,7 +173,7 @@ const _meals = <_Meal>[
     'eggs',
     {Meal.breakfast},
     [
-      _Dish(237, 'omelette (2 eggs)', [1], _Made.egg, 'masala omelette'),
+      _Dish(237, 'egg', [2], _Made.egg, 'masala omelette'),
       _toast,
     ],
   ),

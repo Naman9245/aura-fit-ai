@@ -55,7 +55,7 @@ const Map<ThaliPart, List<(int, _Kind)>> _foods = {
     (195, _Kind.dairy), // Paneer Bhurji
     (204, _Kind.plain), // Soya Chunks Sabzi
     (203, _Kind.plain), // Tofu Bhurji
-    (235, _Kind.egg), // Boiled Whole Egg
+    (235, _Kind.egg), // Boiled Egg
     (241, _Kind.egg), // Egg Curry
     (246, _Kind.meat), // Home-Style Chicken Curry
     (243, _Kind.meat), // Grilled / Tandoori Chicken Breast

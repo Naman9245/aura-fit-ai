@@ -258,24 +258,25 @@ void main() {
           findsNothing,
         );
 
-        // Log 6 boiled eggs via the scrollable wheel without opening keyboard.
+        // Log a few samosas on the scrollable wheel, without the keyboard.
         await tester.tap(find.textContaining(RegExp(r'^Search \d+ foods$')));
         await tester.pumpAndSettle();
         await tester.enterText(
           find.widgetWithText(TextField, 'Search foods'),
-          'boiled whole egg',
+          'samosa',
         );
         await tester.pumpAndSettle();
-        await _tap(tester, 'Boiled Whole Egg');
-        expect(find.text('1 egg  (50 g)'), findsOneWidget);
+        await _tap(tester, 'Samosa (Aloo)');
+        const one = '1 medium samosa  (80 g)';
+        expect(find.text(one), findsOneWidget);
 
-        // Spin the horizontal wheel left to log multiple eggs without keyboard.
+        // Spin the wheel left for more of them.
         await tester.drag(
           find.byType(ListWheelScrollView),
           const Offset(-450, 0),
         );
         await tester.pumpAndSettle();
-        expect(find.text('1 egg  (50 g)'), findsNothing);
+        expect(find.text(one), findsNothing);
         await _tap(tester, 'Add to breakfast');
 
         final allRows = await tester.runAsync(
@@ -283,7 +284,7 @@ void main() {
         );
         expect(allRows, hasLength(2));
         expect(allRows!.first.deletedAt, isNotNull);
-        expect(allRows.last.portionUnit, 'egg');
+        expect(allRows.last.portionUnit, 'medium samosa');
         expect(allRows.last.portionCount, greaterThan(1));
       });
     },

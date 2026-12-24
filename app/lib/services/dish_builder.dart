@@ -52,6 +52,9 @@ enum AddIn {
   final double grams;
 
   String get word => label.toLowerCase();
+
+  /// What makes an omelette a masala one.
+  static const masala = {onion, tomato, greens};
 }
 
 /// What's cut and weighed: chicken or paneer.
@@ -176,8 +179,8 @@ class OmeletteBuild {
     this.tsp = 1,
   });
 
-  static const maxEggs = 6;
-  static const maxWhites = 8;
+  static const maxEggs = 12;
+  static const maxWhites = 12;
 
   final int eggs;
   final int whites;
@@ -202,17 +205,21 @@ class OmeletteBuild {
     tsp: tsp ?? this.tsp,
   );
 
-  /// "Omelette: 2 eggs + 1 white, onion, tomato, in 1 tsp butter".
+  /// "Omelette: 2 eggs + 1 white, masala, mushroom, in 1 tsp butter".
   String get name {
     final what = [
       if (eggs > 0) '$eggs ${eggs == 1 ? 'egg' : 'eggs'}',
       if (whites > 0) '$whites ${whites == 1 ? 'white' : 'whites'}',
     ].join(' + ');
+    final masala = addIns.containsAll(AddIn.masala);
     final inside = addIns.isEmpty
         ? 'plain'
         : [
+            if (masala) 'masala',
             for (final addIn in AddIn.values)
-              if (addIns.contains(addIn)) addIn.word,
+              if (addIns.contains(addIn) &&
+                  !(masala && AddIn.masala.contains(addIn)))
+                addIn.word,
           ].join(', ');
     return 'Omelette: $what, $inside, ${_fatText(fat, tsp)}';
   }
@@ -237,6 +244,10 @@ class OmeletteBuild {
     final addIns = <AddIn>{};
     if (match[3] != 'plain') {
       for (final word in match[3]!.split(', ')) {
+        if (word == 'masala') {
+          addIns.addAll(AddIn.masala);
+          continue;
+        }
         final addIn = AddIn.values.where((a) => a.word == word).firstOrNull;
         if (addIn == null) return null;
         addIns.add(addIn);
@@ -392,7 +403,6 @@ class CutBuild {
 /// The names a builder's dishes start with.
 extension DishBuilderNames on DishBuilder {
   List<String> get prefixes => switch (this) {
-    DishBuilder.omelette => const [OmeletteBuild.prefix],
     DishBuilder.chicken => CutBuild.prefixesFor(Cut.chicken),
     DishBuilder.paneer => CutBuild.prefixesFor(Cut.paneers),
   };
