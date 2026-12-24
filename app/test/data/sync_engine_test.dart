@@ -53,7 +53,7 @@ class _Phone {
       clock: () => now,
       refused: refused,
       log: logs.add,
-    ).sync(account, email: 'me@example.com'),
+    ).sync(account, email: 'me@example.com', agreed: true),
   );
 
   Future<int> waiting() => SyncEngine.watchWaiting(db).first;

@@ -29,6 +29,9 @@ class FakeAccountService implements AccountService {
   final _accounts = <String, ({String id, String password, bool confirmed})>{};
 
   Account? _current;
+
+  /// Who's signed in now.
+  Account? get current => _current;
   final _changes = StreamController<Account?>.broadcast();
 
   /// While true, every step fails as if offline.

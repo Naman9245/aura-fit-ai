@@ -40,12 +40,16 @@ abstract final class Routes {
 /// questions until someone has targets, sign-in while they're kept only on
 /// the phone, then the four tabs from Today. Everything else opens over the
 /// tabs. [initialExtra] is the first screen's arguments.
+///
+/// [initialLocation] always wins over a route the phone hands the app as it
+/// starts: it's where whose plan this is was checked.
 GoRouter buildRouter({
   required String initialLocation,
   Object? initialExtra,
 }) => GoRouter(
   initialLocation: initialLocation,
   initialExtra: initialExtra,
+  overridePlatformDefaultLocation: true,
   routes: [
     GoRoute(
       path: Routes.intro,

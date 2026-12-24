@@ -49,11 +49,14 @@ Future<void> main() async {
 /// the phone alone, so it never waits on the network: the opening story with
 /// no plan yet, sign-in for a plan kept only here, else Today.
 ///
-/// A plan from before Josh and Jeet gets their story once, ahead of that.
+/// A plan from before Josh and Jeet gets their story once, ahead of that:
+/// but not while someone else is signed in, as it shows the plan.
 Future<(String, Object?)> startingPoint(ProviderContainer container) async {
   final (location, extra) = await _firstScreen(container);
   final asks = location == Routes.intro || location == Routes.onboarding;
-  if (asks || await StorySeen.already()) return (location, extra);
+  final locked =
+      extra is SignInArgs && extra.reason == SignInReason.otherAccount;
+  if (asks || locked || await StorySeen.already()) return (location, extra);
   return (Routes.intro, StoryThen(location, extra));
 }
 
@@ -62,15 +65,29 @@ Future<(String, Object?)> _firstScreen(ProviderContainer container) async {
       .read(profileRepositoryProvider)
       .hasProfile();
   final account = await _savedSignIn(container);
-  if (account != null) {
+  final owner = await container.read(accountDataProvider).owner();
+  if (account != null && owner != null) {
+    // The app can close between signing in and clearing the last person's
+    // plan off the phone. Until that's settled, none of it opens.
+    if (owner.accountId != account.id) {
+      return (
+        Routes.signIn,
+        const SignInArgs(reason: SignInReason.otherAccount),
+      );
+    }
     return (hasProfile ? Routes.today : Routes.onboarding, null);
+  }
+  if (account != null) {
+    // It closed before they agreed to keep anything in the account, so they
+    // aren't signed in yet. The phone forgets it at once; only telling the
+    // server takes a network, and nothing here waits for that.
+    unawaited(container.read(accountServiceProvider).signOut());
   }
   // Someone new meets Josh first; his story asks the questions.
   if (!hasProfile) return (Routes.intro, null);
   if (!container.read(accountServiceProvider).canSignIn) {
     return (Routes.today, null);
   }
-  final owner = await container.read(accountDataProvider).owner();
   if (owner == null && await NotNow.saidLately()) return (Routes.today, null);
   return (
     Routes.signIn,

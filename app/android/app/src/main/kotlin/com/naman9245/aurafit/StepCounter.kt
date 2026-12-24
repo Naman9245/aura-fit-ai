@@ -60,6 +60,13 @@ object PlaySteps {
             .subscribe(LocalDataType.TYPE_STEP_COUNT_DELTA)
     }
 
+    /** Ends the recording, without waiting. */
+    fun unsubscribe(context: Context) {
+        if (!available(context)) return
+        FitnessLocal.getLocalRecordingClient(context)
+            .unsubscribe(LocalDataType.TYPE_STEP_COUNT_DELTA)
+    }
+
     /**
      * Steps between two times, or null when Play services can't say.
      * Blocks for up to 20 seconds.
@@ -114,6 +121,16 @@ object StepCounter {
         val request = PeriodicWorkRequestBuilder<StepWorker>(15, TimeUnit.MINUTES).build()
         WorkManager.getInstance(context)
             .enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+
+    /**
+     * Stops the readings and drops the ones kept: the plan they were for is
+     * coming off the phone. [schedule] starts them again.
+     */
+    @Synchronized
+    fun forget(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(WORK)
+        prefs(context).edit().remove(READINGS).apply()
     }
 
     /**

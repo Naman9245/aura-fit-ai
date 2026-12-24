@@ -27,6 +27,10 @@ enum SignInReason {
 
   /// The session ended on a phone whose plan belongs to an account.
   expired,
+
+  /// Signed in, or just tried to, on a phone whose plan belongs to a
+  /// different account. There's no way past the page but signing in.
+  otherAccount,
 }
 
 @immutable
@@ -40,7 +44,9 @@ class SignInArgs {
 }
 
 /// Consent, under India's DPDP Act, before any account holds health data.
-/// The box starts unticked and every way of signing in waits for it.
+/// The box starts unticked and every way of signing in waits for it. Only a
+/// forgotten password can be reset without it: then it's asked before
+/// anything is kept in the account ([agreesToKeepInAccount]).
 const consentText =
     'I agree that AURA FIT AI keeps my profile, targets and my food, water '
     'and steps logs in my account, to work out my targets and keep my '
@@ -151,7 +157,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     if (email == null) return;
     _run(() async {
       await _service.sendResetCode(email);
-      if (mounted) _enterCode(email, CodePurpose.reset);
+      if (mounted) _enterCode(email, CodePurpose.reset, agreed: _agreed);
     });
   }
 
@@ -164,12 +170,13 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     context.go(Routes.today);
   }
 
-  void _enterCode(String email, CodePurpose purpose) => unawaited(
-    context.push(
-      Routes.code,
-      extra: CodeArgs(email: email, purpose: purpose),
-    ),
-  );
+  void _enterCode(String email, CodePurpose purpose, {bool agreed = true}) =>
+      unawaited(
+        context.push(
+          Routes.code,
+          extra: CodeArgs(email: email, purpose: purpose, agreed: agreed),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -190,6 +197,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         'Your session ended. Sign in to keep saving to your account.',
         'Just a quick one!',
       ),
+      SignInReason.otherAccount => (
+        'Whose plan is this?',
+        'The plan on this phone belongs to another account. Sign in with that '
+            'one to open it, or with yours to start fresh here.',
+        'Is that you?',
+      ),
     };
     final idle = !_busy && !_saving;
     final ready = _agreed && idle;
@@ -201,8 +214,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       // He looks away from the password.
       shy: _passwordFocus.hasFocus && !_showPassword,
       // Opened as the first screen, with a plan already on the phone: the
-      // app stays a tap away.
-      action: GoRouter.of(context).canPop()
+      // app stays a tap away, unless that plan is someone else's.
+      action:
+          widget.args.reason == SignInReason.otherAccount ||
+              GoRouter.of(context).canPop()
           ? null
           : TextButton(
               onPressed: idle ? _notNow : null,

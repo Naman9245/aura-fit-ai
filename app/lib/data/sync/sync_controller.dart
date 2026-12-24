@@ -11,7 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Where sync stands, for the account sheet.
 enum SyncPhase {
-  /// No account: nothing leaves the phone.
+  /// No account, or nobody agreed yet to keep this phone's data in it:
+  /// nothing leaves the phone.
   off,
   syncing,
   synced,
@@ -105,15 +106,22 @@ class SyncController extends Notifier<SyncStatus> {
   /// done, with how it went.
   ///
   /// Right after signing in, pass the account [as]: the new sign-in takes a
-  /// moment to reach [accountProvider].
-  Future<SyncStatus> syncNow({Account? as}) {
+  /// moment to reach [accountProvider]. And say they [agreed] to keep their
+  /// data in it: without that, a phone whose data isn't in an account yet
+  /// never sends any.
+  Future<SyncStatus> syncNow({Account? as, bool agreed = false}) {
     if (!ref.mounted || _stopped) return Future.value(_stateOrOff);
     final running = _running;
     if (running != null) {
+      // One started by itself doesn't know they agreed: theirs comes after.
+      if (agreed) return running.then((_) => syncNow(as: as, agreed: true));
       _again = true;
       return running;
     }
-    return _running = _run(as).whenComplete(() => _running = null);
+    return _running = _run(
+      as,
+      agreed: agreed,
+    ).whenComplete(() => _running = null);
   }
 
   /// Waits for any sync under way, and starts no more until the account
@@ -127,7 +135,7 @@ class SyncController extends Notifier<SyncStatus> {
   SyncStatus get _stateOrOff =>
       ref.mounted ? state : const SyncStatus(SyncPhase.off);
 
-  Future<SyncStatus> _run(Account? as) async {
+  Future<SyncStatus> _run(Account? as, {required bool agreed}) async {
     _soon?.cancel();
     final account = as ?? ref.read(accountProvider).value;
     final remote = ref.read(syncRemoteProvider);
@@ -144,7 +152,7 @@ class SyncController extends Notifier<SyncStatus> {
           db,
           remote,
           refused: _refused,
-        ).sync(account.id, email: account.email);
+        ).sync(account.id, email: account.email, agreed: agreed);
         // The shared catalogue, after the account's own rows. With no
         // 'foods' cursor yet (search reads the bundled file, so nothing
         // seeds one), syncCatalogue starts after the bundled copy's seq.
@@ -157,6 +165,7 @@ class SyncController extends Notifier<SyncStatus> {
       phase = switch (error.failure) {
         SyncFailure.offline => SyncPhase.offline,
         SyncFailure.otherAccount => SyncPhase.otherAccount,
+        SyncFailure.notAgreed => SyncPhase.off,
         _ => SyncPhase.failed,
       };
       debugPrint('AURA sync: ${phase.name} (${error.detail})');

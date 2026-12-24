@@ -42,8 +42,16 @@ class SyncEngine {
 
   /// One full sync with [account]'s copy. Throws [SyncException]; whatever
   /// wasn't sent stays marked, so the next sync carries on.
-  Future<void> sync(String account, {String? email}) async {
-    await _bindTo(account, email);
+  ///
+  /// The first one ties this phone's data to the account, which takes a yes
+  /// to the consent box: [agreed]. The tie is the record of it, so later
+  /// syncs go on by themselves.
+  Future<void> sync(
+    String account, {
+    String? email,
+    bool agreed = false,
+  }) async {
+    await _bindTo(account, email, agreed: agreed);
     for (var attempt = 0; ; attempt++) {
       try {
         for (final kind in _kinds) {
@@ -87,7 +95,11 @@ class SyncEngine {
   /// Ties this phone's data to [account] on its first sync: everything here
   /// goes up, and the copy comes down from its start. Data that belongs to
   /// another account never goes to this one.
-  Future<void> _bindTo(String account, String? email) async {
+  Future<void> _bindTo(
+    String account,
+    String? email, {
+    required bool agreed,
+  }) async {
     final bound = await _db.select(_db.syncAccount).getSingleOrNull();
     if (bound != null) {
       if (bound.accountId != account) {
@@ -100,6 +112,7 @@ class SyncEngine {
       }
       return;
     }
+    if (!agreed) throw const SyncException(SyncFailure.notAgreed);
     await _db.transaction(() async {
       await (_db.delete(
             _db.syncCursors,

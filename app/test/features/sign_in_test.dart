@@ -379,7 +379,11 @@ void main() {
       );
       await _tap(tester, 'Cancel');
 
-      expect(find.text('Sign in again', skipOffstage: false), findsOneWidget);
+      expect(
+        find.text('Whose plan is this?', skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(find.text('Not now', skipOffstage: false), findsNothing);
       expect(remote.sent, isEmpty);
     });
   });
@@ -653,10 +657,10 @@ void main() {
     });
 
     test('is Today when signed in', () async {
+      const priya = Account(id: 'email-1', email: 'priya@example.com');
       await _onboarded(ProfileRepository(db));
-      final (location, _) = await startFor(
-        signedIn: const Account(id: 'email-1', email: 'priya@example.com'),
-      );
+      await belongsTo(db, priya);
+      final (location, _) = await startFor(signedIn: priya);
       expect(location, Routes.today);
     });
   });

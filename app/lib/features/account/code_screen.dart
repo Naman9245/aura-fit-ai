@@ -22,10 +22,17 @@ enum CodePurpose {
 
 @immutable
 class CodeArgs {
-  const CodeArgs({required this.email, required this.purpose});
+  const CodeArgs({
+    required this.email,
+    required this.purpose,
+    required this.agreed,
+  });
 
   final String email;
   final CodePurpose purpose;
+
+  /// Whether the consent box was ticked on the way here.
+  final bool agreed;
 }
 
 /// How long before another code can be sent.
@@ -113,6 +120,11 @@ class _CodeScreenState extends ConsumerState<CodeScreen> {
       final account = _resetting
           ? await service.resetPassword(email, code, _password.text)
           : await service.confirmEmail(email, code);
+      if (!mounted) return;
+      if (!widget.args.agreed &&
+          !await agreesToKeepInAccount(context, ref, account)) {
+        return;
+      }
       if (!mounted) return;
       setState(() => _saving = true);
       await finishSignIn(context, ref, account);

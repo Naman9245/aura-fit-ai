@@ -37,7 +37,7 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 Every picture here is drawn by the app's own code, with made-up data ([how](app/README.md#the-readmes-pictures)).
 
-**Where it stands (24 December 2026):** version 0.3.1. The PRD's P0 launch scope and the "Your trainer" milestone are built, and the whole app has a new look with Josh and Jeet drawn live in 3D. All 389 app tests pass, and the live Supabase project is up to date. Next is getting it to testers: see [What's left](#whats-left).
+**Where it stands (25 December 2026):** version 0.3.4. The PRD's P0 launch scope and the "Your trainer" milestone are built, and the whole app has a new look with Josh and Jeet drawn live in 3D. All of the app's tests pass, and the live Supabase project is up to date. Next is getting it to testers: see [What's left](#whats-left).
 
 ## Contents
 

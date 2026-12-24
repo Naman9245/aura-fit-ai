@@ -1,4 +1,5 @@
 import 'package:aurafit/data/db/app_database.dart';
+import 'package:aurafit/data/log_repository.dart';
 import 'package:drift/drift.dart';
 
 /// An account's data on this phone, as one thing: whose it is, and taking
@@ -17,6 +18,10 @@ class AccountData {
 
   /// Removes everything of the account's from this phone: its rows, how far
   /// sync got, and whose they were. The account's copy keeps them all.
+  ///
+  /// The phone's own step count can't be emptied, so in the same go it stops
+  /// being anyone's: [LogRepository.startPhoneSteps] says from when it counts
+  /// again, and a reading still under way finds it's too late.
   Future<void> removeAll() => _db.transaction(() async {
     for (final table in <TableInfo<Table, Object?>>[
       _db.profiles,
@@ -32,5 +37,13 @@ class AccountData {
     ]) {
       await _db.delete(table).go();
     }
+    await _db
+        .into(_db.syncCursors)
+        .insert(
+          SyncCursorsCompanion.insert(
+            kind: LogRepository.phoneStepsKind,
+            seq: LogRepository.phoneStepsNobodys,
+          ),
+        );
   });
 }

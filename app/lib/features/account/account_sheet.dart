@@ -12,6 +12,7 @@ import 'package:aurafit/data/sync/sync_engine.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
 import 'package:aurafit/services/data_export.dart';
 import 'package:aurafit/services/data_restore.dart';
+import 'package:aurafit/services/step_counter.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:aurafit/widgets/cards.dart';
 import 'package:aurafit/widgets/keys.dart';
@@ -343,10 +344,12 @@ Future<void> signOut(BuildContext context, WidgetRef ref) async {
   final sync = ref.read(syncControllerProvider.notifier);
   final data = ref.read(accountDataProvider);
   final service = ref.read(accountServiceProvider);
+  final steps = ref.read(stepCounterProvider);
   Navigator.of(context).pop();
   // Nothing syncs while the data comes off, and it comes off before the
   // session ends, so nothing mistakes this for a session that lapsed.
   await sync.stop();
+  stopPhoneSteps(steps);
   await data.removeAll();
   await service.signOut();
   router.go(Routes.onboarding);
@@ -388,6 +391,7 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
   final sync = ref.read(syncControllerProvider.notifier);
   final data = ref.read(accountDataProvider);
   final service = ref.read(accountServiceProvider);
+  final steps = ref.read(stepCounterProvider);
 
   // Over the sheet, which stays if this fails.
   unawaited(
@@ -431,6 +435,7 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
   // Gone on the server. Now the phone's copy, before the session ends, so
   // nothing mistakes this for a session that lapsed.
   await sync.stop();
+  stopPhoneSteps(steps);
   await data.removeAll();
   await service.signOut();
   // The app was closed meanwhile: there's nothing left to close.
