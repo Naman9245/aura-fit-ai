@@ -523,6 +523,10 @@ final Finder _search = find.widgetWithText(TextField, 'Search foods');
 Future<void> _openSearch(WidgetTester tester) async {
   await tester.pumpAndSettle();
   final search = find.textContaining(RegExp(r'^Search [\d,]+ foods'));
+  // On a short phone it's further down, and not there until it's near.
+  for (var i = 0; i < 8 && search.evaluate().isEmpty; i++) {
+    await _scroll(tester, -200);
+  }
   await tester.ensureVisible(search);
   await tester.pumpAndSettle();
   await tester.tap(search);
