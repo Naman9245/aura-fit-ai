@@ -9,7 +9,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/core/` | The theme (`aura_colors.dart`, `aura_type.dart`), the router, links, formatting, `error_reporter.dart` |
 | `lib/buddies/` | Josh and Jeet. `shape.dart` is how they're built, `buddy.dart` one of them alive (springs, limbs, face), `moves.dart` and `scenes.dart` what they do, `play.dart` runs it, `stage.dart` and `stages.dart` are where they stand, `gaze.dart` what they look at, and `art.dart` draws them with `shaders/buddy.glsl` (a version for each of them, and for what they carry) |
 | `lib/models/options.dart` | Every fixed choice, stored by the string the server also allows |
-| `lib/data/db/` | The Drift tables (schema v6), matching `supabase/migrations/` |
+| `lib/data/db/` | The Drift tables (schema v7), matching `supabase/migrations/` |
 | `lib/data/sync/` | The sync engine: push dirty rows, pull by `seq`, per table |
 | `lib/data/profile_repository.dart` | Onboarding, goals, weigh-ins and the training setup |
 | `lib/data/log_repository.dart` | Meals, water, steps (typed and from the phone), saved meals |
@@ -17,6 +17,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/data/workout_repository.dart` | Finished workouts and the sets done in them |
 | `lib/data/providers.dart` | The Riverpod providers the screens watch |
 | `lib/services/targets.dart` | The calorie maths, formulas v1 and v2, with the safe floor |
+| `lib/services/day_targets.dart` | The targets of any one day: the goal it had, after weekend flex. Whatever shows a day's target takes it from here |
 | `lib/services/goals.dart` | Today's goals and what Josh or Jeet says about them |
 | `lib/services/streak.dart` | The streak's rule: days in a row with water, steps and weight |
 | `lib/services/today.dart` | Which day it is, for screens left open over midnight |
@@ -24,7 +25,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/services/next_meal.dart` | The next meal: three everyday meals that fit what's left, by diet |
 | `lib/services/food_families.dart` | Eggs, chicken and paneer: their foods under headings, and which searches call them up |
 | `lib/services/dish_builder.dart` | Building an omelette, chicken or paneer from what went in, and reading a built dish's name back |
-| `lib/services/home_widget.dart` | The bridge to the home-screen widget: today's numbers out, its taps in |
+| `lib/services/home_widget.dart` | The bridge to the home-screen widget: today's numbers out, with two weeks of calories for when the app stays closed, and its taps in |
 | `lib/services/workouts.dart` | The 115 exercises, the weekly plans by place, experience and days, and the person's own changes (`Routine`) |
 | `lib/services/step_counter.dart` | The bridge to the phone's step count (Play services' recording and the step sensor) |
 | `lib/services/meal_text_parser.dart` | Typed meals: `parse-meal`, then matching against the food list |
