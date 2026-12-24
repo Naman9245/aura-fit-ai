@@ -5,8 +5,8 @@ import 'package:aurafit/core/error_reporter.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/services/today.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// What the home-screen widget shows: today's targets and what's eaten.
@@ -14,7 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 class WidgetNumbers {
   const WidgetNumbers({
     required this.day,
-    required this.kcalTarget,
+    required this.kcalTargets,
     required this.kcalEaten,
     required this.proteinTarget,
     required this.proteinEaten,
@@ -22,7 +22,13 @@ class WidgetNumbers {
   });
 
   final DateTime day;
-  final int kcalTarget;
+
+  /// The calories for [widgetDays] days from [day] on, which can differ with
+  /// weekend flex. The widget goes on by itself after midnight, and the app
+  /// may not be opened for days. After these it repeats the second week: the
+  /// first can be one weekend flex was turned on in the middle of.
+  final List<int> kcalTargets;
+  int get kcalTarget => kcalTargets.first;
   final int kcalEaten;
   final int proteinTarget;
   final int proteinEaten;
@@ -38,7 +44,7 @@ class WidgetNumbers {
 
   Map<String, Object> toMap() => {
     'day': dayKey,
-    'kcalTarget': kcalTarget,
+    'kcalTargets': kcalTargets,
     'kcalEaten': kcalEaten,
     'proteinTarget': proteinTarget,
     'proteinEaten': proteinEaten,
@@ -49,7 +55,7 @@ class WidgetNumbers {
   bool operator ==(Object other) =>
       other is WidgetNumbers &&
       other.dayKey == dayKey &&
-      other.kcalTarget == kcalTarget &&
+      listEquals(other.kcalTargets, kcalTargets) &&
       other.kcalEaten == kcalEaten &&
       other.proteinTarget == proteinTarget &&
       other.proteinEaten == proteinEaten &&
@@ -58,13 +64,16 @@ class WidgetNumbers {
   @override
   int get hashCode => Object.hash(
     dayKey,
-    kcalTarget,
+    Object.hashAll(kcalTargets),
     kcalEaten,
     proteinTarget,
     proteinEaten,
     who,
   );
 }
+
+/// How many days of calories the widget gets: two weeks.
+const widgetDays = 14;
 
 /// A tap on the widget that opened the app.
 enum WidgetAction { water, logFood }
@@ -144,6 +153,7 @@ final homeWidgetSyncProvider = Provider<void>((ref) {
   final widget = ref.watch(homeScreenWidgetProvider);
   final day = ref.watch(todayProvider);
   final plan = ref.watch(explainedGoalProvider);
+  final history = ref.watch(targetHistoryProvider);
   final summary = ref.watch(daySummaryProvider(day));
   switch ((plan, summary)) {
     case (AsyncData(value: null), _):
@@ -153,7 +163,12 @@ final homeWidgetSyncProvider = Provider<void>((ref) {
         widget.show(
           WidgetNumbers(
             day: day,
-            kcalTarget: plan.goal.caloriesKcal,
+            kcalTargets: [
+              for (var i = 0; i < widgetDays; i++)
+                history!
+                    .on(DateTime(day.year, day.month, day.day + i))!
+                    .caloriesKcal,
+            ],
             kcalEaten: summary.totalKcal.round(),
             proteinTarget: plan.goal.proteinG,
             proteinEaten: summary.totalProteinG.round(),

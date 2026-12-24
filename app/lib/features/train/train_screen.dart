@@ -709,7 +709,7 @@ class _StepsCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final summary = ref.watch(daySummaryProvider(today)).value;
     final status = ref.watch(stepStatusProvider).value ?? StepStatus.none;
-    final goalSteps = ref.watch(explainedGoalProvider).value?.goal.steps ?? 0;
+    final goalSteps = ref.watch(dayTargetsProvider(today))?.steps ?? 0;
     final steps = summary?.steps ?? 0;
     return AuraCard(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),

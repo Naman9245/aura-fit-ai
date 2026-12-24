@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:aurafit/core/format.dart';
-import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/models/options.dart';
+import 'package:aurafit/services/day_targets.dart';
 import 'package:aurafit/services/targets.dart';
 import 'package:aurafit/services/workouts.dart';
 import 'package:flutter/foundation.dart';
@@ -44,7 +44,7 @@ class DailyGoal {
 /// target, never below the safe minimum: undereating is never a goal met.
 List<DailyGoal> dailyGoals({
   required DaySummary summary,
-  required GoalRow goal,
+  required DayTargets goal,
   required Sex? sex,
   required PlanDay? planDay,
   required bool trained,

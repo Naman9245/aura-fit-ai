@@ -20,6 +20,7 @@ import 'package:aurafit/features/story/story_questions.dart';
 import 'package:aurafit/features/story/story_seen.dart';
 import 'package:aurafit/features/story/story_stage.dart';
 import 'package:aurafit/features/story/story_words.dart';
+import 'package:aurafit/services/today.dart';
 import 'package:aurafit/widgets/keys.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:aurafit/widgets/says.dart';
@@ -769,7 +770,7 @@ class _Plan extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) =>
       switch (ref.watch(explainedGoalProvider).value) {
         final plan? => PlanPage(
-          goal: plan.goal,
+          today: ref.watch(dayTargetsProvider(ref.watch(todayProvider)))!,
           targets: plan.targets,
           shown: shown,
           tallest: tallest,

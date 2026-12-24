@@ -9,8 +9,10 @@ import 'package:aurafit/features/account/ledged_page.dart';
 import 'package:aurafit/features/onboarding/onboarding_controller.dart';
 import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/models/options.dart';
+import 'package:aurafit/services/day_targets.dart';
 import 'package:aurafit/services/height.dart';
 import 'package:aurafit/services/targets.dart';
+import 'package:aurafit/services/today.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:aurafit/widgets/cards.dart';
 import 'package:aurafit/widgets/choice_card.dart';
@@ -105,12 +107,15 @@ class _EditDetailsScreenState extends ConsumerState<EditDetailsScreen> {
     final goal = _goal;
     final weightKg = _weightKg;
     final streakGoal = ref.watch(streakGoalProvider);
+    final today =
+        ref.watch(dayTargetsProvider(ref.watch(todayProvider))) ??
+        (goal == null ? null : DayTargets(goal));
 
     return Scaffold(
       appBar: AppBar(title: const FitTitle('My details')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : profile == null || goal == null || weightKg == null
+          : profile == null || goal == null || today == null || weightKg == null
           ? const Center(child: Text('No profile saved yet.'))
           : ListView(
               padding: EdgeInsets.fromLTRB(
@@ -129,7 +134,9 @@ class _EditDetailsScreenState extends ConsumerState<EditDetailsScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              'Your daily target',
+                              today.flexes
+                                  ? 'Your target today'
+                                  : 'Your daily target',
                               style: Theme.of(context).textTheme.titleSmall,
                             ),
                           ),
@@ -148,7 +155,7 @@ class _EditDetailsScreenState extends ConsumerState<EditDetailsScreen> {
                         textBaseline: TextBaseline.alphabetic,
                         children: [
                           CountUp(
-                            value: goal.caloriesKcal.toDouble(),
+                            value: today.caloriesKcal.toDouble(),
                             fromZero: false,
                             format: (v) => formatWhole(v.round()),
                             style: AuraType.tall(
@@ -159,7 +166,7 @@ class _EditDetailsScreenState extends ConsumerState<EditDetailsScreen> {
                           ),
                           Expanded(
                             child: Text(
-                              ' kcal · ${goal.proteinG} g protein',
+                              ' kcal · ${today.proteinG} g protein',
                               style: AuraType.body(16, color: AuraColors.soft),
                             ),
                           ),

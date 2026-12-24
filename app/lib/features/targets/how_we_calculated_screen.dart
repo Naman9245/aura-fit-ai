@@ -4,7 +4,9 @@ import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/models/options.dart';
+import 'package:aurafit/services/day_targets.dart';
 import 'package:aurafit/services/targets.dart';
+import 'package:aurafit/services/today.dart';
 import 'package:aurafit/widgets/cards.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,19 +19,25 @@ class HowWeCalculatedScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final explained = ref.watch(explainedGoalProvider);
+    final day = ref.watch(todayProvider);
+    final today = ref.watch(dayTargetsProvider(day));
     return Scaffold(
       appBar: AppBar(
         title: const FitTitle('How we calculated this'),
         actions: const [SizedBox(width: 20)],
       ),
       body: switch (explained) {
-        AsyncData(value: (goal: final g, targets: final t?)) => _Working(
-          goal: g,
-          t: t,
-        ),
-        AsyncData(value: (goal: final g, targets: null)) => _NewerFormula(
-          goal: g,
-        ),
+        AsyncData(value: final plan?) when today != null =>
+          switch (plan.targets) {
+            final t? => _Working(
+              goal: plan.goal,
+              t: t,
+              day: day,
+              today: today,
+              workedOut: plan.workedOut,
+            ),
+            null => _NewerFormula(today: today),
+          },
         AsyncData() => const Center(child: Text('No targets yet.')),
         AsyncError() => const Center(
           child: Text('Your targets couldn’t be loaded.'),
@@ -43,9 +51,9 @@ class HowWeCalculatedScreen extends ConsumerWidget {
 /// Shown when another phone on a newer build saved a goal with a formula
 /// version this phone doesn't have yet.
 class _NewerFormula extends StatelessWidget {
-  const _NewerFormula({required this.goal});
+  const _NewerFormula({required this.today});
 
-  final GoalRow goal;
+  final DayTargets today;
 
   @override
   Widget build(BuildContext context) {
@@ -61,10 +69,12 @@ class _NewerFormula extends StatelessWidget {
           title: 'Update AURA to see the full working',
           lines: [
             'These targets were worked out with a newer version of AURA '
-                '(formula ${goal.formulaVersion}). Your numbers still work as '
-                'saved; update the app to see every step behind them.',
+                '(formula ${today.goal.formulaVersion}). Your numbers still '
+                'work as saved; update the app to see every step behind them.',
           ],
-          result: '${formatWhole(goal.caloriesKcal)} kcal a day',
+          result:
+              '${formatWhole(today.caloriesKcal)} kcal '
+              '${today.flexes ? 'today' : 'a day'}',
           highlight: true,
         ),
       ],
@@ -73,10 +83,23 @@ class _NewerFormula extends StatelessWidget {
 }
 
 class _Working extends StatelessWidget {
-  const _Working({required this.goal, required this.t});
+  const _Working({
+    required this.goal,
+    required this.t,
+    required this.day,
+    required this.today,
+    required this.workedOut,
+  });
 
   final GoalRow goal;
   final Targets t;
+  final DateTime day;
+
+  /// The targets of [day], today, after weekend flex.
+  final DayTargets today;
+
+  /// When the numbers were worked out: before weekend flex was turned on.
+  final DateTime workedOut;
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +118,11 @@ class _Working extends StatelessWidget {
       Sex.male => 'men',
       null => 'anyone who doesn’t give their sex',
     };
+
+    // Weekend flex moves the day's calories, and fat stays as it was.
+    final ofCalories = today.flexes
+        ? '${formatWhole(goal.caloriesKcal)} kcal'
+        : 'your calories';
 
     final goalLine = switch ((t.version, inputs.goal)) {
       (_, GoalType.maintain) =>
@@ -160,9 +188,30 @@ class _Working extends StatelessWidget {
                 : 'Never below ${formatWhole(t.floorKcal)} kcal for $sexName. '
                       'Yours is above it, so it stays.',
           ],
-          result: '${formatWhole(goal.caloriesKcal)} kcal a day',
-          highlight: true,
+          result:
+              '${formatWhole(goal.caloriesKcal)} kcal'
+              '${today.flexes ? '' : ' a day'}',
+          highlight: !today.flexes,
         ),
+        if (today.flexes)
+          _Section(
+            title: '5. Weekend flex',
+            lines: [
+              'A little comes off each day from Monday to Friday, and Sunday '
+                  'gets all of it. So the week adds up to the same.',
+              switch (day.weekday) {
+                DateTime.saturday => 'Saturday stays as it is.',
+                // Turned on at the weekend.
+                DateTime.sunday when today.flexKcal == 0 =>
+                  'It starts on Monday, so today stays as it is.',
+                DateTime.sunday =>
+                  'Today is Sunday, so it gets ${today.flexKcal} kcal.',
+                _ => 'Today gives ${-today.flexKcal} kcal.',
+              },
+            ],
+            result: '${formatWhole(today.caloriesKcal)} kcal today',
+            highlight: true,
+          ),
         _Section(
           title: 'Protein',
           lines: [
@@ -188,18 +237,23 @@ class _Working extends StatelessWidget {
                   'quarter of your calories, but that would leave no room '
                   'for carbs'
             else if (t.fatFloorApplied)
-              'Raised from a quarter of your calories to at least '
+              'Raised from a quarter of $ofCalories to at least '
                   '$minFatPerKg g per kg (${formatDecimal(t.minFatG, places: 1)} g), '
                   'at 9 kcal a gram'
             else
-              'A quarter of your calories, at 9 kcal a gram',
+              'A quarter of $ofCalories, at 9 kcal a gram',
           ],
           result: '${goal.fatG} g',
         ),
         _Section(
           title: 'Carbs',
-          lines: const ['The rest of your calories, at 4 kcal a gram'],
-          result: '${goal.carbsG} g',
+          lines: [
+            today.flexes
+                ? 'The rest of today’s calories, at 4 kcal a gram. Weekend '
+                      'flex only changes these'
+                : 'The rest of your calories, at 4 kcal a gram',
+          ],
+          result: '${today.carbsG} g',
         ),
         _Section(
           title: 'Water',
@@ -230,7 +284,7 @@ class _Working extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           'Formula ${goal.formulaVersion}, worked out on your phone on '
-          '${formatDate(goal.startedAt)}. For reference, your BMI is '
+          '${formatDate(workedOut)}. For reference, your BMI is '
           '${formatDecimal(t.bmi, places: 1)}; it can’t tell muscle from fat, '
           'so AURA never sets calories from it.\n\n'
           'Sources: Mifflin MD, St Jeor ST et al., Am J Clin Nutr (1990) for '

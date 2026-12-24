@@ -531,7 +531,11 @@ void main() {
         await openSheet(tester, reports);
 
         expect(find.text('Send crash reports'), findsOneWidget);
-        final toggle = find.byType(Switch);
+        // Not weekend flex's, on the page behind the sheet.
+        final toggle = find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(Switch),
+        );
         await tester.ensureVisible(toggle);
         await tester.pumpAndSettle();
         expect(tester.widget<Switch>(toggle).value, isTrue);

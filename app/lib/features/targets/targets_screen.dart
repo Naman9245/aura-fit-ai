@@ -1,14 +1,19 @@
+import 'dart:async';
+
 import 'package:aurafit/buddies/stages.dart';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/account.dart';
-import 'package:aurafit/data/db/app_database.dart';
+import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/account/account_sheet.dart';
 import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/features/targets/plan_card.dart';
+import 'package:aurafit/features/targets/weekend_flex_card.dart';
+import 'package:aurafit/services/day_targets.dart';
 import 'package:aurafit/services/targets.dart';
+import 'package:aurafit/services/today.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:aurafit/widgets/buddy_host.dart';
 import 'package:aurafit/widgets/keys.dart';
@@ -39,9 +44,8 @@ class TargetsScreen extends ConsumerWidget {
         actions: const [AccountButton(), SizedBox(width: 16)],
       ),
       body: switch (explained) {
-        AsyncData(value: final e?) => _Targets(
-          goal: e.goal,
-          targets: e.targets,
+        AsyncData(value: final plan?) => _Targets(
+          plan: plan,
           inAccount: inAccount,
         ),
         AsyncData() => const _NoGoal(),
@@ -58,14 +62,9 @@ class TargetsScreen extends ConsumerWidget {
 }
 
 class _Targets extends ConsumerWidget {
-  const _Targets({
-    required this.goal,
-    required this.targets,
-    required this.inAccount,
-  });
+  const _Targets({required this.plan, required this.inAccount});
 
-  final GoalRow goal;
-  final Targets? targets;
+  final ExplainedGoal plan;
 
   /// Whether the plan is kept in an account, or so far only on this phone.
   final bool inAccount;
@@ -74,6 +73,10 @@ class _Targets extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // The words under the number need more room at a big font size.
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final day = ref.watch(todayProvider);
+    final history = ref.watch(targetHistoryProvider)!;
+    final today = history.on(day)!;
+    final goal = plan.goal;
     return ListView(
       padding: EdgeInsets.fromLTRB(
         12,
@@ -89,15 +92,32 @@ class _Targets extends ConsumerWidget {
         const SizedBox(height: 6),
         ...staggered(gap: 8, [
           PlanStage(
-            goal: goal,
-            targets: targets,
+            today: today,
+            targets: plan.targets,
             height: 300 + 90 * (scale - 1).clamp(0.0, 1.0),
             buddy: BuddyHost(
               who: ref.watch(whoProvider),
               stage: StandStage.new,
             ),
           ),
-          PlanTiles(goal: goal),
+          PlanTiles(today: today),
+          WeekendFlexCard(
+            history: history,
+            today: day,
+            on: goal.weekdayCutKcal != null,
+            cutKcal:
+                goal.weekdayCutKcal ??
+                weekdayRoomKcal(
+                  caloriesKcal: goal.caloriesKcal,
+                  carbsG: goal.carbsG,
+                  floorKcal:
+                      plan.targets?.floorKcal ??
+                      calorieFloorKcal(ref.watch(profileProvider).value?.sex),
+                ),
+            onChanged: (on) => unawaited(
+              ref.read(profileRepositoryProvider).setWeekendFlex(on: on),
+            ),
+          ),
         ]),
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 16, 8, 0),
