@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/food_repository.dart';
 import 'package:aurafit/models/options.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -194,6 +195,71 @@ void main() {
       expect(afterRetire.where((f) => f.id.endsWith('9999')), isEmpty);
     },
   );
+
+  test('an app update with a newer copy of a food beats the one this phone '
+      'fetched before it', () async {
+    final bundled = {for (final food in await repo.allFoods()) food.name: food};
+    final omelette = bundled['Masala Omelette']!;
+    final whites = bundled['Egg White Omelette']!;
+    final curry = bundled['Egg Curry']!;
+    final fried = bundled['Fried Egg']!;
+
+    // What a phone fetched while the app still had the older list.
+    Future<void> fetched(
+      FoodItem food, {
+      required String name,
+      required int seq,
+      String note = '',
+      DateTime? deletedAt,
+    }) => db
+        .into(db.foods)
+        .insert(
+          FoodsCompanion.insert(
+            id: food.id,
+            name: name,
+            kcalPer100g: 184,
+            proteinGPer100g: 11.8,
+            carbsGPer100g: 2.6,
+            fatGPer100g: 14,
+            assumption: Value(note),
+            source: 'recipe',
+            deletedAt: Value(deletedAt),
+            seq: Value(seq),
+          ),
+        );
+    await fetched(
+      curry,
+      name: 'Egg Curry (AndaTari)',
+      seq: 409,
+      note: 'Boiled eggs in home onion-tomato masala gravy',
+    );
+    await fetched(omelette, name: 'Masala Omelette (2 Eggs)', seq: 411);
+    await fetched(
+      whites,
+      name: 'Egg White Omelette (3 Whites)',
+      seq: 412,
+      deletedAt: DateTime.utc(2026, 11, 29),
+    );
+    // And one the server has changed since this app was built.
+    await fetched(fried, name: 'Fried Egg, corrected', seq: 1 << 30);
+
+    // The same phone, with the app opened again.
+    final reopened = FoodRepository(
+      db,
+      loadSeedJson: () => File('assets/foods.json').readAsString(),
+    );
+    final now = await reopened.byId(omelette.id);
+    expect(now!.name, 'Masala Omelette');
+    expect(now.kcalPer100g, omelette.kcalPer100g);
+    expect((await reopened.byId(whites.id))!.name, 'Egg White Omelette');
+    // The old note names no oil, so nobody would be asked about it.
+    expect((await reopened.byId(curry.id))!.hasOilChoice, isTrue);
+    expect((await reopened.byId(fried.id))!.name, 'Fried Egg, corrected');
+    expect(
+      (await reopened.search('omelette')).map((food) => food.name),
+      isNot(contains(contains('2 Eggs'))),
+    );
+  });
 
   test('spelling the Hinglish way still finds the food', () async {
     await repo.ensureSeeded();

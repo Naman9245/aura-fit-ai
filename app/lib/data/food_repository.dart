@@ -124,6 +124,9 @@ class FoodRepository {
   final AppDatabase _db;
   final Future<String> Function() _loadSeedJson;
   List<FoodItem>? _bundledCache;
+
+  /// Each bundled food's `seq`: which of two copies of a food is the newer.
+  final _bundledSeqs = <String, int>{};
   int _maxBundledSeq = 0;
   List<FoodItem>? _cache;
   FoodSearch? _search;
@@ -139,6 +142,7 @@ class FoodRepository {
     for (final item in items) {
       final seq = (item['seq']! as num).toInt();
       if (seq > maxSeq) maxSeq = seq;
+      _bundledSeqs[item['id']! as String] = seq;
       final rawPortions = ((item['portions'] as List<Object?>?) ?? const [])
           .cast<Map<String, Object?>>()
           .map(FoodPortion.fromJson)
@@ -216,13 +220,16 @@ class FoodRepository {
   }
 
   /// All active foods in memory for sub-10ms search across names and Hindi /
-  /// Hinglish aliases. Merges bundled foods with any synced server deltas.
+  /// Hinglish aliases. Merges bundled foods with any synced server deltas:
+  /// the later `seq` wins. An app update can bring a newer copy of a food
+  /// than the one this phone once fetched.
   Future<List<FoodItem>> allFoods() async {
     if (_cache case final cached?) return cached;
     final bundled = await _loadBundled();
     final dbRows = await _db.select(_db.foods).get();
     final byId = <String, FoodItem>{for (final f in bundled) f.id: f};
     for (final row in dbRows) {
+      if (row.seq < (_bundledSeqs[row.id] ?? 0)) continue;
       if (row.deletedAt != null) {
         byId.remove(row.id);
       } else {
