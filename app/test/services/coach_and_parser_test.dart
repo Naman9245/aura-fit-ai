@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:aurafit/data/db/app_database.dart';
@@ -192,5 +193,104 @@ void main() {
         );
       },
     );
+
+    /// What the check sheet shows for [said], when the AI thinks that one
+    /// [unit] of it is [grams] and has [kcal].
+    Future<ParsedMealDraft> draftOf(
+      String said, {
+      required String unit,
+      required double grams,
+      required double kcal,
+      double quantity = 1,
+      FoodRepository? from,
+    }) async {
+      final remote = _FakeParseRemote(
+        items: [
+          RawAiMealItem(
+            name: said,
+            searchQuery: said,
+            quantity: quantity,
+            unit: unit,
+            oilLevel: OilLevel.home,
+            estimatedGrams: grams * quantity,
+            kcal: kcal * quantity,
+            proteinG: 0,
+            carbsG: 0,
+            fatG: 0,
+            confidence: ParseConfidence.high,
+          ),
+        ],
+      );
+      return (await MealTextParser(from ?? foods, remote).parse(said)).single;
+    }
+
+    test('moong dal is the dal, not a pancake made of it', () async {
+      // Also with no other names in the list, where nothing is called just
+      // "moong dal".
+      final namesOnly = FoodRepository(
+        db,
+        loadSeedJson: () async {
+          final seed = await File('assets/foods.json').readAsString();
+          return jsonEncode([
+            for (final food
+                in (jsonDecode(seed) as List).cast<Map<String, Object?>>())
+              {...food, 'aliases': <String>[]},
+          ]);
+        },
+      );
+      for (final list in [foods, namesOnly]) {
+        final dal = await draftOf(
+          'moong dal',
+          unit: 'katori',
+          grams: 150,
+          kcal: 160,
+          from: list,
+        );
+        expect(dal.name, 'Yellow Moong Dal (Home Style)');
+        expect(dal.isVerifiedMatch, isTrue);
+        expect((dal.portionUnit, dal.portionCount), ('katori', 1));
+        expect(dal.kcal, 162);
+
+        final chilla = await draftOf(
+          'moong dal chilla',
+          unit: 'piece',
+          grams: 80,
+          kcal: 150,
+          from: list,
+        );
+        expect(chilla.name, 'Moong Dal Chilla');
+        expect(chilla.portionUnit, 'chilla');
+      }
+    });
+
+    test('a dish is never another one that has its words', () async {
+      for (final (said, unit, grams, kcal, name) in [
+        ('moong dal', 'bowl', 200.0, 210.0, 'Yellow Moong Dal (Home Style)'),
+        ('mix dal', 'katori', 150.0, 180.0, 'Panchmel / Mix Dal'),
+        ('chana dal', 'katori', 150.0, 200.0, 'Chana Dal Tadka'),
+        ('masoor dal', 'katori', 150.0, 170.0, 'Masoor Dal Tadka'),
+        ('lobia', 'katori', 150.0, 190.0, 'Lobia / Rongia Masala'),
+        ('brown rice', 'katori', 150.0, 185.0, 'Cooked Brown Rice'),
+        ('chicken gravy', 'katori', 150.0, 240.0, 'Home-Style Chicken Curry'),
+        ('yogurt', 'cup', 150.0, 92.0, 'Plain Curd / Dahi (Home Set)'),
+        ('boiled rajma', 'katori', 150.0, 190.0, 'Boiled Rajma (Plain)'),
+      ]) {
+        final draft = await draftOf(said, unit: unit, grams: grams, kcal: kcal);
+        expect(draft.name, name, reason: said);
+        expect(draft.isVerifiedMatch, isTrue, reason: said);
+      }
+    });
+
+    test('10 pistachios are not 10 handfuls', () async {
+      final draft = await draftOf(
+        'pistachios',
+        unit: 'piece',
+        grams: 0.7,
+        kcal: 4,
+        quantity: 10,
+      );
+      expect(draft.name, 'Pistachios (Pista)');
+      expect(draft.kcal, lessThan(60));
+    });
   });
 }
