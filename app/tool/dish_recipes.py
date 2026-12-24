@@ -6,9 +6,9 @@ dish_ingredients.py. "#264 100" means 100 g of a food already in the
 catalogue, for plates made of finished dishes. Oil in a fried dish is only
 what soaks in.
 
-Once its migration is applied this list stays as it is, since the server has
-these rows under these numbers. A later change to a dish goes in LATER_FIXES,
-and more dishes in a list of their own, each with a new migration.
+Its migration is applied, so this list stays as it is: the server has these
+rows under these numbers. A later change to a dish goes in LATER_FIXES, and
+more dishes in a list of their own, each with a new migration.
 
     python app/tool/dish_recipes.py          prints every dish to check
     python app/tool/build_food_catalogue.py  puts them in foods.json

@@ -915,7 +915,7 @@ LATER_FIXES += MORE_DISHES_FIXES
 # on from the last food and the last change.
 MORE_DISHES_FIRST_ID = 528
 MORE_DISHES_FIRST_SEQ = 593 + len(MORE_DISHES_FIXES)
-MORE_DISHES_MIGRATION = "20261224120000_more_dishes.sql"
+MORE_DISHES_MIGRATION = "20261224131023_more_dishes.sql"
 
 
 def _mix(parts: list[tuple[str, float]]) -> tuple[float, float, float, float]:
