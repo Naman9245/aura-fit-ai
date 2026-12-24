@@ -971,6 +971,18 @@ class $GoalsTable extends Goals with TableInfo<$GoalsTable, GoalRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _weekdayCutKcalMeta = const VerificationMeta(
+    'weekdayCutKcal',
+  );
+  @override
+  late final GeneratedColumn<int> weekdayCutKcal = GeneratedColumn<int>(
+    'weekday_cut_kcal',
+    aliasedName,
+    true,
+    check: () => ComparableExpr(weekdayCutKcal).isBetweenValues(0, 100),
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _startedAtMeta = const VerificationMeta(
     'startedAt',
   );
@@ -1040,6 +1052,7 @@ class $GoalsTable extends Goals with TableInfo<$GoalsTable, GoalRow> {
     waterMl,
     steps,
     formulaVersion,
+    weekdayCutKcal,
     startedAt,
     endedAt,
     createdAt,
@@ -1151,6 +1164,15 @@ class $GoalsTable extends Goals with TableInfo<$GoalsTable, GoalRow> {
     } else if (isInserting) {
       context.missing(_formulaVersionMeta);
     }
+    if (data.containsKey('weekday_cut_kcal')) {
+      context.handle(
+        _weekdayCutKcalMeta,
+        weekdayCutKcal.isAcceptableOrUnknown(
+          data['weekday_cut_kcal']!,
+          _weekdayCutKcalMeta,
+        ),
+      );
+    }
     if (data.containsKey('started_at')) {
       context.handle(
         _startedAtMeta,
@@ -1246,6 +1268,10 @@ class $GoalsTable extends Goals with TableInfo<$GoalsTable, GoalRow> {
         DriftSqlType.string,
         data['${effectivePrefix}formula_version'],
       )!,
+      weekdayCutKcal: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}weekday_cut_kcal'],
+      ),
       startedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}started_at'],
@@ -1299,6 +1325,11 @@ class GoalRow extends DataClass implements Insertable<GoalRow> {
   final int waterMl;
   final int steps;
   final String formulaVersion;
+
+  /// Weekend flex: the kcal that come off each day from Monday to Friday,
+  /// for Sunday to get back (services/day_targets.dart). Null while it's
+  /// off, and 0 when it's on without any room above the safe minimum.
+  final int? weekdayCutKcal;
   final DateTime startedAt;
   final DateTime? endedAt;
   final DateTime createdAt;
@@ -1317,6 +1348,7 @@ class GoalRow extends DataClass implements Insertable<GoalRow> {
     required this.waterMl,
     required this.steps,
     required this.formulaVersion,
+    this.weekdayCutKcal,
     required this.startedAt,
     this.endedAt,
     required this.createdAt,
@@ -1344,6 +1376,9 @@ class GoalRow extends DataClass implements Insertable<GoalRow> {
     map['water_ml'] = Variable<int>(waterMl);
     map['steps'] = Variable<int>(steps);
     map['formula_version'] = Variable<String>(formulaVersion);
+    if (!nullToAbsent || weekdayCutKcal != null) {
+      map['weekday_cut_kcal'] = Variable<int>(weekdayCutKcal);
+    }
     map['started_at'] = Variable<DateTime>(startedAt);
     if (!nullToAbsent || endedAt != null) {
       map['ended_at'] = Variable<DateTime>(endedAt);
@@ -1372,6 +1407,9 @@ class GoalRow extends DataClass implements Insertable<GoalRow> {
       waterMl: Value(waterMl),
       steps: Value(steps),
       formulaVersion: Value(formulaVersion),
+      weekdayCutKcal: weekdayCutKcal == null && nullToAbsent
+          ? const Value.absent()
+          : Value(weekdayCutKcal),
       startedAt: Value(startedAt),
       endedAt: endedAt == null && nullToAbsent
           ? const Value.absent()
@@ -1402,6 +1440,7 @@ class GoalRow extends DataClass implements Insertable<GoalRow> {
       waterMl: serializer.fromJson<int>(json['waterMl']),
       steps: serializer.fromJson<int>(json['steps']),
       formulaVersion: serializer.fromJson<String>(json['formulaVersion']),
+      weekdayCutKcal: serializer.fromJson<int?>(json['weekdayCutKcal']),
       startedAt: serializer.fromJson<DateTime>(json['startedAt']),
       endedAt: serializer.fromJson<DateTime?>(json['endedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -1425,6 +1464,7 @@ class GoalRow extends DataClass implements Insertable<GoalRow> {
       'waterMl': serializer.toJson<int>(waterMl),
       'steps': serializer.toJson<int>(steps),
       'formulaVersion': serializer.toJson<String>(formulaVersion),
+      'weekdayCutKcal': serializer.toJson<int?>(weekdayCutKcal),
       'startedAt': serializer.toJson<DateTime>(startedAt),
       'endedAt': serializer.toJson<DateTime?>(endedAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -1446,6 +1486,7 @@ class GoalRow extends DataClass implements Insertable<GoalRow> {
     int? waterMl,
     int? steps,
     String? formulaVersion,
+    Value<int?> weekdayCutKcal = const Value.absent(),
     DateTime? startedAt,
     Value<DateTime?> endedAt = const Value.absent(),
     DateTime? createdAt,
@@ -1466,6 +1507,9 @@ class GoalRow extends DataClass implements Insertable<GoalRow> {
     waterMl: waterMl ?? this.waterMl,
     steps: steps ?? this.steps,
     formulaVersion: formulaVersion ?? this.formulaVersion,
+    weekdayCutKcal: weekdayCutKcal.present
+        ? weekdayCutKcal.value
+        : this.weekdayCutKcal,
     startedAt: startedAt ?? this.startedAt,
     endedAt: endedAt.present ? endedAt.value : this.endedAt,
     createdAt: createdAt ?? this.createdAt,
@@ -1494,6 +1538,9 @@ class GoalRow extends DataClass implements Insertable<GoalRow> {
       formulaVersion: data.formulaVersion.present
           ? data.formulaVersion.value
           : this.formulaVersion,
+      weekdayCutKcal: data.weekdayCutKcal.present
+          ? data.weekdayCutKcal.value
+          : this.weekdayCutKcal,
       startedAt: data.startedAt.present ? data.startedAt.value : this.startedAt,
       endedAt: data.endedAt.present ? data.endedAt.value : this.endedAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
@@ -1517,6 +1564,7 @@ class GoalRow extends DataClass implements Insertable<GoalRow> {
           ..write('waterMl: $waterMl, ')
           ..write('steps: $steps, ')
           ..write('formulaVersion: $formulaVersion, ')
+          ..write('weekdayCutKcal: $weekdayCutKcal, ')
           ..write('startedAt: $startedAt, ')
           ..write('endedAt: $endedAt, ')
           ..write('createdAt: $createdAt, ')
@@ -1540,6 +1588,7 @@ class GoalRow extends DataClass implements Insertable<GoalRow> {
     waterMl,
     steps,
     formulaVersion,
+    weekdayCutKcal,
     startedAt,
     endedAt,
     createdAt,
@@ -1562,6 +1611,7 @@ class GoalRow extends DataClass implements Insertable<GoalRow> {
           other.waterMl == this.waterMl &&
           other.steps == this.steps &&
           other.formulaVersion == this.formulaVersion &&
+          other.weekdayCutKcal == this.weekdayCutKcal &&
           other.startedAt == this.startedAt &&
           other.endedAt == this.endedAt &&
           other.createdAt == this.createdAt &&
@@ -1582,6 +1632,7 @@ class GoalsCompanion extends UpdateCompanion<GoalRow> {
   final Value<int> waterMl;
   final Value<int> steps;
   final Value<String> formulaVersion;
+  final Value<int?> weekdayCutKcal;
   final Value<DateTime> startedAt;
   final Value<DateTime?> endedAt;
   final Value<DateTime> createdAt;
@@ -1601,6 +1652,7 @@ class GoalsCompanion extends UpdateCompanion<GoalRow> {
     this.waterMl = const Value.absent(),
     this.steps = const Value.absent(),
     this.formulaVersion = const Value.absent(),
+    this.weekdayCutKcal = const Value.absent(),
     this.startedAt = const Value.absent(),
     this.endedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -1621,6 +1673,7 @@ class GoalsCompanion extends UpdateCompanion<GoalRow> {
     required int waterMl,
     required int steps,
     required String formulaVersion,
+    this.weekdayCutKcal = const Value.absent(),
     required DateTime startedAt,
     this.endedAt = const Value.absent(),
     required DateTime createdAt,
@@ -1653,6 +1706,7 @@ class GoalsCompanion extends UpdateCompanion<GoalRow> {
     Expression<int>? waterMl,
     Expression<int>? steps,
     Expression<String>? formulaVersion,
+    Expression<int>? weekdayCutKcal,
     Expression<DateTime>? startedAt,
     Expression<DateTime>? endedAt,
     Expression<DateTime>? createdAt,
@@ -1673,6 +1727,7 @@ class GoalsCompanion extends UpdateCompanion<GoalRow> {
       if (waterMl != null) 'water_ml': waterMl,
       if (steps != null) 'steps': steps,
       if (formulaVersion != null) 'formula_version': formulaVersion,
+      if (weekdayCutKcal != null) 'weekday_cut_kcal': weekdayCutKcal,
       if (startedAt != null) 'started_at': startedAt,
       if (endedAt != null) 'ended_at': endedAt,
       if (createdAt != null) 'created_at': createdAt,
@@ -1695,6 +1750,7 @@ class GoalsCompanion extends UpdateCompanion<GoalRow> {
     Value<int>? waterMl,
     Value<int>? steps,
     Value<String>? formulaVersion,
+    Value<int?>? weekdayCutKcal,
     Value<DateTime>? startedAt,
     Value<DateTime?>? endedAt,
     Value<DateTime>? createdAt,
@@ -1715,6 +1771,7 @@ class GoalsCompanion extends UpdateCompanion<GoalRow> {
       waterMl: waterMl ?? this.waterMl,
       steps: steps ?? this.steps,
       formulaVersion: formulaVersion ?? this.formulaVersion,
+      weekdayCutKcal: weekdayCutKcal ?? this.weekdayCutKcal,
       startedAt: startedAt ?? this.startedAt,
       endedAt: endedAt ?? this.endedAt,
       createdAt: createdAt ?? this.createdAt,
@@ -1765,6 +1822,9 @@ class GoalsCompanion extends UpdateCompanion<GoalRow> {
     if (formulaVersion.present) {
       map['formula_version'] = Variable<String>(formulaVersion.value);
     }
+    if (weekdayCutKcal.present) {
+      map['weekday_cut_kcal'] = Variable<int>(weekdayCutKcal.value);
+    }
     if (startedAt.present) {
       map['started_at'] = Variable<DateTime>(startedAt.value);
     }
@@ -1801,6 +1861,7 @@ class GoalsCompanion extends UpdateCompanion<GoalRow> {
           ..write('waterMl: $waterMl, ')
           ..write('steps: $steps, ')
           ..write('formulaVersion: $formulaVersion, ')
+          ..write('weekdayCutKcal: $weekdayCutKcal, ')
           ..write('startedAt: $startedAt, ')
           ..write('endedAt: $endedAt, ')
           ..write('createdAt: $createdAt, ')
@@ -8004,6 +8065,7 @@ typedef $$GoalsTableCreateCompanionBuilder = GoalsCompanion Function({
   required int waterMl,
   required int steps,
   required String formulaVersion,
+  Value<int?> weekdayCutKcal,
   required DateTime startedAt,
   Value<DateTime?> endedAt,
   required DateTime createdAt,
@@ -8024,6 +8086,7 @@ typedef $$GoalsTableUpdateCompanionBuilder = GoalsCompanion Function({
   Value<int> waterMl,
   Value<int> steps,
   Value<String> formulaVersion,
+  Value<int?> weekdayCutKcal,
   Value<DateTime> startedAt,
   Value<DateTime?> endedAt,
   Value<DateTime> createdAt,
@@ -8098,6 +8161,11 @@ class $$GoalsTableFilterComposer extends Composer<_$AppDatabase, $GoalsTable> {
 
   ColumnFilters<String> get formulaVersion => $composableBuilder(
     column: $table.formulaVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get weekdayCutKcal => $composableBuilder(
+    column: $table.weekdayCutKcal,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8196,6 +8264,11 @@ class $$GoalsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get weekdayCutKcal => $composableBuilder(
+    column: $table.weekdayCutKcal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get startedAt => $composableBuilder(
     column: $table.startedAt,
     builder: (column) => ColumnOrderings(column),
@@ -8275,6 +8348,11 @@ class $$GoalsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get weekdayCutKcal => $composableBuilder(
+    column: $table.weekdayCutKcal,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get startedAt =>
       $composableBuilder(column: $table.startedAt, builder: (column) => column);
 
@@ -8331,6 +8409,7 @@ class $$GoalsTableTableManager
                 Value<int> waterMl = const Value.absent(),
                 Value<int> steps = const Value.absent(),
                 Value<String> formulaVersion = const Value.absent(),
+                Value<int?> weekdayCutKcal = const Value.absent(),
                 Value<DateTime> startedAt = const Value.absent(),
                 Value<DateTime?> endedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -8350,6 +8429,7 @@ class $$GoalsTableTableManager
                 waterMl: waterMl,
                 steps: steps,
                 formulaVersion: formulaVersion,
+                weekdayCutKcal: weekdayCutKcal,
                 startedAt: startedAt,
                 endedAt: endedAt,
                 createdAt: createdAt,
@@ -8371,6 +8451,7 @@ class $$GoalsTableTableManager
                 required int waterMl,
                 required int steps,
                 required String formulaVersion,
+                Value<int?> weekdayCutKcal = const Value.absent(),
                 required DateTime startedAt,
                 Value<DateTime?> endedAt = const Value.absent(),
                 required DateTime createdAt,
@@ -8390,6 +8471,7 @@ class $$GoalsTableTableManager
                 waterMl: waterMl,
                 steps: steps,
                 formulaVersion: formulaVersion,
+                weekdayCutKcal: weekdayCutKcal,
                 startedAt: startedAt,
                 endedAt: endedAt,
                 createdAt: createdAt,

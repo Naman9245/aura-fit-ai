@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -14,6 +15,8 @@ import android.graphics.Typeface
 import android.view.View
 import android.widget.RemoteViews
 import java.time.LocalDate
+import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 
 /**
@@ -42,7 +45,8 @@ class TodayWidget : AppWidgetProvider() {
                 edit.putBoolean("set", true)
                 edit.putString("day", values["day"] as? String ?: "")
                 edit.putString("who", values["who"] as? String ?: "josh")
-                for (key in listOf("kcalTarget", "kcalEaten", "proteinTarget", "proteinEaten")) {
+                edit.putString("kcalTargets", (values["kcalTargets"] as? List<*>).orEmpty().joinToString(","))
+                for (key in listOf("kcalEaten", "proteinTarget", "proteinEaten")) {
                     edit.putInt(key, (values[key] as? Number)?.toInt() ?: 0)
                 }
             }
@@ -71,8 +75,9 @@ class TodayWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_protein, "Open the app to set up your plan")
             } else {
                 // Numbers from an earlier day: nothing's eaten yet today.
-                val today = prefs.getString("day", "") == LocalDate.now().toString()
-                val kcalLeft = prefs.getInt("kcalTarget", 0) - (if (today) prefs.getInt("kcalEaten", 0) else 0)
+                val now = LocalDate.now()
+                val today = prefs.getString("day", "") == now.toString()
+                val kcalLeft = kcalTarget(prefs, now) - (if (today) prefs.getInt("kcalEaten", 0) else 0)
                 val proteinLeft = prefs.getInt("proteinTarget", 0) -
                     (if (today) prefs.getInt("proteinEaten", 0) else 0)
                 number(context, views, grouped(abs(kcalLeft)))
@@ -86,6 +91,23 @@ class TodayWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_water, open(context, ACTION_WATER, 1))
             views.setOnClickPendingIntent(R.id.widget_log, open(context, ACTION_LOG, 2))
             return views
+        }
+
+        /**
+         * The calories for [now], which weekend flex can make different from
+         * the day before's. The app sends them for the two weeks from its day
+         * on; after those, the second week comes round again.
+         */
+        private fun kcalTarget(prefs: SharedPreferences, now: LocalDate): Int {
+            val targets = prefs.getString("kcalTargets", "").orEmpty().split(",").mapNotNull(String::toIntOrNull)
+            // Kept by a version of the app that sent one for every day.
+            if (targets.size < 14) return targets.firstOrNull() ?: prefs.getInt("kcalTarget", 0)
+            val days = try {
+                ChronoUnit.DAYS.between(LocalDate.parse(prefs.getString("day", "").orEmpty()), now).toInt()
+            } catch (_: DateTimeParseException) {
+                0
+            }
+            return targets[if (days < 14) days.coerceAtLeast(0) else 7 + days % 7]
         }
 
         /**

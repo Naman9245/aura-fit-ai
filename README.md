@@ -35,6 +35,10 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
   - Calories never go below the safe minimum: 1,200 kcal for women, 1,500 kcal for men.
   - Formula v2 uses adjusted weight above BMI 30, and caps deficits by maintenance.
   - Each goal keeps the formula version it was made with, so old targets never change underneath you.
+- **Weekend flex**, a switch on the Targets page, off until you want it. Up to 100 kcal come off each day from Monday to Friday, and Sunday gets all of it, so the week adds up to the same.
+  - No day goes below the safe minimum: near it less comes off, and with no room at all the switch says why.
+  - Turned on in the middle of a week, that Sunday gets only what the days since then gave up. Protein and fat stay the same; only carbs move.
+  - It counts from the day you turn it on or off. Past days keep the targets they had, on Progress too.
 - **An account is optional.** The app works fully without one: everything stays on the phone. Signing in (Google, or email with a 6-digit code) backs everything up and syncs it across phones. Only typing a meal for AI to read needs an account.
 
 ### Today
@@ -53,7 +57,7 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
   - They fit that meal's share of the calories and protein left, and never go over what's left.
   - Matched to your diet; protein-rich ones first; foods you often have come higher, and ones already eaten today lower.
   - Tap one to see what's in it, and log the whole meal in one go, with Undo.
-- **Home-screen widget** (Android): calories and protein left today, with **+ 250 ml** and **+ Log food**. The buttons open the app, which does the logging.
+- **Home-screen widget** (Android): calories and protein left today, with **+ 250 ml** and **+ Log food**. The buttons open the app, which does the logging. Within half an hour after midnight it goes on to the new day's calories by itself, without the app being opened.
 - **Yesterday / Today** switch, shared with the Food tab.
 
 ### Food
@@ -168,7 +172,7 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 │     │  Riverpod providers             │      │                                   │
 │ data/       repositories              │      │ Postgres + row-level security     │
 │     │                                 │      │   profiles, goals, weight_logs,   │
-│ Drift (SQLite, schema v6)             │ sync │   meal_entries, saved_meals,      │
+│ Drift (SQLite, schema v7)             │ sync │   meal_entries, saved_meals,      │
 │   every table the account has,        │◀────▶│   saved_meal_items,               │
 │   plus the food catalogue             │ seq  │   health_samples, workout_sessions│
 │                                       │      │   foods (shared, read-only)       │
@@ -342,7 +346,7 @@ The database checks run in CI. On a Supabase project, paste `supabase/tests/secu
 - [ ] N6: meal photo scan, checked against a 100-meal weighed Indian benchmark.
 - [ ] N10: an anonymous count of searches that found nothing, to grow the food list.
 - [x] D5: an Android home-screen widget.
-- [ ] D7: a weekly calorie budget, borrowable across days.
+- [ ] D7: a weekly calorie budget, borrowable across days. Weekend flex is the first part of it: weekdays that give Sunday a little more.
 - [ ] C1–C2: an AI coach chat, released only after a 50-prompt safety check.
 - [ ] R1: meal and water reminders, with quiet hours.
 

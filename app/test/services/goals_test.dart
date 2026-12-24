@@ -1,27 +1,31 @@
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/models/options.dart';
+import 'package:aurafit/services/day_targets.dart';
 import 'package:aurafit/services/goals.dart';
 import 'package:aurafit/services/workouts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final _day = DateTime(2026, 11, 23);
 
-GoalRow _goal() => GoalRow(
-  dirty: false,
-  id: 'g',
-  goalType: GoalType.loseFat,
-  basisWeightKg: 65,
-  caloriesKcal: 1800,
-  proteinG: 100,
-  carbsG: 200,
-  fatG: 50,
-  waterMl: 2500,
-  steps: 8000,
-  formulaVersion: 'v2',
-  startedAt: _day,
-  createdAt: _day,
-  updatedAt: _day,
+DayTargets _goal({int flexKcal = 0}) => DayTargets(
+  GoalRow(
+    dirty: false,
+    id: 'g',
+    goalType: GoalType.loseFat,
+    basisWeightKg: 65,
+    caloriesKcal: 1800,
+    proteinG: 100,
+    carbsG: 200,
+    fatG: 50,
+    waterMl: 2500,
+    steps: 8000,
+    formulaVersion: 'v2',
+    startedAt: _day,
+    createdAt: _day,
+    updatedAt: _day,
+  ),
+  flexKcal: flexKcal,
 );
 
 MealEntryRow _meal(double kcal, double protein) => MealEntryRow(
@@ -87,6 +91,22 @@ void main() {
     expect(goals(1500).first.done, isFalse, reason: 'too far under');
     expect(goals(1500).first.toGo, '120 kcal');
     expect(goals(0), hasLength(4), reason: 'no workout goal without a plan');
+  });
+
+  test('with weekend flex, the calories to meet are the day’s own', () {
+    DailyGoal calories(int flexKcal, double eaten) => dailyGoals(
+      summary: _summary(kcal: eaten),
+      goal: _goal(flexKcal: flexKcal),
+      sex: Sex.female,
+      planDay: null,
+      trained: false,
+    ).first;
+    expect(calories(-100, 1700).detail, '1,700 of 1,700 kcal');
+    expect(calories(-100, 1700).done, isTrue);
+    expect(calories(-100, 1800).done, isFalse, reason: 'over by too much');
+    expect(calories(500, 1800).done, isFalse, reason: 'too far under');
+    expect(calories(500, 2300).done, isTrue);
+    expect(calories(500, 2300).detail, '2,300 of 2,300 kcal');
   });
 
   test('protein, water, steps and the day\'s training', () {

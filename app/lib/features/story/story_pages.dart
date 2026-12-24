@@ -3,11 +3,11 @@ import 'dart:math' as math;
 import 'package:aurafit/buddies/shape.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
-import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/features/onboarding/onboarding_controller.dart';
 import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/features/story/story_words.dart';
 import 'package:aurafit/features/targets/plan_card.dart';
+import 'package:aurafit/services/day_targets.dart';
 import 'package:aurafit/services/targets.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:aurafit/widgets/buddy_picture.dart';
@@ -192,14 +192,14 @@ class _Bit extends StatelessWidget {
 class PlanPage extends StatelessWidget {
   const PlanPage({
     super.key,
-    required this.goal,
+    required this.today,
     required this.targets,
     required this.shown,
     required this.tallest,
     required this.onCard,
   });
 
-  final GoalRow goal;
+  final DayTargets today;
   final Targets? targets;
   final bool shown;
 
@@ -225,7 +225,7 @@ class PlanPage extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: pop(0, PlanTitle(goal: goal)),
+            child: pop(0, PlanTitle(goal: today.goal)),
           ),
           const SizedBox(height: 6),
           Flexible(
@@ -237,7 +237,7 @@ class PlanPage extends StatelessWidget {
                   child: pop(
                     30,
                     PlanStage(
-                      goal: goal,
+                      today: today,
                       targets: targets,
                       height: box.maxHeight,
                     ),
@@ -247,7 +247,7 @@ class PlanPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          pop(130, PlanTiles(goal: goal)),
+          pop(130, PlanTiles(today: today)),
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),

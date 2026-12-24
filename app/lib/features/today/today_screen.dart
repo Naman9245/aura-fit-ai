@@ -18,11 +18,11 @@ import 'package:aurafit/features/today/health_sheets.dart';
 import 'package:aurafit/features/today/next_meal_card.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/coach_rules.dart';
+import 'package:aurafit/services/day_targets.dart';
 import 'package:aurafit/services/goals.dart';
 import 'package:aurafit/services/next_meal.dart';
 import 'package:aurafit/services/step_counter.dart';
 import 'package:aurafit/services/streak.dart';
-import 'package:aurafit/services/targets.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:aurafit/widgets/buddy_host.dart';
 import 'package:aurafit/widgets/cards.dart';
@@ -44,11 +44,12 @@ class TodayScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final yesterday = ref.watch(viewingYesterdayProvider);
+    final day = ref.watch(viewedDayProvider);
     return switch (ref.watch(explainedGoalProvider)) {
-      AsyncData(value: final e?) => _TodayBody(
-        goal: e.goal,
-        targets: e.targets,
-        day: ref.watch(viewedDayProvider),
+      AsyncData(value: _?) => _TodayBody(
+        goal: ref.watch(dayTargetsProvider(day))!,
+        maintenanceKcal: ref.watch(maintenanceProvider(day)),
+        day: day,
         isToday: !yesterday,
       ),
       AsyncData() => Center(
@@ -78,13 +79,14 @@ class TodayScreen extends ConsumerWidget {
 class _TodayBody extends ConsumerWidget {
   const _TodayBody({
     required this.goal,
-    required this.targets,
+    required this.maintenanceKcal,
     required this.day,
     required this.isToday,
   });
 
-  final GoalRow goal;
-  final Targets? targets;
+  /// The [day]'s own, whichever goal it had.
+  final DayTargets goal;
+  final double? maintenanceKcal;
   final DateTime day;
   final bool isToday;
 
@@ -107,7 +109,7 @@ class _TodayBody extends ConsumerWidget {
     final feedback = evaluateDayFeedback(
       eatenKcal: summary.totalKcal,
       targetKcal: goal.caloriesKcal,
-      maintenanceKcal: targets?.maintenanceKcal,
+      maintenanceKcal: maintenanceKcal,
       sex: profile?.sex,
       isToday: isToday,
       currentHour: now.hour,
@@ -300,7 +302,7 @@ NextMealPlan? _planNextMeal(
   required DateTime day,
   required int hour,
   required DaySummary summary,
-  required GoalRow goal,
+  required DayTargets goal,
   required DietType? diet,
 }) {
   final logged = {for (final entry in summary.entries) entry.meal};
@@ -409,7 +411,7 @@ class CaloriesStage extends ConsumerWidget {
   });
 
   final DaySummary summary;
-  final GoalRow goal;
+  final DayTargets goal;
   final String? note;
   final String says;
   final VoidCallback onLog;

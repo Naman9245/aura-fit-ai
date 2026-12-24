@@ -1,5 +1,6 @@
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/models/options.dart';
+import 'package:aurafit/services/day_targets.dart';
 import 'package:aurafit/services/rounding.dart';
 import 'package:aurafit/services/targets.dart';
 import 'package:aurafit/services/workouts.dart';
@@ -35,8 +36,14 @@ class ProfileAnswers {
 }
 
 /// The active goal, with the working behind its numbers when this build knows
-/// the goal's formula version.
-typedef ExplainedGoal = ({GoalRow goal, Targets? targets});
+/// the goal's formula version, when they were worked out, and [all] the
+/// goals there have been, for the targets of any day (services/day_targets).
+typedef ExplainedGoal = ({
+  GoalRow goal,
+  Targets? targets,
+  DateTime workedOut,
+  List<GoalRow> all,
+});
 
 /// The profile, the weigh-ins and the goals, on this phone.
 class ProfileRepository {
@@ -48,8 +55,6 @@ class ProfileRepository {
   Future<bool> hasProfile() async => await profile() != null;
 
   Future<ProfileRow?> profile() => _profileQuery().getSingleOrNull();
-
-  Stream<GoalRow?> watchActiveGoal() => _activeGoalQuery().watchSingleOrNull();
 
   Future<GoalRow?> activeGoal() => _activeGoalQuery().getSingleOrNull();
 
@@ -63,26 +68,33 @@ class ProfileRepository {
 
   /// The active goal and how its numbers were reached, kept up to date.
   Stream<ExplainedGoal?> watchExplainedGoal() =>
-      watchActiveGoal().asyncMap((goal) async {
+      (_db.select(
+        _db.goals,
+      )..where((g) => g.deletedAt.isNull())).watch().asyncMap((all) async {
+        final goal = all.where((g) => g.endedAt == null).firstOrNull;
         if (goal == null) return null;
         final profile = await this.profile();
         if (profile == null) return null;
-        return (goal: goal, targets: explain(profile, goal));
+        final workedOut = workedOutAt(goal, all);
+        return (
+          goal: goal,
+          targets: explain(profile, goal, workedOut: workedOut),
+          workedOut: workedOut,
+          all: all,
+        );
       });
 
   /// Works the goal's numbers out again, the way they were reached: with
   /// its own formula version, weight and goal type, and the age on the day
-  /// it started. Null when the goal came from a newer app build whose
-  /// formula this phone doesn't know yet.
-  Targets? explain(ProfileRow profile, GoalRow goal) {
-    final started = goal.startedAt.toLocal();
+  /// they were [workedOut], which is the day it started unless weekend flex
+  /// was turned on or off since. Null when the goal came from a newer app
+  /// build whose formula this phone doesn't know yet.
+  Targets? explain(ProfileRow profile, GoalRow goal, {DateTime? workedOut}) {
+    final day = (workedOut ?? goal.startedAt).toLocal();
     return calculateTargetsForVersion(
       goal.formulaVersion,
       TargetInputs(
-        age: ageOn(
-          profile.birthDate,
-          DateTime(started.year, started.month, started.day),
-        ),
+        age: ageOn(profile.birthDate, DateTime(day.year, day.month, day.day)),
         sex: profile.sex,
         heightCm: profile.heightCm,
         weightKg: goal.basisWeightKg,
@@ -92,81 +104,144 @@ class ProfileRepository {
     );
   }
 
+  /// [explain] for a goal that has ended. The details may have changed since
+  /// then, so it's null unless they still come to the goal's own numbers.
+  Targets? explainPast(ProfileRow profile, GoalRow goal, List<GoalRow> all) {
+    final targets = explain(profile, goal, workedOut: workedOutAt(goal, all));
+    return targets != null &&
+            _whole(targets.caloriesKcal) == goal.caloriesKcal &&
+            _whole(targets.proteinG) == goal.proteinG &&
+            targets.steps == goal.steps
+        ? targets
+        : null;
+  }
+
   /// Saves what onboarding collected, all at once: the profile, today's
   /// weight and new targets. Editing the details saves through here too;
   /// when the targets come out different, the old goal ends and stays.
-  Future<GoalRow> saveProfile(
-    ProfileAnswers answers,
-  ) => _db.transaction(() async {
-    final now = clock.now();
-    final today = DateTime(now.year, now.month, now.day);
-    // Stored to 1 decimal place, as the server's numeric(4, 1) holds them.
-    final heightCm = roundHalfEven(answers.heightCm, 1);
-    final weightKg = roundHalfEven(answers.weightKg, 1);
+  Future<GoalRow> saveProfile(ProfileAnswers answers) =>
+      _db.transaction(() async {
+        final now = clock.now();
+        final today = DateTime(now.year, now.month, now.day);
+        // Stored to 1 decimal place, as the server's numeric(4, 1) holds them.
+        final heightCm = roundHalfEven(answers.heightCm, 1);
+        final weightKg = roundHalfEven(answers.weightKg, 1);
 
-    final existing = await profile();
-    final profileRow = ProfilesCompanion(
-      birthDate: Value(answers.birthDate),
-      sex: Value(answers.sex),
-      heightCm: Value(heightCm),
-      activityLevel: Value(answers.activity),
-      dietType: Value(answers.diet),
-      trainingPlace: Value(answers.trainingPlace),
-      experience: Value(answers.experience),
-      updatedAt: Value(now),
-      dirty: const Value(true),
-    );
-    if (existing == null) {
-      await _db
-          .into(_db.profiles)
-          .insert(profileRow.copyWith(createdAt: Value(now)));
-    } else {
-      await _db.update(_db.profiles).write(profileRow);
-    }
+        final existing = await profile();
+        final profileRow = ProfilesCompanion(
+          birthDate: Value(answers.birthDate),
+          sex: Value(answers.sex),
+          heightCm: Value(heightCm),
+          activityLevel: Value(answers.activity),
+          dietType: Value(answers.diet),
+          trainingPlace: Value(answers.trainingPlace),
+          experience: Value(answers.experience),
+          updatedAt: Value(now),
+          dirty: const Value(true),
+        );
+        if (existing == null) {
+          await _db
+              .into(_db.profiles)
+              .insert(profileRow.copyWith(createdAt: Value(now)));
+        } else {
+          await _db.update(_db.profiles).write(profileRow);
+        }
 
-    await _saveWeight(today, weightKg, now);
+        await _saveWeight(today, weightKg, now);
 
-    final targets = calculateTargets(
-      TargetInputs(
-        age: ageOn(answers.birthDate, today),
-        sex: answers.sex,
-        heightCm: heightCm,
-        weightKg: weightKg,
-        activity: answers.activity,
-        goal: answers.goal,
-      ),
-    );
-    final newGoal = GoalsCompanion.insert(
-      id: _uuid.v7(),
-      goalType: answers.goal,
-      basisWeightKg: weightKg,
-      caloriesKcal: _whole(targets.caloriesKcal),
-      proteinG: _whole(targets.proteinG),
-      carbsG: _whole(targets.carbsG),
-      fatG: _whole(targets.fatG),
-      waterMl: _whole(targets.waterL * 1000),
-      steps: targets.steps,
-      formulaVersion: targets.version,
-      startedAt: now,
-      createdAt: now,
-      updatedAt: now,
-    );
+        final targets = calculateTargets(
+          TargetInputs(
+            age: ageOn(answers.birthDate, today),
+            sex: answers.sex,
+            heightCm: heightCm,
+            weightKg: weightKg,
+            activity: answers.activity,
+            goal: answers.goal,
+          ),
+        );
+        final active = await activeGoal();
+        // Weekend flex stays on, with the room the new targets leave it.
+        final weekdayCut = active?.weekdayCutKcal == null
+            ? null
+            : _roomIn(targets);
+        final newGoal = GoalsCompanion.insert(
+          id: _uuid.v7(),
+          goalType: answers.goal,
+          basisWeightKg: weightKg,
+          caloriesKcal: _whole(targets.caloriesKcal),
+          proteinG: _whole(targets.proteinG),
+          carbsG: _whole(targets.carbsG),
+          fatG: _whole(targets.fatG),
+          waterMl: _whole(targets.waterL * 1000),
+          steps: targets.steps,
+          formulaVersion: targets.version,
+          weekdayCutKcal: Value(weekdayCut),
+          startedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        );
+        if (active != null) {
+          if (_sameTargets(active, newGoal)) return active;
+          await _end(active, now);
+        }
+        await _db.into(_db.goals).insert(newGoal);
+        return (await activeGoal())!;
+      });
 
+  /// Turns weekend flex on or off, from today on. A goal from an earlier day
+  /// ends, and one with the same numbers takes over: past days keep the
+  /// target they had. Without room above the safe minimum it stays off.
+  Future<void> setWeekendFlex({required bool on}) => _db.transaction(() async {
     final active = await activeGoal();
-    if (active != null) {
-      if (_sameTargets(active, newGoal)) return active;
-      final endedAt = now.isBefore(active.startedAt) ? active.startedAt : now;
+    final profile = await this.profile();
+    if (active == null || profile == null) return;
+    if (on == (active.weekdayCutKcal != null)) return;
+    final cut = on
+        ? weekdayRoomKcal(
+            caloriesKcal: active.caloriesKcal,
+            carbsG: active.carbsG,
+            floorKcal: calorieFloorKcal(profile.sex),
+          )
+        : null;
+    if (cut == 0) return;
+    final now = clock.now();
+    // A goal that started today isn't any past day's yet.
+    if (!active.startedAt.isBefore(DateTime(now.year, now.month, now.day))) {
       await (_db.update(_db.goals)..where((g) => g.id.equals(active.id))).write(
         GoalsCompanion(
-          endedAt: Value(endedAt),
-          updatedAt: Value(endedAt),
+          weekdayCutKcal: Value(cut),
+          updatedAt: Value(now),
           dirty: const Value(true),
         ),
       );
+      return;
     }
-    await _db.into(_db.goals).insert(newGoal);
-    return (await activeGoal())!;
+    await _end(active, now);
+    await _db
+        .into(_db.goals)
+        .insert(
+          active.copyWith(
+            id: _uuid.v7(),
+            weekdayCutKcal: Value(cut),
+            startedAt: now,
+            createdAt: now,
+            updatedAt: now,
+            dirty: true,
+          ),
+        );
   });
+
+  /// Ends the active goal, which stays as history.
+  Future<void> _end(GoalRow active, DateTime now) async {
+    final endedAt = now.isBefore(active.startedAt) ? active.startedAt : now;
+    await (_db.update(_db.goals)..where((g) => g.id.equals(active.id))).write(
+      GoalsCompanion(
+        endedAt: Value(endedAt),
+        updatedAt: Value(endedAt),
+        dirty: const Value(true),
+      ),
+    );
+  }
 
   /// Where and how often to train, and for how long it's been. Targets
   /// don't change with training, so the goal stays as it is. A different
@@ -254,6 +329,13 @@ class ProfileRepository {
         ..where((g) => g.endedAt.isNull() & g.deletedAt.isNull());
 }
 
+/// What weekend flex can take off a weekday of [targets].
+int _roomIn(Targets targets) => weekdayRoomKcal(
+  caloriesKcal: _whole(targets.caloriesKcal),
+  carbsG: _whole(targets.carbsG),
+  floorKcal: targets.floorKcal,
+);
+
 int _whole(double x) => roundHalfEven(x, 0).toInt();
 
 bool _sameTargets(GoalRow active, GoalsCompanion next) =>
@@ -265,4 +347,5 @@ bool _sameTargets(GoalRow active, GoalsCompanion next) =>
     active.fatG == next.fatG.value &&
     active.waterMl == next.waterMl.value &&
     active.steps == next.steps.value &&
-    active.formulaVersion == next.formulaVersion.value;
+    active.formulaVersion == next.formulaVersion.value &&
+    active.weekdayCutKcal == next.weekdayCutKcal.value;

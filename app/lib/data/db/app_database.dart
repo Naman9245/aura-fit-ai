@@ -36,7 +36,7 @@ class AppDatabase extends _$AppDatabase {
   // To change the schema: bump this, add a step to [migration], then run
   // `dart run drift_dev make-migrations` so the new step gets a test.
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -120,6 +120,16 @@ class AppDatabase extends _$AppDatabase {
       // v6: the person's own changes to the plan's workouts.
       from5To6: (m, schema) async {
         await m.addColumn(schema.profiles, schema.profiles.routine);
+      },
+      // v7: weekend flex, off on every goal there is. The table is rebuilt
+      // for its limits, which keeps its rows.
+      from6To7: (m, schema) async {
+        await m.alterTable(
+          TableMigration(
+            schema.goals,
+            newColumns: [schema.goals.weekdayCutKcal],
+          ),
+        );
       },
     ),
   );

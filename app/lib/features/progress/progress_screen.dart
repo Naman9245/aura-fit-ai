@@ -46,7 +46,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
   /// Logs one of the three for [day], from the road.
   void _log(StreakNeed need, DateTime day) {
     final summary = ref.read(daySummaryProvider(day)).value;
-    final goal = ref.read(explainedGoalProvider).value?.goal;
+    final goal = ref.read(dayTargetsProvider(day));
     if (summary == null || goal == null) return;
     final undo = undoBar(context);
     final trend = ref.read(weighInsProvider).value ?? const [];
@@ -87,7 +87,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
     // Ready for when one of the three is tapped.
     ref
       ..watch(daySummaryProvider(today))
-      ..watch(explainedGoalProvider);
+      ..watch(dayTargetsProvider(today));
 
     // The calendar starts the day the plan did, or the first day logged if
     // that's earlier (a restored account), so nothing before reads as
@@ -376,7 +376,7 @@ class _DaySheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isToday = day == ref.watch(todayProvider);
     final summary = ref.watch(daySummaryProvider(day)).value;
-    final goal = ref.watch(explainedGoalProvider).value?.goal;
+    final goal = ref.watch(dayTargetsProvider(day));
     final trained =
         ref
             .watch(weekWorkoutsProvider(day))

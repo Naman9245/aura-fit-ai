@@ -247,9 +247,11 @@ void main() {
     _look('jeet more$suffix', (tester) async {
       final now = DateTime(2026, 11, 26, 13);
       await withClock(Clock.fixed(now), () async {
-        await _tabs(tester, scale, now, streak: 72);
+        await _tabs(tester, scale, now, streak: 72, flex: true);
         await _targets(tester);
         await _shot(tester, '66_jeet_targets$suffix');
+        await _toCard(tester, 'Weekend flex');
+        await _shot(tester, '66a_jeet_flex$suffix');
         await _tap(tester, 'Save my plan');
         await _shot(tester, '67_jeet_sign_in$suffix');
         await tester.pageBack();
@@ -424,6 +426,74 @@ void main() {
       });
     });
 
+    // Weekend flex: on for weeks, turned on today, and with no room for it.
+    _look('weekend flex$suffix', (tester) async {
+      final now = DateTime(2026, 11, 26, 13);
+      await withClock(Clock.fixed(now), () async {
+        await _tabs(tester, scale, now, flex: true);
+        await _targets(tester);
+        await _shot(tester, '54a_targets_flex$suffix');
+        await _toCard(tester, 'Weekend flex');
+        await _shot(tester, '54b_flex_card$suffix');
+        await _tap(tester, 'How we calculated this');
+        await _toCard(tester, '5. Weekend flex');
+        await _shot(tester, '55b_how_flex$suffix');
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await _tap(tester, 'Change my details');
+        await _shot(tester, '51a_my_details_flex$suffix');
+      });
+    });
+
+    _look('weekend flex, just on$suffix', (tester) async {
+      for (final (day, name) in [(26, 'thursday'), (28, 'saturday')]) {
+        final now = DateTime(2026, 11, day, 13);
+        await withClock(Clock.fixed(now), () async {
+          await _tabs(tester, scale, now);
+          await _targets(tester);
+          await _toCard(tester, 'Weekend flex');
+          await tester.tap(find.byType(Switch));
+          await _toCard(tester, 'Weekend flex');
+          await _shot(tester, '54c_flex_from_$name$suffix');
+          await tester.pumpWidget(const SizedBox());
+        });
+      }
+    });
+
+    _look('weekend flex, no room$suffix', (tester) async {
+      await withClock(Clock.fixed(DateTime(2026, 11, 26, 13)), () async {
+        await _still(tester);
+        await _pump(
+          tester,
+          scale,
+          startAt: Routes.targets,
+          seed: (db) => ProfileRepository(db).saveProfile(
+            ProfileAnswers(
+              goal: GoalType.loseFat,
+              birthDate: DateTime(1996, 5, 10),
+              sex: Sex.female,
+              heightCm: 155,
+              weightKg: 50,
+              activity: ActivityLevel.sedentary,
+            ),
+          ),
+        );
+        await _toCard(tester, 'Weekend flex');
+        await _shot(tester, '54d_flex_no_room$suffix');
+      });
+    });
+
+    _look('weekend flex, sunday$suffix', (tester) async {
+      final now = DateTime(2026, 11, 29, 13);
+      await withClock(Clock.fixed(now), () async {
+        await _tabs(tester, scale, now, flex: true);
+        await _shot(tester, '20a_today_flex_sunday$suffix');
+        await _targets(tester);
+        await _toCard(tester, 'Weekend flex');
+        await _shot(tester, '54e_flex_sunday$suffix');
+      });
+    });
+
     _look('signing in$suffix', (tester) async {
       final now = DateTime(2026, 11, 26, 13);
       await withClock(Clock.fixed(now), () async {
@@ -473,6 +543,21 @@ Future<void> _targets(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Brings [text] up the page, with what's under it.
+Future<void> _toCard(WidgetTester tester, String text) async {
+  await tester.pumpAndSettle();
+  await tester.scrollUntilVisible(
+    find.text(text),
+    200,
+    scrollable: find.byType(Scrollable).hitTestable().first,
+  );
+  await Scrollable.ensureVisible(
+    tester.element(find.text(text)),
+    alignment: 0.12,
+  );
+  await tester.pumpAndSettle();
+}
+
 /// Everything where it settles: Josh and Jeet move for ever otherwise.
 Future<void> _still(WidgetTester tester) async {
   await _loadFonts();
@@ -490,12 +575,14 @@ Future<void> _keys(WidgetTester tester, String digits) async {
 }
 
 /// The app at Today, with a fortnight logged, or [streak] days in a row. The
-/// day-60 goodbye has been seen if it's more than that.
+/// day-60 goodbye has been seen if it's more than that. With [flex], weekend
+/// flex has been on for weeks.
 Future<void> _tabs(
   WidgetTester tester,
   double scale,
   DateTime now, {
   int streak = 0,
+  bool flex = false,
 }) async {
   // ignore: invalid_use_of_visible_for_testing_member, this is a test
   SharedPreferences.setMockInitialValues({'handover_seen': streak > 60});
@@ -505,6 +592,13 @@ Future<void> _tabs(
     scale,
     startAt: Routes.today,
     seed: (db) async {
+      if (flex) {
+        final before = DateTime(now.year, now.month, now.day - 24, 9);
+        await withClock(Clock.fixed(before), () async {
+          await _seedPlan(db);
+          await ProfileRepository(db).setWeekendFlex(on: true);
+        });
+      }
       await _seedDiary(db, now);
       await logStreak(
         db,

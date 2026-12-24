@@ -2,23 +2,24 @@ import 'package:aurafit/core/format.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/db/app_database.dart';
+import 'package:aurafit/services/day_targets.dart';
 import 'package:aurafit/services/targets.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:aurafit/widgets/cards.dart';
 import 'package:flutter/material.dart';
 
-/// The plan's calories, as big as they fit, on ice, with why they're safe
-/// under them and room on the right for whoever [buddy] is.
+/// The plan's calories for [today], as big as they fit, on ice, with why
+/// they're safe under them and room on the right for whoever [buddy] is.
 class PlanStage extends StatelessWidget {
   const PlanStage({
     super.key,
-    required this.goal,
+    required this.today,
     required this.targets,
     this.buddy,
     this.height = 300,
   });
 
-  final GoalRow goal;
+  final DayTargets today;
   final Targets? targets;
   final Widget? buddy;
   final double height;
@@ -33,12 +34,15 @@ class PlanStage extends StatelessWidget {
             'Eating that little isn’t safe without a doctor.',
       ),
       final t? => (
-        'Above the safe minimum',
+        // Weekend flex can take a day all the way down to it.
+        today.caloriesKcal > t.floorKcal
+            ? 'Above the safe minimum'
+            : 'At the safe minimum',
         'We never go under ${formatWhole(t.floorKcal)} without a doctor.',
       ),
       null => ('Your saved target', 'Update AURA to see every step behind it.'),
     };
-    final words = formatWhole(goal.caloriesKcal);
+    final words = formatWhole(today.caloriesKcal);
     return AuraCard(
       radius: 36,
       padding: EdgeInsets.zero,
@@ -66,7 +70,9 @@ class PlanStage extends StatelessWidget {
                     child: Text(
                       words,
                       textScaler: TextScaler.noScaling,
-                      semanticsLabel: '$words kilocalories a day',
+                      semanticsLabel:
+                          '$words kilocalories '
+                          '${today.flexes ? 'today' : 'a day'}',
                       style: AuraType.tall(size, color: AuraColors.volt),
                     ),
                   ),
@@ -78,7 +84,7 @@ class PlanStage extends StatelessWidget {
                     child: MediaQuery.withClampedTextScaling(
                       maxScaleFactor: 1.1,
                       child: Text(
-                        'kcal\na day',
+                        today.flexes ? 'kcal\ntoday' : 'kcal\na day',
                         style: AuraType.wide(15, height: 1.25),
                       ),
                     ),
@@ -135,11 +141,11 @@ class PlanStage extends StatelessWidget {
   }
 }
 
-/// Protein, carbs and fat, then water and steps, in small tiles.
+/// Protein, carbs and fat for [today], then water and steps, in small tiles.
 class PlanTiles extends StatelessWidget {
-  const PlanTiles({super.key, required this.goal});
+  const PlanTiles({super.key, required this.today});
 
-  final GoalRow goal;
+  final DayTargets today;
 
   @override
   Widget build(BuildContext context) {
@@ -157,14 +163,14 @@ class PlanTiles extends StatelessWidget {
     return Column(
       children: [
         row([
-          _Mini('Protein', '${goal.proteinG}', 'g', main: true),
-          _Mini('Carbs', '${goal.carbsG}', 'g'),
-          _Mini('Fat', '${goal.fatG}', 'g'),
+          _Mini('Protein', '${today.proteinG}', 'g', main: true),
+          _Mini('Carbs', '${today.carbsG}', 'g'),
+          _Mini('Fat', '${today.fatG}', 'g'),
         ]),
         const SizedBox(height: 8),
         row([
-          _Mini('Water', formatDecimal(goal.waterMl / 1000), 'litres'),
-          _Mini('Steps', formatWhole(goal.steps), 'a day'),
+          _Mini('Water', formatDecimal(today.waterMl / 1000), 'litres'),
+          _Mini('Steps', formatWhole(today.steps), 'a day'),
         ]),
       ],
     );

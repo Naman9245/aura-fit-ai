@@ -130,6 +130,7 @@ class DataExporter {
             'water_ml': g.waterMl,
             'steps': g.steps,
             'formula_version': g.formulaVersion,
+            'weekday_cut_kcal': g.weekdayCutKcal,
             'started_at': g.startedAt.toUtc().toIso8601String(),
             'ended_at': g.endedAt?.toUtc().toIso8601String(),
           },
@@ -249,7 +250,9 @@ class DataExporter {
           g.proteinG,
           g.carbsG,
           g.fatG,
-          'water_ml=${g.waterMl};steps=${g.steps};ended=${g.endedAt?.toUtc().toIso8601String() ?? ''}',
+          'water_ml=${g.waterMl};steps=${g.steps};'
+              'weekday_cut_kcal=${g.weekdayCutKcal ?? ''};'
+              'ended=${g.endedAt?.toUtc().toIso8601String() ?? ''}',
         ]),
       );
     }

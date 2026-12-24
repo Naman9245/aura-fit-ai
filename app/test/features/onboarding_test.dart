@@ -319,6 +319,9 @@ void main() {
 
           await tester.pageBack();
           await tester.pumpAndSettle();
+          // Still down at the button. The new numbers are at the top.
+          await tester.drag(find.text('Weekend flex'), const Offset(0, 800));
+          await tester.pumpAndSettle();
           expect(find.text('YOUR PLAN'), findsOneWidget);
           expect(find.text('108'), findsOneWidget, reason: '1.8 g × 60 kg');
           final goals = await tester.runAsync(() => db.select(db.goals).get());

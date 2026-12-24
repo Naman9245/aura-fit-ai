@@ -135,6 +135,37 @@ exception
 end;
 $$;
 
+-- Weekend flex can't get around the floor either: off a 1,514 kcal target
+-- up to 100 may come off, off a 1,250 kcal one at most 50.
+do $$
+declare
+  goal constant uuid := '019a0000-0000-7000-8000-0000000000a1';
+  sent record;
+begin
+  for sent in
+    select * from (values
+      (1514, 100, true), (1514, 0, true), (1250, 50, true), (1514, null, true),
+      (1514, 101, false), (1514, -1, false), (1250, 51, false),
+      (1200, 1, false)
+    ) as t (kcal, cut, fine)
+  loop
+    begin
+      update public.goals
+      set calories_kcal = sent.kcal, weekday_cut_kcal = sent.cut,
+          updated_at = updated_at + interval '1 second'
+      where id = goal;
+      assert sent.fine, format('%s kcal less a weekday off %s kcal should '
+        'be refused', sent.cut, sent.kcal);
+      assert (select weekday_cut_kcal from public.goals where id = goal)
+        is not distinct from sent.cut, 'weekend flex should be kept as sent';
+    exception when check_violation then
+      assert not sent.fine, format('%s kcal less a weekday off %s kcal '
+        'should be accepted', sent.cut, sent.kcal);
+    end;
+  end loop;
+end;
+$$;
+
 -- Nothing is deleted except with the account.
 do $$
 begin
