@@ -1,15 +1,47 @@
-# AURA FIT AI
+<p align="center">
+  <img src="docs/pictures/banner.webp" width="880" alt="AURA FIT AI. Log Indian food in seconds, train anywhere, and keep your streak with Josh and Jeet. Round Josh and slim Jeet, both bright blue, share a high five.">
+</p>
 
 [![app tests](https://github.com/Naman9245/aura-fit-ai/actions/workflows/app-tests.yml/badge.svg)](https://github.com/Naman9245/aura-fit-ai/actions/workflows/app-tests.yml)
 
-A fitness app for Indians who cook at home, eat at a mess or a dhaba, and train at a gym or at home. It logs a day of Indian meals in under a minute, sets daily targets that are personal and safe, builds a weekly workout plan for the gym, dumbbells or no equipment, and has two characters in it: Josh, round and cheerful, who trains with you until day 60 of your streak, and Jeet, slim and springy, who takes over from there.
+AURA FIT AI is a fitness app for Indians who cook at home, eat at a mess or a dhaba, and train at a gym or at home. It logs a day of Indian meals in under a minute, sets daily targets that are personal and safe, and builds a weekly workout plan for a gym, dumbbells or no equipment. Two characters keep you at it: Josh until day 60 of your streak, and Jeet from there on.
 
 It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supabase.md)). Everything works offline on the phone; an account backs it up and syncs it. The first Play Store release is planned for May 2027.
 
-**Where it stands (23 December 2026):** the PRD's P0 launch scope and the "Your trainer" milestone are built, and the whole app has a new look with Josh and Jeet drawn live in 3D. More than 300 app tests pass, and the live Supabase project is up to date. Next is getting it to testers: see [What's left](#whats-left).
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/pictures/opening-still.webp" width="48%">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/opening-still.webp">
+    <source media="(max-width: 640px)" srcset="docs/pictures/opening.webp" width="48%">
+    <img src="docs/pictures/opening.webp" width="24%" alt="The opening. Josh runs on a treadmill, Jeet leans on the wrong button, the speed jumps from 6 to 20, and Josh flies into the glass: SMACK! Then he says hello.">
+  </picture>
+  <picture>
+    <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/pictures/log-a-meal-still.webp" width="48%">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/log-a-meal-still.webp">
+    <source media="(max-width: 640px)" srcset="docs/pictures/log-a-meal.webp" width="48%">
+    <img src="docs/pictures/log-a-meal.webp" width="24%" alt="Five taps log a roti and a bowl of dal for lunch. The calories left count down from 898 to 630, and Josh hops along the bar and catches his bite.">
+  </picture>
+  <picture>
+    <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/pictures/streak-day-still.webp" width="48%">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/streak-day-still.webp">
+    <source media="(max-width: 640px)" srcset="docs/pictures/streak-day.webp" width="48%">
+    <img src="docs/pictures/streak-day.webp" width="24%" alt="On Progress, only today's weight is missing. Once it is saved, the streak goes from 9 to 10 and Josh hops on along the road.">
+  </picture>
+  <picture>
+    <source media="(max-width: 640px) and (prefers-reduced-motion: reduce)" srcset="docs/pictures/day-60-still.webp" width="48%">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/day-60-still.webp">
+    <source media="(max-width: 640px)" srcset="docs/pictures/day-60.webp" width="48%">
+    <img src="docs/pictures/day-60.webp" width="24%" alt="Day 60. Josh comes in with sunglasses and a suitcase, high-fives Jeet and leaves on his break. Jeet pulls the app down: now it is his.">
+  </picture>
+</p>
+
+Every picture here is drawn by the app's own code, with made-up data ([how](app/README.md#the-readmes-pictures)).
+
+**Where it stands (24 December 2026):** version 0.3.1. The PRD's P0 launch scope and the "Your trainer" milestone are built, and the whole app has a new look with Josh and Jeet drawn live in 3D. All 389 app tests pass, and the live Supabase project is up to date. Next is getting it to testers: see [What's left](#whats-left).
 
 ## Contents
 
+- [Josh and Jeet](#josh-and-jeet)
 - [Features](#features)
 - [Architecture](#architecture)
 - [Repository layout](#repository-layout)
@@ -17,9 +49,38 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 - [Rules for changing things](#rules-for-changing-things)
 - [What's left](#whats-left)
 
+## Josh and Jeet
+
+<p align="center">
+  <img src="docs/pictures/josh.webp" width="880" alt="Josh, until day 60. Round and cheerful, with you from the very first day. He waves hello, curls a dumbbell in a white headband, dances when you finish, and goes on his break with sunglasses and a suitcase.">
+</p>
+<p align="center">
+  <img src="docs/pictures/jeet.webp" width="880" alt="Jeet, from day 60 on. Slim and springy, in a white headband. Keep a 60-day streak and he stays. He takes over with his hands on his hips, curls a dumbbell, dances when you finish, and naps on rest days.">
+</p>
+
+They're part of nearly every page. Josh walks along your calories as you log, and eats what you add. He looks over the edge of a sheet while you fill it in, shuts his eyes for your weight, lifts along in your workouts, and naps on rest days. What he says fits your day.
+
+Reach a 60-day streak and Josh goes on his break. From then on the app is Jeet's: his face, his tall letters, and a new road to day 365. He stays, even if a streak ends later.
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="docs/pictures/jeets-app-tall.webp">
+    <img src="docs/pictures/jeets-app.webp" width="880" alt="Today on day 72: Jeet stands on the calorie bar, and the titles are in his tall letters. Train with Jeet: Upper Body B in his tall letters, and Jeet curling a dumbbell. Progress on day 72. Josh is on a break, and a new road goes from day 75 to day 365. Workout done, in letters as wide as the screen, with Jeet dancing under them.">
+  </picture>
+</p>
+
+How they're made is under [How it looks and feels](#how-it-looks-and-feels).
+
 ## Features
 
 ### Getting started
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="docs/pictures/getting-started-tall.webp">
+    <img src="docs/pictures/getting-started.webp" width="880" alt="Hi, I'm Josh, in huge blue letters, with Josh standing below them. The height and weight question. Josh holds the edge of the page with his eyes shut and says: I'm not looking! Your plan: 1,200 kcal a day, raised to the safe minimum, with protein, carbs, fat, water and steps. Jeet waves over the question How long a streak? with 5, 10, 21, 30 and 60 days to pick from.">
+  </picture>
+</p>
 
 - **The opening**, once, for someone new. It goes one tap at a time: each scene plays, then waits for a tap anywhere on the screen, and nobody stands frozen meanwhile.
   - Josh runs on a treadmill, talking in a cloud, with his speed in huge numbers behind him. Jeet bounces in, backs him up, says hello, and leans on the machine. It jumps from 6 to 20 and stays there, Josh flat out, until the tap that sends him tumbling into the glass: SMACK, cracks and stars.
@@ -39,6 +100,13 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 ### Today
 
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="docs/pictures/today-tall.webp">
+    <img src="docs/pictures/today.webp" width="880" alt="Today: 739 kcal left in huge numbers. Josh stands on the bar and says: 2,600 steps to go! Today's goals as five rings, and cards for water, steps, protein and weight. Three everyday dinners that fit the 739 kcal left, each with its calories and a plus button. The water sheet, with Josh looking over it: six sizes from a 150 ml cup to a one-litre bottle.">
+  </picture>
+</p>
+
 - **The calories left**, as big as they fit, with Josh walking along the bar under them as you log:
   - What he says fits the day: the next goal to go for, a workout waiting, a meal that may be missing.
   - What you log flies to his mouth, and he eats it.
@@ -57,6 +125,13 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 - **Yesterday / Today** switch, shared with the Food tab.
 
 ### Food
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="docs/pictures/food-tall.webp">
+    <img src="docs/pictures/food.webp" width="880" alt="Food: What did you eat? with a box to type in, a microphone and a Read it button. Josh says: I'm all ears! Check your lunch: roti and dal matched to the food list, and a special curry marked as an AI estimate to check. The meal logger before a search: breads and rice with a plus button each, and rows for lentils, vegetables and more. Egg curry: 146 kcal, by the egg or the bowl, with a wheel for how many and three choices for the oil. Eggs: 16 ways, under headings, from a boiled egg to an egg roll, with Build your omelette on top. Build your omelette: whole eggs, whites, what went in, what it was cooked in, and the calories as you go. A search for egg curry with one dish added, and a bar that says 1 added to lunch. Eaten today: 722 kcal, with breakfast, lunch and snack, each to save or add to.">
+  </picture>
+</p>
 
 - **Pick the meal.** Breakfast, lunch, snack or dinner; it defaults by the time of day.
 - **"What did you eat?"**
@@ -93,6 +168,13 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 ### Train
 
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="docs/pictures/train-tall.webp">
+    <img src="docs/pictures/train.webp" width="880" alt="Train: Upper Body B, six exercises in about 40 minutes, with the week above it and Josh lifting. A workout, one exercise at a time: the first set is ticked, a 1:30 rest is running, and Josh lifts along. Seated dumbbell shoulder press in three short steps, with Josh saying: Here's how! Workout done, in huge letters, with Josh dancing. Your training: gym or home, how long you have trained, and three to six days a week. Editing Upper Body B: drag to reorder, change the sets, swap or remove an exercise. The exercise picker, with a search, muscle groups and a switch for only what you have. Rest day, with Josh asleep on his feet.">
+  </picture>
+</p>
+
 - **Your plan.** Choose where you train (a gym, dumbbells at home, or no equipment), how long you've trained, and 3–6 days a week. **Sunday is always rest.** Change it any time, for when you start or stop going to the gym.
 
   | Days | Week |
@@ -120,15 +202,29 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 ### Progress
 
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="docs/pictures/progress-tall.webp">
+    <img src="docs/pictures/progress.webp" width="880" alt="A 12-day streak: Josh on the road to day 60, Jeet waiting at the end, and today's weight still to log. November with every counted day in blue, days in a row joined into bars, and the weight trend under it. Tuesday, 24 November: water, steps and weight are all logged, and how each goal went. The weigh-in wheel at 63.9 kg, with Josh's eyes shut.">
+  </picture>
+</p>
+
 - **The streak** is days in a row. A day counts once **water, steps and weight** are all logged; food doesn't have to be. Miss a day and it starts again from 0, and your best one is kept. Today never breaks it: until it counts, the streak is what yesterday left.
 - **The road to day 60.**
   - Josh stands on the road at the streak's day, with marks at 5, 10, 21, 30 and 60. Hold him and drag him along it, and it says when you'd get there.
   - Under him is what today still needs. Tap it to log it, and he runs on to the new day when the last one is in.
   - Jeet waits at the end, half see-through. On day 60 Josh comes in with sunglasses and a suitcase, they high-five, and he's off on his break. The app turns into Jeet's: his face, his tall letters, and a new road to day 365. He stays, even if a streak ends later.
 - **Calendar.** Days that count are blue, and days in a row are joined into one bar, over the ends of weeks and months too. Tap any day to see which of the three it had, and how it went over that day's goals.
-- **Weight trend.** The last 12 weeks, with the 7-day average line, in plain words ("1.2 kg down since 3 September").
+- **Weight trend.** The last 12 weeks, with the 7-day average line, in plain words ("2.1 kg down since 10 September").
 
 ### Account and privacy
+
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="docs/pictures/account-tall.webp">
+    <img src="docs/pictures/account.webp" width="880" alt="The account sheet without an account: sign in, my details, export and restore. My details: goal, weight, height, birth date, activity and diet on one page, with an export button. How we calculated this, step by step, from energy at rest to the safe minimum. Save your plan: sign in with Google or an email, after agreeing to what the account keeps.">
+  </picture>
+</p>
 
 - **My details.** Edit the profile and goal on one screen. Targets update; old goals stay with their formula.
 - **Export my data.** All of it, as JSON and CSV, built on the phone, offline, through the share sheet.
@@ -138,7 +234,7 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 - **Crash reports** carry where the app broke and the phone model, never meals or the email address, and can be switched off in the account sheet. They need Firebase set up, as described in [What's left](#whats-left).
 - **Legal pages.** Privacy and terms are linked from the app, and the app says it isn't medical advice.
 
-### Josh and Jeet, and how it feels
+### How it looks and feels
 
 - **Josh and Jeet are drawn live**, not played back from pictures. One small program on the phone's graphics chip (`app/shaders/buddy.glsl`) draws each of them as a single soft shape: body, arms, legs, face and shade.
   - Their bodies were measured from models built in Blender. Everything they do is springs and jumps worked out on the phone, so they squash, stretch, overshoot and settle, and no two moves look the same.
@@ -208,6 +304,8 @@ It's an Android app in Flutter on Supabase ([why](docs/adr/001-flutter-and-supab
 
 ### On the server
 
+The folder has [its own README](supabase/README.md), with the checks and the settings.
+
 - **Row-level security** on every table of a person's data. Each has three policies (read, add and change your own rows, when signed in and not anonymous) and the sync trigger. `supabase/tests/security_test.sql` checks all of it.
 - **AI.**
   - The app sends the typed meal to `parse-meal` with the user's sign-in token. The function calls Gemini 3.5 Flash-Lite, with the key held as a server secret.
@@ -254,14 +352,14 @@ app/                         the Flutter app (more in app/README.md)
 │                            for each, and for what they carry
 ├── test/                    unit, database, migration and widget tests
 └── tool/                    food catalogue generator, screenshots, the
-                             opening's frames, icon, fonts
-supabase/
+                             opening's frames, these pictures, icon, fonts
+supabase/                    the server (more in supabase/README.md)
 ├── migrations/              the schema and catalogue, one SQL file per change
 ├── functions/               parse-meal, delete-account, shared Gemini adapter
 └── tests/                   security, sync and catalogue checks, Postgres shim
 frontend/                    the website: landing, privacy, terms, account deletion
-docs/                        the PRD and decision records
-design/                      the Blender renders of the app's first mascot
+docs/                        the PRD, decision records and the README's pictures
+design/                      the app's first mascot, a panda made in Blender
 ```
 
 ## Run, test and build
@@ -275,6 +373,7 @@ flutter run --dart-define-from-file=env/supabase.json    # a phone or an emulato
 flutter test                                             # every test, no network
 flutter test tool/screenshots_test.dart                  # every screen to build/screenshots/
 flutter test tool/story_frames_test.dart                 # the opening, frame by frame, to build/story/
+python tool/readme_pictures.py                           # every picture in this README, to docs/pictures/
 ```
 
 To install on a phone, or send to a tester, build an APK:
@@ -354,6 +453,7 @@ The database checks run in CI. On a Supabase project, paste `supabase/tests/secu
 
 ### Known gaps
 
+- **The website** still has the look, the photos and the food count from before Josh and Jeet.
 - **Phone steps** only count from the moment the permission is given, so the first day is partial.
 - **Older builds** can't read steps marked as counted by the phone. Every phone signed in to an account should run the latest build.
 - **Formula v2's numbers** (the BMI 30 blend, the deficit caps, the fat minimum) are built as the PRD proposed and still need confirming.

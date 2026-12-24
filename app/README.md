@@ -2,6 +2,13 @@
 
 Android first, offline first: every screen reads and writes the phone's own database (Drift), and sync copies it to the Supabase account. The [root README](../README.md) has the features, the architecture and what's left.
 
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="../docs/pictures/four-tabs-tall.webp">
+    <img src="../docs/pictures/four-tabs.webp" width="880" alt="Today: 739 kcal left, with Josh standing on the bar under it. Train: Upper Body B, with the week above it and Josh lifting. Food: What did you eat? with Josh looking over the edge of the card. Progress: a 12-day streak, with Josh on the road to day 60.">
+  </picture>
+</p>
+
 ## Where things are
 
 | Path | What it holds |
@@ -50,7 +57,9 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `tool/build_food_catalogue.py` | The food list: the seed, later fixes (`LATER_FIXES`) and added foods (`ADDED_FOODS`), written to `assets/foods.json` |
 | `tool/screenshots_test.dart` | Draws every screen, at normal and large text |
 | `tool/story_frames_test.dart` | Plays the opening, day 60 and the start of the app, frame by frame, to `build/story/` |
+| `tool/film.dart` | What the films share: opens the app and moves it on frame by frame. `tool/story_frames_test.dart` and `tool/clips/` use it |
 | `tool/render_buddies_test.dart` | Draws Josh and Jeet in poses and through their scenes, to `build/buddies/` |
+| `tool/readme_pictures.py` | Makes [the README's pictures](#the-readmes-pictures), from the pages, `tool/readme_art_test.dart` and `tool/clips/` |
 | `tool/time_buddies.py` | Times the drawing of Josh and Jeet on a connected phone's graphics chip, off the screen, and compares the pictures with the last kept run |
 | `tool/build_fonts.py` | Cuts the fonts down to the letters and widths the app uses |
 | `tool/render_icon_test.dart` | Draws the launcher icon, and the two of them for the home-screen widget |
@@ -63,6 +72,7 @@ flutter test test/monkey_test.dart          # random taps through the whole app;
 flutter test tool/screenshots_test.dart     # screenshots to build/screenshots/
 flutter test tool/story_frames_test.dart    # the opening's frames to build/story/
 flutter test tool/render_buddies_test.dart  # Josh and Jeet to build/buddies/
+python tool/readme_pictures.py              # the README's pictures to docs/pictures/
 dart run build_runner build                 # after changing a Drift table
 dart format lib test tool                   # CI fails on unformatted code
 python tool/build_food_catalogue.py         # after changing the food lists
@@ -75,6 +85,19 @@ python tool/build_food_catalogue.py         # after changing the food lists
 - **On a screen**, use `BuddyHost` with a `StandStage` (all of him, on a bar), a `LedgeStage` (looking over an edge) or a `SoloStage` (on his own).
 - **In tests** they aren't drawn (`test/flutter_test_config.dart` sees to it), so screens settle. The opening moves for ever: open it with `still: true`, or play it frame by frame as `test/features/intro_test.dart` does.
 - **Less motion** shows every scene where it ends (`Stage.settle`), so a scene that's a step on the way to something must finish by itself.
+
+## The README's pictures
+
+Every picture in the root README is drawn by the app's own code in tests, with made-up data: nothing in them comes from anyone's phone. After changing how something looks, make them again (it needs Pillow: `pip install pillow`):
+
+```bash
+python tool/readme_pictures.py            # all of them, in about ten minutes
+python tool/readme_pictures.py pages      # only the pages, or art, or clips
+```
+
+- **A card** shows one part of the app, with pages from `tool/screenshots_test.dart`. `CARDS` in the script says which ones, and what they're called. The README shows its `-tall` version on a phone.
+- **A clip** is a test in `tool/clips/`: `film.roll` films, and `film.press` taps and shows where. A long one is filmed in parts, side by side, and `CLIPS` puts them together. People who have motion turned off see its `-still`.
+- **The banner, Josh and Jeet** come from `tool/readme_art_test.dart`.
 
 ## Crash reports
 
