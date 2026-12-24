@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:aurafit/data/sync/sync_remote.dart';
 
 /// One account's copy in memory, keeping the server's rules
@@ -14,6 +16,11 @@ class FakeSyncRemote implements SyncRemote {
 
   /// While true, every call fails as if offline.
   bool offline = false;
+
+  /// While set, every fetch of [heldTable], or of any table, waits for it,
+  /// as on a very slow connection.
+  Completer<void>? held;
+  String? heldTable;
 
   /// Rows the server's checks refuse, as a broken phone might send them. A
   /// batch holding one is refused whole, like a failed statement.
@@ -82,6 +89,7 @@ class FakeSyncRemote implements SyncRemote {
     required int after,
     required int limit,
   }) async {
+    if (heldTable == null || heldTable == table) await held?.future;
     if (offline) throw const SyncException(SyncFailure.offline);
     final newer = [
       for (final row in rows(table).values)

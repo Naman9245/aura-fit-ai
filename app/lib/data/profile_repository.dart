@@ -119,6 +119,9 @@ class ProfileRepository {
   /// Saves what onboarding collected, all at once: the profile, today's
   /// weight and new targets. Editing the details saves through here too;
   /// when the targets come out different, the old goal ends and stays.
+  ///
+  /// Diet and training left empty weren't asked or were skipped, so what's
+  /// saved of them stays.
   Future<GoalRow> saveProfile(ProfileAnswers answers) =>
       _db.transaction(() async {
         final now = clock.now();
@@ -133,9 +136,9 @@ class ProfileRepository {
           sex: Value(answers.sex),
           heightCm: Value(heightCm),
           activityLevel: Value(answers.activity),
-          dietType: Value(answers.diet),
-          trainingPlace: Value(answers.trainingPlace),
-          experience: Value(answers.experience),
+          dietType: Value.absentIfNull(answers.diet),
+          trainingPlace: Value.absentIfNull(answers.trainingPlace),
+          experience: Value.absentIfNull(answers.experience),
           updatedAt: Value(now),
           dirty: const Value(true),
         );

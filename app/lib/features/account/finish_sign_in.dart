@@ -1,6 +1,7 @@
 import 'package:aurafit/core/links.dart';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/data/account.dart';
+import 'package:aurafit/data/account_data.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
@@ -9,9 +10,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-/// How long the first sync after signing in is waited for. Past it, the app
-/// opens anyway and sync carries on behind it.
-const _firstSyncWait = Duration(seconds: 20);
+/// How long the first sync after signing in is waited for with a plan on the
+/// phone. Past it, the app opens anyway and sync carries on behind it.
+const _savingWait = Duration(seconds: 20);
+
+/// The same with no plan here. Past it, [Routes.yourPlan] says what's going
+/// on for as long as it takes.
+const _lookingWait = Duration(seconds: 3);
 
 /// Asks someone who got into [account] without the consent box, by way of a
 /// forgotten password, before anything of theirs is kept in it. Someone whose
@@ -54,7 +59,7 @@ Future<bool> agreesToKeepInAccount(
 /// The step after any sign-in, once they've agreed to keep their data in the
 /// account: the plan saved on this phone goes up to it, or the account's
 /// comes down, then the targets open. When the account has no plan yet,
-/// onboarding opens instead.
+/// onboarding opens instead, and until it's known, a page that waits for it.
 Future<void> finishSignIn(
   BuildContext context,
   WidgetRef ref,
@@ -65,10 +70,9 @@ Future<void> finishSignIn(
   final controller = ref.read(syncControllerProvider.notifier);
   final data = ref.read(accountDataProvider);
   final service = ref.read(accountServiceProvider);
-  final profiles = ref.read(profileRepositoryProvider);
   final steps = ref.read(stepCounterProvider);
 
-  final status = await _firstSync(controller, account);
+  final status = await _firstSync(controller, data, account);
   if (status.phase == SyncPhase.otherAccount) {
     final owner = await data.owner();
     if (!context.mounted) return;
@@ -90,21 +94,25 @@ Future<void> finishSignIn(
     }
     stopPhoneSteps(steps);
     await data.removeAll();
-    await _firstSync(controller, account);
+    await _firstSync(controller, data, account);
   }
-  final hasProfile = await profiles.hasProfile();
-  if (context.mounted) {
-    context.go(hasProfile ? Routes.today : Routes.onboarding);
-  }
+  final plan = await data.plan();
+  if (context.mounted) context.go(Routes.forPlan(plan));
 }
 
-Future<SyncStatus> _firstSync(SyncController controller, Account account) =>
-    controller
-        .syncNow(as: account, agreed: true)
-        .timeout(
-          _firstSyncWait,
-          onTimeout: () => const SyncStatus(SyncPhase.syncing),
-        );
+Future<SyncStatus> _firstSync(
+  SyncController controller,
+  AccountData data,
+  Account account,
+) async {
+  final hasPlan = await data.plan() == AccountPlan.here;
+  return controller
+      .syncNow(as: account, agreed: true)
+      .timeout(
+        hasPlan ? _savingWait : _lookingWait,
+        onTimeout: () => const SyncStatus(SyncPhase.syncing),
+      );
+}
 
 /// The consent box's words, asked on their own.
 class _ConsentDialog extends StatelessWidget {

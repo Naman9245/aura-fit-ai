@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -26,6 +27,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../test/helpers/app_harness.dart' show belongsTo;
 import '../test/helpers/fake_account_service.dart';
 import '../test/helpers/fake_sync_remote.dart';
 import '../test/helpers/streak_days.dart';
@@ -552,6 +554,27 @@ void main() {
         await _shot(tester, '59c_other_account$suffix');
       });
     });
+
+    for (final offline in [false, true]) {
+      final name = offline ? '59e_no_connection' : '59d_looking_for_plan';
+      _look('$name$suffix', (tester) async {
+        await withClock(Clock.fixed(DateTime(2026, 11, 26, 13)), () async {
+          await _still(tester);
+          const priya = Account(id: 'email-1', email: 'priya@example.com');
+          final remote = FakeSyncRemote()..offline = offline;
+          if (!offline) remote.held = Completer();
+          await _pump(
+            tester,
+            scale,
+            startAt: Routes.yourPlan,
+            seed: (db) => belongsTo(db, priya),
+            accounts: FakeAccountService()..signInAs(priya),
+            remote: remote,
+          );
+          await _shot(tester, '$name$suffix');
+        });
+      });
+    }
   }
 }
 
@@ -779,6 +802,7 @@ Future<void> _pump(
   Future<void> Function(AppDatabase db)? seed,
   FakeAccountService? accounts,
   StepCounter? steps,
+  FakeSyncRemote? remote,
 }) async {
   tester.view
     ..physicalSize = _phone * _sharp
@@ -812,7 +836,7 @@ Future<void> _pump(
             accounts ?? FakeAccountService(),
           ),
           mealParseRemoteProvider.overrideWithValue(const _Reader()),
-          syncRemoteProvider.overrideWithValue(FakeSyncRemote()),
+          syncRemoteProvider.overrideWithValue(remote ?? FakeSyncRemote()),
           if (steps != null) stepCounterProvider.overrideWithValue(steps),
         ],
         child: AuraApp(startAt: startAt, startExtra: startExtra),

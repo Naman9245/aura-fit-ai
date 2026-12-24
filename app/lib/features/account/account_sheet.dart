@@ -341,18 +341,25 @@ Future<void> signOut(BuildContext context, WidgetRef ref) async {
   if (sure != true || !context.mounted) return;
   // The sheet closes now, and its ref with it, so take what's needed first.
   final router = GoRouter.of(context);
+  final left = leaveAccount(ref);
+  Navigator.of(context).pop();
+  await left;
+  router.go(Routes.onboarding);
+}
+
+/// Signs out and takes the account's data off this phone. It's done with
+/// [ref] before it first waits, so the screen can close meanwhile.
+Future<void> leaveAccount(WidgetRef ref) async {
   final sync = ref.read(syncControllerProvider.notifier);
   final data = ref.read(accountDataProvider);
   final service = ref.read(accountServiceProvider);
   final steps = ref.read(stepCounterProvider);
-  Navigator.of(context).pop();
   // Nothing syncs while the data comes off, and it comes off before the
   // session ends, so nothing mistakes this for a session that lapsed.
   await sync.stop();
   stopPhoneSteps(steps);
   await data.removeAll();
   await service.signOut();
-  router.go(Routes.onboarding);
 }
 
 /// Deletes the account on the server, with everything in it, after a

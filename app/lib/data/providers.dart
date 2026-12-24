@@ -56,6 +56,11 @@ final phoneOwnerProvider = StreamProvider<SyncAccountRow?>(
   (ref) => ref.watch(accountDataProvider).watchOwner(),
 );
 
+/// Whether the account's plan is on this phone yet.
+final accountPlanProvider = StreamProvider<AccountPlan>(
+  (ref) => ref.watch(accountDataProvider).watchPlan(),
+);
+
 /// The active profile row, kept up to date.
 final profileProvider = StreamProvider<ProfileRow?>((ref) {
   final db = ref.watch(appDatabaseProvider);

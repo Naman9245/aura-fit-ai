@@ -233,17 +233,19 @@ class SyncEngine {
   }
 
   /// Fetches what changed in the copy since last time, oldest first, and
-  /// keeps how far it got.
+  /// keeps how far it got. With nothing kept yet, this phone's row and the
+  /// account's meet for the first time, and may have to be joined.
   Future<void> _pull(_Kind kind) async {
-    var after =
-        (await (_db.select(
-          _db.syncCursors,
-        )..where((c) => c.kind.equals(kind.table))).getSingleOrNull())?.seq ??
-        0;
+    final reached = await (_db.select(
+      _db.syncCursors,
+    )..where((c) => c.kind.equals(kind.table))).getSingleOrNull();
+    final joins = reached == null && kind.perAccount;
+    var after = reached?.seq ?? 0;
     for (var round = 0; round < 1000; round++) {
       final rows = await _remote.pull(kind.table, after: after, limit: batch);
       await _db.transaction(() async {
         for (final row in rows) {
+          if (joins && await _join(kind, row)) continue;
           await _apply(kind, row);
         }
         if (rows.isNotEmpty) after = (rows.last['seq']! as num).toInt();
@@ -255,6 +257,49 @@ class SyncEngine {
       });
       if (rows.length < batch) break;
     }
+  }
+
+  /// Joins the profile made on this phone with the one the account already
+  /// has. The newer one's answers win, and what was never answered in it
+  /// comes from the other, marked to send: a new plan doesn't ask about
+  /// training, and that mustn't clear what the account knows. Returns
+  /// whether there was anything to bring over.
+  ///
+  /// Only for the first meeting. After it, an empty answer was emptied.
+  Future<bool> _join(_Kind kind, Map<String, Object?> remote) async {
+    final here = await _db
+        .customSelect(
+          'SELECT ${kind.columns.join(', ')} FROM ${kind.table} '
+          'WHERE ${kind.live}',
+          readsFrom: {_tableOf(kind)},
+        )
+        .getSingleOrNull();
+    final theirs = kind.toLocal(remote);
+    if (here == null || !kind.isLive(theirs)) return false;
+    final ours = here.data;
+    final oursAt = ours['updated_at']! as int;
+    final theirsAt = theirs['updated_at']! as int;
+    final filled = oursAt > theirsAt
+        ? _unanswered(ours, theirs)
+        : _unanswered(theirs, ours);
+    if (filled.isEmpty) return false;
+    final joined = {
+      ...oursAt > theirsAt ? ours : theirs,
+      ...filled,
+      // Newer than both, so it's what every phone ends up with.
+      'updated_at': math.max(oursAt, theirsAt) + 1,
+    }..remove(kind.key);
+    await _db.customUpdate(
+      'UPDATE ${kind.table} '
+      'SET ${[for (final column in joined.keys) '$column = ?'].join(', ')}, '
+      'dirty = 1 WHERE ${kind.key} = ?',
+      variables: [
+        for (final value in joined.values) Variable<Object>(value),
+        Variable<Object>(ours[kind.key]),
+      ],
+      updates: {_tableOf(kind)},
+    );
+    return true;
   }
 
   /// Writes one row from the copy, unless this phone's is as new. With
@@ -345,6 +390,35 @@ TableInfo<Table, Object?> _tableIn(AppDatabase db, _Kind kind) =>
 /// so two phones settle the same way.
 bool _newer((int, String) a, (int, String) b) =>
     a.$1 > b.$1 || (a.$1 == b.$1 && a.$2.compareTo(b.$2) > 0);
+
+/// What the [older] profile answers that the [newer] one doesn't.
+///
+/// Where, how often and for how long someone trains is one choice, and their
+/// own changes to the workouts go with it: they come together, and never
+/// onto a different choice. Sex isn't here: empty is an answer there.
+Map<String, Object?> _unanswered(
+  Map<String, Object?> newer,
+  Map<String, Object?> older,
+) {
+  const training = ['training_place', 'training_days', 'experience'];
+  final chosen = newer['training_place'] != null;
+  final chosenBefore = older['training_place'] != null;
+  final same = training.every(
+    (column) => newer[column] == null || newer[column] == older[column],
+  );
+  final from = <String, Object?>{
+    if (newer['diet_type'] == null) 'diet_type': older['diet_type'],
+    if (!chosen && chosenBefore)
+      for (final column in [...training, 'routine']) column: older[column]
+    else if (same)
+      for (final column in [...training, 'routine'])
+        if (newer[column] == null) column: older[column],
+  };
+  return {
+    for (final MapEntry(:key, :value) in from.entries)
+      if (value != null && value != newer[key]) key: value,
+  };
+}
 
 /// Drift keeps dates as whole seconds since the epoch.
 int _seconds(DateTime at) => at.millisecondsSinceEpoch ~/ 1000;
