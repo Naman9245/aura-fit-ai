@@ -1,5 +1,7 @@
+import 'package:aurafit/data/account_data.dart';
 import 'package:aurafit/features/account/code_screen.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
+import 'package:aurafit/features/account/your_plan_screen.dart';
 import 'package:aurafit/features/food/food_screen.dart';
 import 'package:aurafit/features/nutrition/log_meal_screen.dart';
 import 'package:aurafit/features/profile/edit_details_screen.dart';
@@ -34,6 +36,15 @@ abstract final class Routes {
   static const howWeCalculated = '/targets/how';
   static const signIn = '/sign-in';
   static const code = '/sign-in/code';
+  static const yourPlan = '/your-plan';
+
+  /// Where someone signed in goes: the questions only once their account is
+  /// known to have no plan.
+  static String forPlan(AccountPlan plan) => switch (plan) {
+    AccountPlan.here => today,
+    AccountPlan.none => onboarding,
+    AccountPlan.unknown => yourPlan,
+  };
 }
 
 /// The app's screens, starting at [initialLocation]: the opening and its
@@ -128,6 +139,10 @@ GoRouter buildRouter({
               CodeScreen(args: state.extra! as CodeArgs),
         ),
       ],
+    ),
+    GoRoute(
+      path: Routes.yourPlan,
+      builder: (context, state) => const YourPlanScreen(),
     ),
   ],
 );

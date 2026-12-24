@@ -47,16 +47,20 @@ Future<void> main() async {
 
 /// The first screen and its arguments, decided before the first frame from
 /// the phone alone, so it never waits on the network: the opening story with
-/// no plan yet, sign-in for a plan kept only here, else Today.
+/// no plan yet, sign-in for a plan kept only here, a page that waits for a
+/// plan still on its way from the account, else Today.
 ///
 /// A plan from before Josh and Jeet gets their story once, ahead of that:
 /// but not while someone else is signed in, as it shows the plan.
 Future<(String, Object?)> startingPoint(ProviderContainer container) async {
   final (location, extra) = await _firstScreen(container);
-  final asks = location == Routes.intro || location == Routes.onboarding;
+  final planless =
+      location == Routes.intro ||
+      location == Routes.onboarding ||
+      location == Routes.yourPlan;
   final locked =
       extra is SignInArgs && extra.reason == SignInReason.otherAccount;
-  if (asks || locked || await StorySeen.already()) return (location, extra);
+  if (planless || locked || await StorySeen.already()) return (location, extra);
   return (Routes.intro, StoryThen(location, extra));
 }
 
@@ -75,7 +79,8 @@ Future<(String, Object?)> _firstScreen(ProviderContainer container) async {
         const SignInArgs(reason: SignInReason.otherAccount),
       );
     }
-    return (hasProfile ? Routes.today : Routes.onboarding, null);
+    final plan = await container.read(accountDataProvider).plan();
+    return (Routes.forPlan(plan), null);
   }
   if (account != null) {
     // It closed before they agreed to keep anything in the account, so they

@@ -2,6 +2,19 @@ import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:drift/drift.dart';
 
+/// What this phone knows of the plan in its account.
+enum AccountPlan {
+  /// It's on the phone.
+  here,
+
+  /// The account was asked, and has none.
+  none,
+
+  /// The account hasn't answered yet. Asking someone for a new plan now
+  /// could put it over the one they have.
+  unknown,
+}
+
 /// An account's data on this phone, as one thing: whose it is, and taking
 /// it all off the phone.
 class AccountData {
@@ -15,6 +28,32 @@ class AccountData {
 
   Stream<SyncAccountRow?> watchOwner() =>
       _db.select(_db.syncAccount).watchSingleOrNull();
+
+  /// Whether the account's plan is here, as sync brings it.
+  Stream<AccountPlan> watchPlan() => _plan().watchSingle();
+
+  Future<AccountPlan> plan() => _plan().getSingle();
+
+  /// Sync keeps how far it got in a table with the table's own rows, so
+  /// from then on having none means there are none. The profile comes first
+  /// and the targets after it: a plan is both.
+  Selectable<AccountPlan> _plan() => _db
+      .customSelect(
+        'SELECT '
+        'EXISTS (SELECT 1 FROM profiles WHERE deleted_at IS NULL) AS profile, '
+        'EXISTS (SELECT 1 FROM goals '
+        'WHERE deleted_at IS NULL AND ended_at IS NULL) AS goal, '
+        '(SELECT COUNT(*) FROM sync_cursors '
+        "WHERE kind IN ('profiles', 'goals')) = 2 AS asked",
+        readsFrom: {_db.profiles, _db.goals, _db.syncCursors},
+      )
+      .map((row) {
+        final asked = row.read<bool>('asked');
+        if (row.read<bool>('profile') && (asked || row.read<bool>('goal'))) {
+          return AccountPlan.here;
+        }
+        return asked ? AccountPlan.none : AccountPlan.unknown;
+      });
 
   /// Removes everything of the account's from this phone: its rows, how far
   /// sync got, and whose they were. The account's copy keeps them all.
