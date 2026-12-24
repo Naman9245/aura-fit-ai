@@ -2,12 +2,15 @@ import 'dart:io';
 
 import 'package:aurafit/app.dart';
 import 'package:aurafit/core/router.dart';
+import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/food_repository.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/shell/app_shell.dart';
+import 'package:aurafit/features/shell/diary.dart';
+import 'package:aurafit/features/today/today_screen.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
 import 'package:aurafit/services/speech.dart';
@@ -15,6 +18,7 @@ import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -68,9 +72,10 @@ Future<AppDatabase> _pumpToday(
   _StubSpeech? speech,
   Future<void> Function(AppDatabase db)? extraSeed,
   bool slow = false,
+  double width = 1080 / 2.625,
 }) async {
   tester.view
-    ..physicalSize = const Size(1080, 2400)
+    ..physicalSize = Size(width * 2.625, 2400)
     ..devicePixelRatio = 2.625;
   addTearDown(tester.view.reset);
 
@@ -155,6 +160,73 @@ Future<void> _openTab(WidgetTester tester, String label) async {
 /// The Food tab's box for typing a meal.
 Finder _typeItBox() =>
     find.widgetWithText(TextField, '2 toast, 1 bowl of chilli, salad');
+
+/// The calories left as they're painted: the number, how wide it is and the
+/// room it has beside "kcal left", then how big its letters are and how big
+/// they could be. Null while another page is over them.
+({String words, double width, double room, double size, double fits})?
+_caloriesLeft(WidgetTester tester) {
+  final number = find.descendant(
+    of: find.byWidgetPredicate(
+      (w) =>
+          w is Semantics &&
+          (w.properties.label ?? '').contains('kilocalories eaten'),
+    ),
+    matching: find.byType(RichText),
+  );
+  if (number.evaluate().isEmpty) return null;
+  final text = tester.renderObject<RenderParagraph>(number);
+  final card = tester.renderObject<RenderBox>(find.byType(CaloriesStage));
+  final scale = text.getTransformTo(card).getMaxScaleOnAxis();
+  final words = text.text.toPlainText();
+  final room = card.size.width - 22 * 2 - 74;
+  return (
+    words: words,
+    width: text.size.width * scale,
+    room: room,
+    size: text.text.style!.fontSize! * scale,
+    fits: AuraType.fit(
+      words,
+      AuraType.tall,
+      width: room,
+      max: 208 * (card.size.width + 22) / 412,
+    ),
+  );
+}
+
+/// Plays the calories left on to [to], past 1,000, a frame at a time. They
+/// keep to their room all the way, and get to their size without a jump.
+Future<void> _watchCount(WidgetTester tester, {required String to}) async {
+  final frames = [?_caloriesLeft(tester)];
+  for (var i = 0; i < 90; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+    if (_caloriesLeft(tester) case final now?) frames.add(now);
+  }
+  final last = frames.last;
+  expect(last.words, to);
+  expect(
+    {for (final f in frames) f.words.length},
+    {'999'.length, '1,000'.length},
+    reason: 'the count to $to was on show on both sides of 1,000',
+  );
+  for (final f in frames) {
+    expect(
+      f.width,
+      lessThanOrEqualTo(f.room + 0.01),
+      reason: '${f.words} on the way to $to',
+    );
+  }
+  // At rest they're as big as they fit.
+  expect(last.size, closeTo(last.fits, 0.01));
+  final way = (last.size - frames.first.size).abs();
+  for (var i = 1; i < frames.length; i++) {
+    expect(
+      (frames[i].size - frames[i - 1].size).abs(),
+      lessThan(way / 3),
+      reason: 'from ${frames[i - 1].words} to ${frames[i].words}',
+    );
+  }
+}
 
 void main() {
   testWidgets('a quick second tap, or back, while a sheet saves closes only '
@@ -592,4 +664,63 @@ void main() {
       );
     });
   });
+
+  for (final width in [412.0, 320.0]) {
+    testWidgets('the calories left keep to their room while they count past '
+        '1,000, on a ${width.round()} wide screen', (tester) async {
+      await withClock(Clock.fixed(testNow), () async {
+        await _pumpToday(
+          tester,
+          width: width,
+          extraSeed: (db) async {
+            final goal = await ProfileRepository(db).activeGoal();
+            final today = diaryDay(testNow);
+            final yesterday = DateTime(today.year, today.month, today.day - 1);
+            for (final (day, left) in [(today, 1093), (yesterday, 850)]) {
+              await LogRepository(db).logEntry(
+                NewMealEntry(
+                  name: 'Poha',
+                  meal: Meal.breakfast,
+                  day: day,
+                  portionUnit: 'katori',
+                  portionCount: 1,
+                  grams: 150,
+                  kcal: (goal!.caloriesKcal - left).toDouble(),
+                  proteinG: 5,
+                  carbsG: 42,
+                  fatG: 6,
+                  source: EntrySource.search,
+                ),
+              );
+            }
+          },
+        );
+        expect(_caloriesLeft(tester)?.words, '1,093');
+
+        // A meal takes them under it, and Undo back over it.
+        await tester.tap(find.text('Log food'));
+        await tester.pumpAndSettle();
+        await _tap(tester, 'Quick add');
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Calories'),
+          '194',
+        );
+        await _scrollTo(tester, find.text('Add to breakfast'));
+        await tester.tap(find.text('Add to breakfast'));
+        await _watchCount(tester, to: '899');
+        await tester.tap(find.text('Undo'));
+        await _watchCount(tester, to: '1,093');
+
+        // So does the other day, and coming back.
+        Finder day(String name) => find.descendant(
+          of: find.byType(DaySwitch),
+          matching: find.text(name),
+        );
+        await tester.tap(day('Yesterday'));
+        await _watchCount(tester, to: '850');
+        await tester.tap(day('Today'));
+        await _watchCount(tester, to: '1,093');
+      });
+    });
+  }
 }

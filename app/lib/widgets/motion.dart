@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:flutter/material.dart';
 
 // The motion the whole app shares. All of it stands still when the phone
@@ -154,6 +157,7 @@ class CountUp extends StatelessWidget {
     this.fromZero = true,
     this.maxLines,
     this.softWrap,
+    this.builder,
   });
 
   final double value;
@@ -163,9 +167,13 @@ class CountUp extends StatelessWidget {
   final int? maxLines;
   final bool? softWrap;
 
+  /// Draws the number on show, when it takes more than plain text.
+  final Widget Function(String words)? builder;
+
   @override
   Widget build(BuildContext context) {
-    Text text(double v) =>
+    Widget text(double v) =>
+        builder?.call(format(v)) ??
         Text(format(v), style: style, maxLines: maxLines, softWrap: softWrap);
     if (motionOff(context)) return text(value);
     return TweenAnimationBuilder<double>(
@@ -173,6 +181,62 @@ class CountUp extends StatelessWidget {
       duration: const Duration(milliseconds: 750),
       curve: Curves.easeOutCubic,
       builder: (context, v, _) => text(v),
+    );
+  }
+}
+
+/// A [CountUp] in tall letters that end up as big as they fit in [width], but
+/// no bigger than [max].
+///
+/// On the way it can have more digits than at the end: 1,093 goes to 899
+/// through 1,069. So the letters go by the number on show, which is never
+/// wider than [width], and spring into the room once a digit drops off.
+class FitCountUp extends StatelessWidget {
+  const FitCountUp({
+    super.key,
+    required this.value,
+    required this.format,
+    required this.width,
+    required this.max,
+    this.color,
+  });
+
+  final double value;
+  final String Function(double value) format;
+  final double width;
+  final double max;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    double fit(String words, double max) =>
+        AuraType.fit(words, AuraType.tall, width: width, max: max);
+    Text number(String words, double size) => Text(
+      words,
+      style: AuraType.tall(size, color: color),
+      // It's as big as it fits already.
+      textScaler: TextScaler.noScaling,
+      maxLines: 1,
+      softWrap: false,
+    );
+    final end = format(value);
+    final rest = fit(end, max);
+    if (motionOff(context)) return number(end, rest);
+    return CountUp(
+      value: value,
+      format: format,
+      fromZero: false,
+      builder: (words) {
+        final widest = fit(words, double.infinity);
+        return TweenAnimationBuilder<double>(
+          // Down ahead of a digit that's coming, and up once one has gone.
+          tween: Tween(end: math.min(widest, rest)),
+          duration: const Duration(milliseconds: 420),
+          curve: AuraCurves.spring,
+          // The spring goes a little past its end, but not out of the room.
+          builder: (context, size, _) => number(words, math.min(size, widest)),
+        );
+      },
     );
   }
 }
