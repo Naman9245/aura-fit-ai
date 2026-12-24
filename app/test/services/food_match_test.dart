@@ -98,6 +98,7 @@ void main() {
         ('poha', 'plate', 142, 'Kanda / Batata Poha'),
         ('vada', 'piece', 288, 'Medu Vada'),
         ('oats', 'bowl', 98, 'Cooked Porridge Oats (with Milk)'),
+        ('oats with milk', 'bowl', 98, 'Cooked Porridge Oats (with Milk)'),
         ('curd', 'katori', 61, 'Plain Curd / Dahi (Home Set)'),
         ('lassi', 'glass', 92, 'Sweet Lassi'),
         ('chai', 'cup', 54, 'Masala Chai (Home Milk Tea, 1 tsp Sugar)'),
@@ -117,6 +118,10 @@ void main() {
         ('soya chunks', 'katori', 128, 'Soya Chunks Sabzi / Curry'),
         ('soya chunks', 'g', 345, 'Nutrela Soya Chunks (Dry Weight)'),
         ('raw egg', 'piece', 143, 'Whole Egg (Raw)'),
+        ('chicken breast', 'g', 165, 'Boiled / Poached Chicken Breast'),
+        ('chicken breast', 'g', 120, 'Chicken Breast Boneless (Raw)'),
+        ('rohu', 'piece', 150, 'Home Fish Curry (Rohu / Surmai)'),
+        ('matta rice', 'katori', 125, 'Cooked Brown Rice'),
         // Dry is without gravy for a dish.
         ('dry rajma', 'g', 333, 'Rajma / Red Kidney Beans (Raw)'),
         ('chilli paneer dry', 'plate', 208, 'Chilli Paneer (Dry / Semi-Gravy)'),
@@ -131,6 +136,19 @@ void main() {
         ('maggi', 'packet', 427, 'Maggi 2-Minute Masala Noodles (Dry Pack)'),
         ('chips', 'packet', 536, "Lay's Classic Potato Chips"),
         ('amul cheese', 'slice', 312, 'Amul Cheese Slice'),
+        ('horlicks', 'glass', 86, 'Bournvita / Horlicks Milk'),
+        ('horlicks', 'tbsp', 384, 'Bournvita / Horlicks Powder'),
+      ]);
+    });
+
+    test('a name written just so in the list is that food', () {
+      expectFoods([
+        ('veg patties', 'piece', 326, 'Veg Puff (Patties)'),
+        ('veg patty', 'piece', 190, 'Veg Cutlet'),
+        ('chicken patties', 'piece', 335, 'Chicken Puff'),
+        ('chicken patty', 'piece', 230, 'Chicken Cutlet'),
+        ('Vegetable Korma', 'katori', 113, 'Veg Kurma (South Indian)'),
+        ('veg korma', 'katori', 162, 'Navratan Korma'),
       ]);
     });
 
@@ -160,6 +178,17 @@ void main() {
         ('mustard greens', 'katori', 90, 'Sarson ka Saag'),
         ('sesame', 'tbsp', 573, 'Sesame Seeds (Til)'),
         ('yolk', 'piece', 322, 'Egg Yolk (Raw)'),
+        ('poached egg', 'piece', 143, 'hard boiled egg'),
+        ('scrambled tofu', 'katori', 150, 'Tofu Bhurji / Stir-Fry'),
+        ('split peas', 'katori', 118, 'Matar ki Dal (Split Peas)'),
+        ('bottle gourd', 'katori', 60, 'Lauki ki Sabzi (Bottle Gourd)'),
+        ('green beans', 'katori', 80, 'Farasbi / Beans Poriyal'),
+        ('green beans', 'g', 31, 'French Beans (Farasbi, Raw)'),
+        ('grilled cheese', 'piece', 300, 'Cheese Sandwich'),
+        ('maa ki dal', 'katori', 150, 'Dal Makhani (Home Style)'),
+        ('rogan josh', 'katori', 170, 'Mutton Curry / Rogan Josh'),
+        ('wings', 'piece', 250, 'Chicken Wings (Grilled / Tandoori)'),
+        ('kathi roll', 'piece', 205, 'Veg Frankie / Kathi Roll'),
       ]);
     });
 
@@ -194,6 +223,11 @@ void main() {
         ('okra', 'katori', 95, 'Bhindi Masala / Bhindi Fry (Home)'),
         ('kidney beans', 'g', 333, 'Rajma / Red Kidney Beans (Raw)'),
         ('sambhar', 'katori', 78, 'Sambar (South Indian)'),
+        ('murgh curry', 'katori', 162, 'Home-Style Chicken Curry'),
+        ('lamb curry', 'katori', 170, 'Mutton Curry / Rogan Josh'),
+        ('machli curry', 'katori', 138, 'Home Fish Curry (Rohu / Surmai)'),
+        ('jhinga', 'g', 85, 'Prawns / Shrimp (Raw)'),
+        ('plain bhaat', 'katori', 130, 'Steamed White Rice (Cooked)'),
         ('gulab jamuns', 'piece', 318, 'Gulab Jamun'),
       ]);
     });
@@ -219,11 +253,20 @@ void main() {
         ('pancake', 'piece', 227.0),
         ('protein shake', 'glass', 80.0),
         ('coconut milk', 'cup', 190.0),
+        ('oat milk', 'glass', 45.0),
+        ('almond milk', 'glass', 20.0),
         ('garlic', 'piece', 149.0),
         ('grilled fish', 'g', 140.0),
+        // The list only has the raw one, and this one is cooked.
+        ('chicken thigh', 'piece', 180.0),
         ('roti sabzi', 'plate', 180.0),
         ('latte', 'cup', 55.0),
         ('rice and curry', 'plate', 140.0),
+        ('chutney sandwich', 'piece', 230.0),
+        // Paneer, chicken or egg?
+        ('kebab', 'piece', 200.0),
+        ('tikka', 'piece', 180.0),
+        ('bhurji', 'katori', 180.0),
         ('cornflakes with milk', 'bowl', 100.0),
         ('sushi', 'piece', 150.0),
         ('jackfruit halwa', 'bowl', 283.0),
@@ -236,6 +279,62 @@ void main() {
           isNull,
           reason: '"$said" by the $unit',
         );
+      }
+    });
+
+    test('meat, fish and egg are only found when they are said', () {
+      final saysMeat = RegExp(
+        r'\b(chicken|murgh?|murga|mutton|gosht|goat|lamb|mangsho|k(h)?eema|'
+        r'mince|pork|duck|liver|kaleji|bheja|paya|eggs?|anda|ande|baida|yolk|'
+        r'om(e)?let(te)?|fish|machli|machhi|machher|macher|meen|rohu|katla|'
+        r'pomfret|paplet|bombil|ilish|hilsa|prawns?|shrimp|jhinga|crab|squid)\b',
+        caseSensitive: false,
+      );
+      bool isMeaty(FoodItem food) =>
+          !food.name.startsWith('Soya') &&
+          (saysMeat.hasMatch(food.name) || saysMeat.hasMatch(food.assumption));
+      String bare(String name) =>
+          name.replaceAll(RegExp(r'\([^)]*\)'), ' ').trim().toLowerCase();
+      final names = {
+        ...usualFoods.keys,
+        for (final food in foods) ...[
+          bare(food.name),
+          for (final alias in food.aliases) alias.toLowerCase(),
+        ],
+      };
+
+      final wrong = <String>[];
+      for (final food in foods.where(isMeaty)) {
+        for (final name in [bare(food.name), ...food.aliases]) {
+          final rest = name
+              .toLowerCase()
+              .replaceAll(saysMeat, ' ')
+              .replaceAll(RegExp(r'\s+'), ' ')
+              .trim();
+          // "Shawarma" is a name the chicken one has in the list. A veg one
+          // never is.
+          for (final said in [if (!names.contains(rest)) rest, 'veg $rest']) {
+            final found = matcher.find(
+              said,
+              unit: food.portions.first.unit,
+              kcalPer100g: food.kcalPer100g,
+            );
+            if (found != null && isMeaty(found)) {
+              wrong.add('"$said" is ${found.name}');
+            }
+          }
+        }
+      }
+      expect(wrong, isEmpty);
+
+      for (final (said, unit, kcal) in [
+        ('mayo sandwich', 'piece', 280.0),
+        ('veg nuggets', 'piece', 250.0),
+        ('veg shawarma roll', 'piece', 220.0),
+        ('veg galouti kebab', 'piece', 220.0),
+      ]) {
+        final found = matcher.find(said, unit: unit, kcalPer100g: kcal);
+        expect(found?.name, isNull, reason: said);
       }
     });
 
@@ -253,8 +352,7 @@ void main() {
             unit: food.portions.first.unit,
             kcalPer100g: food.kcalPer100g,
           );
-          // Two foods can share a name.
-          if (found == food || matcher.called(name).contains(found)) continue;
+          if (found == food) continue;
           lost.add(
             '$raw$name (${food.portions.first.unit}) of ${food.name} '
             'is ${found?.name}',
@@ -264,11 +362,13 @@ void main() {
       expect(lost.join('\n'), isEmpty);
     });
 
-    test('every short name leads to a food in the list', () {
+    test('every short name leads to a food, by a name in the list', () {
+      final written = {
+        for (final food in foods)
+          for (final name in [food.name, ...food.aliases]) name.toLowerCase(),
+      };
       for (final MapEntry(key: short, value: names) in usualFoods.entries) {
-        for (final name in names) {
-          expect(matcher.called(name), isNotEmpty, reason: '"$short": "$name"');
-        }
+        expect(written, containsAll(names), reason: '"$short"');
       }
     });
   });

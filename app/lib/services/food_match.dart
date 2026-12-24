@@ -40,10 +40,6 @@ class FoodMatcher {
     if (settled || _asSpelled.knows(said)) return food;
     return _folded.find(said, by, guess).food;
   }
-
-  /// The foods that go by [name], in whichever words.
-  @visibleForTesting
-  List<FoodItem> called(String name) => _asSpelled.called(name);
 }
 
 /// The portion of [food] that [unit] means, or null when it doesn't come in
@@ -129,11 +125,11 @@ const _notAPiece = [
 /// Words for the same thing, in English and Hindi or spelled another way.
 /// The first is the one used.
 const _sameWords = [
-  'rice chawal',
+  'rice chawal bhaat bhat',
   'masoori masuri',
   'curd dahi yogurt yoghurt',
   'milk doodh',
-  'egg anda',
+  'egg anda ande',
   'omelette omelet omlet omlette',
   'potato aloo alu',
   'bhindi bhendi okra ladyfinger',
@@ -142,6 +138,7 @@ const _sameWords = [
   'methi fenugreek',
   'matar pea mutter',
   'gobi gobhi cauliflower',
+  'parwal parval',
   'kaddu pumpkin',
   'dal daal lentil',
   'sambar sambhar',
@@ -156,11 +153,17 @@ const _sameWords = [
   'chilli chilly',
   'carrot gajar',
   'suji sooji rava semolina',
+  'semiya vermicelli',
+  'seviyan sewai sevai sevaiyan',
   'daliya dalia',
   'ragi nachni',
   'banana kela',
-  'prawn shrimp',
+  'prawn shrimp jhinga',
+  'fish machli machhi macchi',
+  'pomfret paplet',
   'keema kheema',
+  'chicken murgh murg murga',
+  'mutton gosht lamb goat',
   'bhurji bhurjee',
   'roti rotti chapati',
   'paratha parantha',
@@ -194,7 +197,8 @@ const _sameWords = [
 /// Little words that join others.
 const _joining = {
   ...{'with', 'and', 'of', 'the', 'in', 'home', 'style'},
-  ...{'aur', 'ke', 'ka', 'ki', 'saath'},
+  ...{'aur', 'ke', 'ka', 'ki', 'saath', 'wala', 'wali', 'wale'},
+  ...{'di', 'da', 'chi', 'nu', 'ni'},
 };
 
 /// Say how much, or that it's the usual one: "homemade dal", "hot milk".
@@ -206,7 +210,7 @@ const _filler = {
   ...{'small', 'medium', 'large', 'piece', 'slice', 'sliced', 'chopped'},
   ...{'diced', 'cube', 'chunk', 'granule', 'scoop', 'bowl', 'cup', 'glass'},
   ...{'plate', 'packet', 'serving', 'concentrate', 'powder', 'boneless'},
-  ...{'kernel', 'leaf', 'leaves'},
+  ...{'kernel'},
   ...{'skinless', 'lean', 'basmati', 'sona', 'masoori'},
 };
 
@@ -235,7 +239,20 @@ const _dry = 'dry';
 /// kind of peas.
 const _addIns = {'matar', 'malai', 'ghee'};
 
-/// What a short name usually means, by a name that food has in the list:
+/// Meat, fish and egg, which many people don't eat. A food with any of it is
+/// only found when that's said, or by just its own name: a mayo sandwich isn't
+/// a chicken one.
+const _meat = {
+  ...{'chicken', 'mutton', _mince, 'mangsho', 'kaleji', 'liver'},
+  ...{'bheja', 'paya', 'pork', 'duck', 'egg', 'omelette', 'fish', 'machher'},
+  ...{'meen', 'rohu', 'surmai', 'pomfret', 'hilsa', 'ilish', 'bangda'},
+  ...{'mackerel', 'bombil', 'prawn', 'crab', 'squid'},
+};
+
+/// The one of them that also comes without meat: "veg keema".
+const _mince = 'keema';
+
+/// What a short name usually means, by a name as it's written in the list:
 /// "milk" could be a dozen milks there. With two, it's the one that comes in
 /// the unit said: a packet of maggi is the dry pack, a bowl is cooked. Or it's
 /// the one with calories that fit: 100 g of basmati may be weighed dry.
@@ -245,46 +262,64 @@ const usualFoods = <String, List<String>>{
   'plain dal': ['sadi dal'],
   'boiled dal': ['sadi dal'],
   'black dal': ['maa ki dal'],
-  'moong': ['moong dal tadka'],
-  'green moong': ['sabut moong dal'],
-  'sabut moong': ['sabut moong dal'],
-  'masoor': ['masoor dal tadka'],
+  'moong': ['moong dal tadka', 'dhuli moong'],
+  'green moong': ['sabut moong dal', 'sabut moong'],
+  'sabut moong': ['sabut moong dal', 'sabut moong'],
+  'masoor': ['masoor dal tadka', 'lal masoor'],
   'sprouts': ['sprouted moong'],
-  'rajma dal': ['rajma masala'],
-  'toor': ['toor dal tadka'],
-  'urad': ['white urad dal'],
+  'rajma dal': ['rajma curry'],
+  'toor': ['toor dal', 'toor dal raw'],
+  'urad': ['white urad dal', 'dhuli urad'],
+  'split peas': ['matar dal'],
+  'black chickpeas': ['kala chana', 'desi chana'],
   'matki': ['matki chi usal', 'matki'],
   'nutrela': ['nutrela sabzi', 'fortune soya chunks'],
   'tofu': ['soya paneer'],
   'firm tofu': ['soya paneer'],
+  'scrambled tofu': ['scrambled soya paneer'],
   // Breads, breakfast and sabzis
   'wheat roti': ['roti'],
   'rumali': ['rumali roti'],
-  'brown bread toast': ['brown bread'],
-  'semiya': ['namkeen seviyan'],
+  'brown bread toast': ['brown bread slice'],
+  'semiya': ['namkeen seviyan', 'semiya raw'],
+  'seviyan': ['sewai kheer', 'semiya raw'],
+  'sabudana': ['sabudana khichdi', 'sabudana'],
   'chilla': ['besan chilla'],
-  'bottle gourd sabzi': ['lauki ki sabzi'],
-  'bottle gourd curry': ['lauki ki sabzi'],
+  'bottle gourd': ['lauki'],
+  'bottle gourd sabzi': ['lauki'],
+  'bottle gourd curry': ['lauki'],
+  'pointed gourd': ['apple gourd sabzi'],
+  'colocasia leaves': ['alu chi bhaji'],
+  'green beans': ['beans thoran', 'haricot beans'],
+  'vegetables': ['sauteed vegetables'],
   'poriyal': ['beans thoran'],
   'thoran': ['patta gobi poriyal'],
   'paneer masala': ['paneer makhani'],
   'paneer curry': ['paneer makhani'],
-  'tandoori paneer': ['paneer tikka'],
-  'achari paneer': ['paneer tikka'],
-  'grilled paneer': ['paneer tikka'],
+  'tandoori paneer': ['tandoori paneer tikka'],
+  'achari paneer': ['tandoori paneer tikka'],
+  'grilled paneer': ['tandoori paneer tikka'],
   'mustard greens': ['sarson ka saag'],
+  'rohu': ['fish curry', 'rohu machli'],
   'rohu curry': ['fish curry'],
+  'katla': ['fish curry', 'katla'],
+  'surmai': ['fish curry', 'seer fish'],
   'surmai curry': ['fish curry'],
+  'rogan josh': ['mutton masala'],
+  'wings': ['tandoori wings'],
   'paneer sandwich': ['high protein veg sandwich'],
-  'porridge': ['cooked porridge oats'],
-  'saffola': ['saffola masala oats classic'],
+  'porridge': ['milk oatmeal'],
+  'saffola': ['masala oats packet'],
   'maggi': ['prepared maggi', 'maggi dry cake'],
   'maggi noodles': ['prepared maggi', 'maggi dry cake'],
   // Eggs
   'egg': ['hard boiled egg'],
   'whole egg': ['hard boiled egg'],
-  'raw egg': ['whole egg'],
-  'yolk': ['egg yolk'],
+  'raw egg': ['kacha anda'],
+  'yolk': ['yellow of egg'],
+  'half boiled egg': ['hard boiled egg'],
+  'soft boiled egg': ['hard boiled egg'],
+  'poached egg': ['hard boiled egg'],
   'sunny side up': ['fried egg'],
   'half fry egg': ['fried egg'],
   'bullseye': ['bullseye egg'],
@@ -296,12 +331,14 @@ const usualFoods = <String, List<String>>{
   'black coffee without sugar': ['kali coffee'],
   'butter milk': ['chaas'],
   'masala buttermilk': ['chaas'],
-  'lemon water': ['nimbu pani'],
-  'fresh lime': ['nimbu pani'],
+  'lemon water': ['fresh lime water'],
+  'fresh lime': ['fresh lime water'],
   'tender coconut': ['nariyal pani'],
+  'horlicks': ['horlicks milk', 'health drink mix'],
+  'bournvita': ['bournvita milk', 'health drink mix'],
   'sugarcane': ['sugarcane juice'],
   'sattu': ['sattu', 'protein sattu drink'],
-  'raw mango': ['mango', 'aam panna'],
+  'raw mango': ['aam', 'aam panna'],
   // Raw things and what goes with a meal
   'onion': ['vengayam'],
   'sona masoori': ['boiled rice', 'sona masuri'],
@@ -311,13 +348,17 @@ const usualFoods = <String, List<String>>{
   'kachumber': ['indian green salad'],
   'coconut': ['khobra'],
   'peanut butter': ['creamy peanut butter'],
-  'pomegranate seeds': ['pomegranate'],
+  'pomegranate seeds': ['anar'],
   'sweet curd': ['mishti doi'],
   'sesame': ['safed til'],
   'flax': ['alsi'],
   // Snacks and sweets
   'corn chaat': ['masala corn'],
+  'sweetcorn': ['corn'],
+  'hot and sour': ['hot and sour soup'],
+  'grilled cheese': ['cheese sandwich'],
   'kfc': ['kfc chicken'],
+  'shawarma roll': ['shawarma'],
   'margherita': ['margherita pizza'],
   'potato chips': ['potato wafers'],
   'chocolate': ['milk chocolate'],
@@ -338,7 +379,10 @@ const _notListed = {
   'nachos',
   'protein shake',
   'latte',
+  'almond milk',
   'rice curry',
+  'chutney sandwich',
+  ...{'kebab', 'kabab', 'tikka', 'korma', 'bhurji'},
 };
 
 // --- Points: the food with the fewest is the match -----------------------
@@ -350,8 +394,9 @@ const _extra = 0.5;
 /// The same for a word that makes it another kind: "jeera" in jeera rice.
 const _extraKind = 2.0;
 
-/// It's called something else last: milk chocolate isn't chocolate milk.
-const _otherOrder = 1.0;
+/// It's called something else last: milk chocolate isn't chocolate milk, and
+/// oat milk by the glass isn't oats with milk.
+const _otherOrder = 1.1;
 
 /// Called by one half of an "A / B" name.
 const _halfName = 1.0;
@@ -365,10 +410,14 @@ const _missing = 1.0;
 /// It doesn't come in the unit said.
 const _otherUnit = 1.5;
 
-/// It's raw and nobody said so. People do weigh things dry, so by weight
-/// that's half as odd. And a vegetable may be just boiled.
+/// It's raw and nobody said so. That's less odd for a vegetable, which may be
+/// just boiled. And people do weigh things dry, so by weight it's half as odd.
 const _rawUnsaid = 1.5;
 const _rawVegetable = 0.5;
+
+/// Further than this from the raw one's calories, the AI has a cooked one in
+/// mind: a piece of chicken, or a bowl of oats.
+const _notAsRaw = 0.5;
 
 /// "Raw" was said, and it's a cooked dish, or not marked raw.
 const _cookedInstead = 3.0;
@@ -436,6 +485,9 @@ class _Entry {
     ...brackets,
     for (final way in ways) ...way.words,
   };
+
+  /// The words for meat, fish or egg among them.
+  late final Set<String> meat;
 }
 
 /// The list by its words, with each word spelled by [_spell].
@@ -449,20 +501,26 @@ class _Index {
       entry.brackets.addAll(entry.everyWord.where(_brands.contains));
     }
     _addBracketNames();
+    for (final entry in _entries) {
+      entry.meat = entry.everyWord.contains(_soya)
+          ? const {}
+          : entry.everyWord.intersection(_meatWords);
+    }
     // Names before aliases, for those that two foods share.
     for (final entry in _entries) {
       _nowCalled(entry, entry.ways.first);
-      final full = _key(entry.food.name);
-      if (full != entry.ways.first.words.join(' ')) _fullNames[full] = entry;
     }
     for (final entry in _entries) {
+      for (final name in [entry.food.name, ...entry.food.aliases]) {
+        _written[name.toLowerCase()] = entry;
+      }
       entry.ways
           .skip(1)
           .take(entry.food.aliases.length)
           .forEach((way) => _nowCalled(entry, way));
     }
     for (final MapEntry(key: short, value: names) in usualFoods.entries) {
-      _usual[_key(short)] = [for (final n in names) ?_called[_key(n)]?.first];
+      _usual[_key(short)] = [for (final name in names) ?_written[name]];
     }
   }
 
@@ -472,8 +530,10 @@ class _Index {
   final String Function(String word) _spell;
   final _entries = <_Entry>[];
 
-  /// By a whole name with its brackets, where that's not the same.
-  final _fullNames = <String, _Entry>{};
+  /// By each name and alias as it's written in the list, in small letters.
+  final _written = <String, _Entry>{};
+
+  /// By their words, which a few foods share: patties and a patty.
   final _called = <String, List<_Entry>>{};
   final _usual = <String, List<_Entry>>{};
 
@@ -492,6 +552,7 @@ class _Index {
     ..._raw,
   };
   late final _addInWords = _all(_addIns);
+  late final _meatWords = _all(_meat);
   late final _noCurries = _all(_noCurry);
   late final _noFat = {
     for (final fat in ['oil', 'ghee', 'butter'])
@@ -499,6 +560,9 @@ class _Index {
   };
   late final _fry = _words('fry').single;
   late final _curry = _words('curry').single;
+  late final _veg = _words('veg').single;
+  late final _keema = _words(_mince).single;
+  late final _soya = _words('soya').single;
   late final _vocabulary = {
     ..._describing,
     for (final entry in _entries) ...entry.everyWord,
@@ -520,10 +584,6 @@ class _Index {
       for (final word in line.split(' '))
         _spell(word): _spell(line.split(' ').first),
   };
-
-  List<FoodItem> called(String name) => [
-    for (final entry in _called[_key(name)] ?? const <_Entry>[]) entry.food,
-  ];
 
   /// Whether every word of [dish] is somewhere in the list.
   bool knows(String dish) => _words(dish).every(_vocabulary.contains);
@@ -610,7 +670,8 @@ class _Index {
       raw:
           food.source != 'recipe' &&
           (_marksRaw.hasMatch(aside) && !_marksCooked.hasMatch(aside) ||
-              _isFlour.hasMatch(food.name.toLowerCase())),
+              _isFlour.hasMatch(food.name.toLowerCase()) ||
+              food.aliases.any((alias) => alias.endsWith(' raw'))),
     );
   }
 
@@ -713,31 +774,41 @@ class _Index {
         !said.contains(_dry) &&
         !(unit == 'packet' && _comesIn(entry, unit));
 
+    double off(_Entry entry) =>
+        guess == null ? 0 : _apart(entry.food.kcalPer100g, guess);
+
     // Its calories are nowhere near the AI's, and there's a reason to doubt
     // the match: it goes by grams, and they may be of something else (dry
-    // rajma, not the curry; a glass of shake, not of powder), or it's raw or
-    // cooked some way that wasn't said.
-    bool doubtful(_Entry entry, {bool rawIsFine = false}) =>
-        guess != null &&
-        _apart(entry.food.kcalPer100g, guess) > 1 &&
-        (saysWeight(unit) ||
-            !_comesIn(entry, unit) ||
-            !rawIsFine && rawUnsaid(entry) ||
-            said.any(
-              (word) =>
-                  _cookingWords.contains(word) && !entry.cooking.contains(word),
-            ));
+    // rajma, not the curry; a glass of shake, not of powder), or it's cooked
+    // some way that wasn't said. And a veg one is never meat.
+    bool doubtful(_Entry entry) =>
+        off(entry) > 1 &&
+            (saysWeight(unit) ||
+                !_comesIn(entry, unit) ||
+                said.any(
+                  (word) =>
+                      _cookingWords.contains(word) &&
+                      !entry.cooking.contains(word),
+                )) ||
+        said.contains(_veg) && _hidesMeat(entry, said);
 
     // Foods can share a name: a veg patty is a cutlet, or a puff when it's
-    // said by the puff.
-    _Entry? firstOf(Iterable<_Entry> called) =>
-        called.where((entry) => _comesIn(entry, unit)).firstOrNull ??
-        called.firstOrNull;
+    // said by the puff. By weight it's the one with the calories that fit.
+    _Entry? oneOf(Iterable<_Entry> called) {
+      final fitting = called.where((entry) => !doubtful(entry));
+      if (fitting.isEmpty) return null;
+      if (saysWeight(unit)) {
+        return fitting.reduce((a, b) => off(b) < off(a) ? b : a);
+      }
+      return fitting.where((entry) => _comesIn(entry, unit)).firstOrNull ??
+          fitting.first;
+    }
 
     // By its own name. "Raw rajma" is the raw one of those called rajma.
     final name = said.join(' ');
     final uncooked = said.where((w) => !_raw.contains(w) && w != _dry);
     final own = [
+      ?_written[dish.trim().toLowerCase()],
       ...?_called[name],
       if (uncooked.length < said.length)
         ...?_called[uncooked.join(' ')]?.where((entry) => entry.raw),
@@ -745,8 +816,7 @@ class _Index {
     final mayBePlain = own.any((e) => e.isVegetable && rawUnsaid(e));
     final entry = mayBePlain
         ? null
-        : firstOf(own.where((e) => !rawUnsaid(e) && !doubtful(e))) ??
-              _fullNames[name];
+        : oneOf(own.where((entry) => !rawUnsaid(entry)));
     if (entry != null) return (food: entry.food, settled: true);
 
     // By a short name, as said or without the words that say nothing. They do
@@ -757,7 +827,7 @@ class _Index {
     }) {
       if (_unlisted.contains(key)) return (food: null, settled: true);
       final usual = _usual[key] ?? const <_Entry>[];
-      final entry = firstOf(usual.where((e) => !doubtful(e, rawIsFine: true)));
+      final entry = oneOf(usual);
       if (entry != null) return (food: entry.food, settled: true);
     }
 
@@ -767,8 +837,10 @@ class _Index {
     for (final entry in _entries) {
       var points = _points(entry, said, saidDish);
       if (points == null) continue;
+      if (_hidesMeat(entry, said) && !own.contains(entry)) continue;
       if (!_comesIn(entry, unit)) points += _otherUnit;
       if (rawUnsaid(entry)) {
+        if (off(entry) > (entry.isVegetable ? 1 : _notAsRaw)) continue;
         final unsaid = entry.isVegetable ? _rawVegetable : _rawUnsaid;
         points += saysWeight(unit) ? unsaid / 2 : unsaid;
       } else if (saidRaw && !entry.raw && !entry.everyWord.any(_raw.contains)) {
@@ -776,9 +848,8 @@ class _Index {
       }
       if (points > _tooFar || doubtful(entry)) continue;
       if (guess != null) {
-        final off = _apart(entry.food.kcalPer100g, guess);
         final leeway = saysWeight(unit) ? 0 : _closeEnough;
-        points += (off - leeway).clamp(0, _guessCounts);
+        points += (off(entry) - leeway).clamp(0, _guessCounts);
       }
       // The everyday one when it's a tie: it's earlier in the catalogue.
       if (points < fewest || points == fewest && entry.place < best!.place) {
@@ -788,6 +859,23 @@ class _Index {
     }
     return (food: best?.food, settled: best != null);
   }
+
+  /// Whether there's meat, fish or egg in [entry] that [said] doesn't say.
+  /// Its note tells when no name of it does: a galouti kebab is mutton.
+  bool _hidesMeat(_Entry entry, List<String> said) {
+    final isVeg = said.contains(_veg);
+    if (entry.meat.isEmpty) {
+      return isVeg && _saysMeat.hasMatch(entry.food.assumption);
+    }
+    return !said.any(
+      (word) => entry.meat.contains(word) && !(isVeg && word == _keema),
+    );
+  }
+
+  static final _saysMeat = RegExp(
+    r'\b(mutton|goat|chicken|fish|egg)\b',
+    caseSensitive: false,
+  );
 
   static bool _comesIn(_Entry entry, String unit) =>
       unit.isEmpty ||
