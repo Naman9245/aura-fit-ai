@@ -7,7 +7,9 @@ Layers, never scraped from other apps:
      (1 katori = 150 ml), each carrying its explicit assumption.
   3. 80 packaged Indian fitness staples from public nutrition labels.
   4. ADDED_FOODS: foods added since the seed, worked out the same way.
-  5. Weekly additions from missed-search counts (N10).
+  5. dish_recipes.py: 348 more, each written as its recipe, its numbers
+     worked out from what goes in.
+  6. Weekly additions from missed-search counts (N10).
 
 Writes app/assets/foods.json, bundled inside the app for instant offline
 search. Run it from the repo root:
@@ -27,6 +29,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+
+import dish_recipes
 
 ROOT = Path(__file__).resolve().parents[2]
 JSON_OUT = ROOT / "app" / "assets" / "foods.json"
@@ -627,6 +631,292 @@ LATER_FIXES += [
 
 BREAD_OMELETTE_MIGRATION = "20261129173725_bread_omelette.sql"
 
+# MORE_DISHES_MIGRATION, first part: changes to foods already here. "add" and
+# "drop" are names people type for a food, added to or taken off its list.
+#
+# Eggs have one page in the app that asks how many there were, so no name
+# says "2 Eggs" any more. The omelette now has the numbers that page works
+# out for the same one, and the notes say how much oil is really counted:
+# without that, picking "home style" oil added it a second time.
+_EGGS: list[dict[str, object]] = [
+    {"food": 235, "name": "Boiled Egg", "add": ["boiled whole egg"], "assumption": "Hard-boiled whole chicken egg, peeled"},
+    {"food": 236, "assumption": "Hard-boiled egg white only, yolk removed"},
+    {
+        "food": 237,
+        "name": "Masala Omelette",
+        "kcal_per_100g": 167.0,
+        "protein_g_per_100g": 11.0,
+        "carbs_g_per_100g": 3.9,
+        "fat_g_per_100g": 11.8,
+        "assumption": "2 eggs whisked with onion, tomato, green chilli and coriander, in 1 tsp oil",
+    },
+    {"food": 238, "name": "Egg White Omelette", "assumption": "3 egg whites with vegetables, in 1 tsp oil"},
+    {
+        "food": 239,
+        "name": "Egg Bhurji",
+        "add": ["anda bhurji"],
+        "assumption": "Eggs scrambled with onion, tomato and 1 tsp oil per egg; about 70 g per egg",
+    },
+    {
+        "food": 240,
+        "name": "Fried Egg",
+        "drop": ["fried egg"],
+        "add": ["half fry", "sunny side up egg"],
+        "assumption": "1 egg fried in about 1 tsp oil",
+    },
+    {
+        "food": 241,
+        "name": "Egg Curry",
+        "add": ["anda curry", "anda tari"],
+        "assumption": "Boiled eggs in home onion-tomato gravy with 1 tsp oil per egg; 1 egg with its gravy is about 100 g",
+    },
+    {
+        "food": 307,
+        "name": "Bread Omelette",
+        "drop": ["bread omelette"],
+        "assumption": "2 eggs made into an omelette in 1 tsp oil, with 2 slices of bread",
+    },
+]
+
+# The app asks how much oil a dish had when its note names oil, ghee or butter,
+# or says there's none. These had oil in their numbers that the note left out...
+_OIL_NOTES: dict[int, str] = {
+    141: "Layered flour dough pan-roasted with 2 tsp ghee or oil",
+    165: "Basmati rice layered with marinated chicken (~35% meat by weight), made with oil and ghee",
+    166: "Basmati rice layered with spiced mutton pieces, made with oil and ghee",
+    183: "Sour curd-besan gravy with 2 small fried besan pakoras per katori",
+    185: "150 g steamed white rice + 150 g home-style rajma masala, made with 1 tsp oil",
+    187: "150 g steamed white rice + 150 g home kadhi, with its oil tempering",
+    188: "150 g steamed white rice + 150 g Punjabi chole, made with 1 tsp oil",
+    198: "Paneer and green peas in home onion-tomato gravy made with oil",
+    199: "Paneer, bell peppers and onion tossed in oil with kadai masala",
+    201: "Paneer cubes marinated in hung curd, spices and a little oil, grilled",
+    202: "Paneer seared in oil, tossed with capsicum, onion and soy-chilli sauce",
+    213: "Baby potatoes fried, then simmered in spiced curd-tomato gravy",
+    227: "Steamed besan dumplings in spiced curd gravy, with 1.5 tsp oil per katori",
+    229: "Baby brinjals in peanut-sesame-coconut masala cooked in oil",
+    244: "Edible tandoori chicken meat marinated in curd, spices and a little oil; a leg piece gives about 110 g",
+    245: "Boneless chicken chunks marinated in hung curd and a little oil, skewered and roasted",
+    247: "Semi-dry chicken tossed in oil with capsicum, onion and roasted spices",
+    250: "Lean minced chicken cooked in oil with green peas and spices",
+    255: "Bone-out mutton slow-cooked in oil with a spiced onion-curd gravy",
+    256: "Minced chicken kebab grilled on a skewer, brushed with a little oil",
+    278: "Moong dal chilla stuffed with 35 g grated paneer, cooked with a little oil",
+    285: "Rolled besan-buttermilk sheets with a tadka of sesame and coconut",
+    302: "Mashed vegetable bhaji cooked in butter, with 2 buttered ladi pavs",
+    303: "Sprouted matki usal cooked in oil, with farsan and 2 ladi pavs",
+    418: "1 katori (150 g) Punjabi chole with 2 fried bhature (160 g)",
+    421: "Mixed vegetables and paneer in cashew-cream korma gravy made with oil",
+    422: "Fenugreek leaves and peas in cream-cashew white gravy made with a little oil",
+    430: "Chicken cooked in oil with an onion, curd and cashew korma gravy",
+    432: "Boneless fish chunks marinated in curd, spices and a little oil, grilled",
+    433: "Paratha fried in oil, wrapped around 1 egg, onion and sauces",
+    434: "Paratha cooked in oil, wrapped around tikka chicken, onion and chutney",
+    435: "Paratha cooked in oil, wrapped around paneer tikka, onion and chutney",
+    494: "Wings marinated in curd, spices and a little oil, grilled; edible weight",
+    496: "Minced mutton with spices on a skewer, grilled and brushed with a little oil",
+    497: "Leavened maida flatbread with a little oil in it, cooked on tawa or tandoor",
+    504: "Vegetables cooked with moong dal and coconut, with a small tadka",
+    507: "Grilled paneer in spiced onion-tomato-cream gravy made with oil",
+    509: "Baked rice-lentil batter cake with lauki and sesame, made with oil",
+    511: "Wheat dumplings simmered in sweet-sour toor dal with a small tadka",
+    # ...and these are eaten without any, so there's nothing to ask.
+    281: "Fresh coriander, mint, green chilli and lemon",
+    286: "Steamed moong sprouts tossed with onion, tomato, cucumber and lemon",
+    287: "Boiled kala chana with chopped onion, tomato, cucumber and lemon",
+    292: "Home curd whisked with grated cucumber, tomato and roasted jeera",
+}
+
+# Names that belong to another food: to one of the new dishes, or, for a
+# vegetable's plain name, to the dish people cook of it. "Bhindi" with a meal
+# is bhindi masala, not raw okra.
+_NAMES_MOVED: dict[int, str] = {
+    23: "vrat ke chawal",
+    56: "gosht",
+    71: "keerai; palak",
+    72: "methi bhaji",
+    73: "gobhi; gobi",
+    74: "band gobhi",
+    76: "bhindi; bhendi",
+    77: "baingan",
+    78: "lauki; ghiya; dudhi",
+    79: "tori; turai",
+    80: "karela",
+    82: "beans; farasbi",
+    83: "mushroom",
+    85: "kaddu; sitaphal sabzi",
+    87: "kacha kela",
+    150: "masala bhat",
+    157: "sambar sadam",
+    209: "sukhe aloo",
+    220: "parwal aloo; kundru sabzi",
+    224: "gawar phali",
+    247: "pepper chicken dry",
+    252: "macher jhol",
+    255: "kosha mangsho",
+    268: "mysore masala dosa",
+    326: "boondi ladoo; motichoor ladoo",
+    402: "bread jam",
+    417: "maa ki dal",
+    423: "batata bhaji",
+    435: "veg frankie",
+    462: "imarti",
+    499: "puttu kadala",
+}
+
+# More names people type for foods already here.
+_MORE_NAMES: dict[int, str] = {
+    50: "masala chaas; neer mor",
+    64: "shakarkandi chaat",
+    65: "onion salad; laccha pyaz",
+    84: "roasted corn; corn on the cob",
+    123: "khamiri roti",
+    135: "patta gobhi paratha",
+    141: "ceylon parotta; pudina paratha",
+    146: "chur chur naan",
+    149: "bagara rice",
+    153: "soya biryani",
+    165: "hyderabadi biryani; lucknowi biryani; kolkata biryani; dum biryani",
+    177: "dal bukhara; dal maharani",
+    178: "moong masoor dal",
+    186: "dal rice",
+    207: "aloo gobhi ki sabzi; aloo gobi masala; gobi aloo",
+    208: "aloo mutter; aloo matar ki sabzi",
+    214: "bhindi ki sabzi; bhindi do pyaza; okra",
+    215: "ringan no olo",
+    216: "baingan ki sabzi",
+    217: "ghiya ki sabzi; lauki tamatar",
+    219: "nenua; gilki; torai",
+    222: "patta gobhi; patta gobhi ki sabzi; bandh gobhi; cabbage sabzi",
+    223: "sabzi; sabji; mix vegetable",
+    225: "mushroom ki sabzi; kadai mushroom",
+    227: "gatte ki kadhi; gatte ki sabzi",
+    229: "bagara baingan; bharli vangi",
+    245: "hariyali tikka",
+    246: "chicken curry; chicken masala; chicken gravy",
+    247: "chicken kosha; bhuna chicken; achari chicken",
+    252: "kerala fish curry; meen curry",
+    255: "mutton do pyaza; mutton masala",
+    257: "aloo poha",
+    264: "thatte idli; kanchipuram idli",
+    265: "oats idli",
+    279: "oats dosa",
+    292: "onion raita; lauki raita; pudina raita; aloo raita; kheera raita; mix raita; bathua raita; pachadi",
+    297: "aloo samosa",
+    298: "palak pakora",
+    313: "coffee; nescafe",
+    317: "shikanji; lime soda",
+    325: "pantua; langcha",
+    395: "sev; ratlami sev",
+    397: "chips",
+    403: "nimbu achar; mirchi achar; garlic pickle",
+    423: "aloor torkari",
+    424: "gobhi ki sabzi; gobhi masala",
+    425: "gajar ki sabzi",
+    426: "arbi ki sabzi",
+    427: "echor",
+    428: "kumhra",
+    446: "veg pizza; paneer pizza",
+    453: "namak pare; nimki",
+    463: "rajbhog",
+    467: "khoya barfi; pista barfi",
+    473: "mathura peda; dharwad peda; palkova",
+    510: "gathiya; ganthiya",
+    517: "lonavala chikki",
+}
+
+
+# The food meant by a plain word: "dal" at home is toor dal with a tadka, and
+# "tea" is chai with milk.
+_PLAIN_WORDS: dict[int, str] = {
+    44: "milk; doodh",
+    61: "ghee",
+    117: "sugar",
+    132: "paratha; parantha",
+    142: "poori",
+    144: "naan; nan",
+    147: "rice; chawal; white rice; steamed rice",
+    150: "pulao; veg pulao",
+    154: "khichdi",
+    169: "dal; daal; dal tadka; toor dal",
+    172: "moong dal",
+    174: "masoor dal",
+    176: "chana dal",
+    180: "huli",
+    183: "kadhi; kadhi pakora",
+    184: "rajma",
+    190: "kala chana",
+    214: "bhindi; bhendi",
+    215: "baingan",
+    217: "lauki; ghiya; dudhi",
+    219: "tori; turai",
+    221: "karela",
+    222: "band gobhi",
+    224: "beans; farasbi",
+    225: "mushroom; matar mushroom",
+    233: "kacha kela",
+    252: "fish",
+    255: "mutton; gosht",
+    257: "poha",
+    258: "upma",
+    267: "dosa; plain dosa",
+    273: "uttapam",
+    275: "vada; vadai",
+    281: "chutney; green chutney",
+    283: "tomato chutney; tamatar ki chutney",
+    291: "salad",
+    293: "raita",
+    298: "pakora; pakoda; bhajiya",
+    305: "sandwich; veg sandwich",
+    309: "maggi",
+    311: "chai; tea; milk tea; doodh wali chai",
+    318: "lassi",
+    322: "kheer; payasam",
+    323: "halwa; suji halwa",
+    326: "ladoo; laddu",
+    337: "cheese; cheese slice",
+    339: "butter",
+    351: "whey; whey protein; protein",
+    383: "bread; white bread",
+    384: "pav; ladi pav",
+    385: "papad",
+    389: "biscuit; biscuits",
+    402: "jam",
+    403: "pickle; achar",
+    424: "gobhi; gobi",
+    428: "kaddu",
+    440: "noodles",
+    447: "burger",
+    451: "pasta",
+    476: "juice",
+    479: "kesar milk; kesar doodh",
+    489: "cream; malai; fresh cream",
+}
+
+
+def _more_dishes_fixes() -> list[dict[str, object]]:
+    """The changes above, one for each food, numbered on from 592."""
+    fixes = {int(fix["food"]): dict(fix) for fix in _EGGS}  # type: ignore[call-overload]
+    for number, note in _OIL_NOTES.items():
+        fixes.setdefault(number, {"food": number})["assumption"] = note
+    for number, names in _NAMES_MOVED.items():
+        fixes.setdefault(number, {"food": number})["drop"] = names.split("; ")
+    for more in (_MORE_NAMES, _PLAIN_WORDS):
+        for number, names in more.items():
+            fix = fixes.setdefault(number, {"food": number})
+            fix["add"] = [*fix.get("add", []), *names.split("; ")]  # type: ignore[misc]
+    return [{**fixes[number], "seq": 593 + i} for i, number in enumerate(sorted(fixes))]
+
+
+MORE_DISHES_FIXES = _more_dishes_fixes()
+LATER_FIXES += MORE_DISHES_FIXES
+
+# MORE_DISHES_MIGRATION, second part: the foods in dish_recipes.py, numbered
+# on from the last food and the last change.
+MORE_DISHES_FIRST_ID = 528
+MORE_DISHES_FIRST_SEQ = 593 + len(MORE_DISHES_FIXES)
+MORE_DISHES_MIGRATION = "20261224120000_more_dishes.sql"
+
 
 def _mix(parts: list[tuple[str, float]]) -> tuple[float, float, float, float]:
     """Per 100 g of a plate made of cooked dishes, by weight: kcal, protein,
@@ -782,6 +1072,9 @@ ADDED_FOODS: list[tuple] = [
 ]
 
 
+_MACROS = ("kcal_per_100g", "protein_g_per_100g", "carbs_g_per_100g", "fat_g_per_100g")
+
+
 def main() -> None:
     all_rows = RAW_STAPLES + COOKED_DISHES + PACKAGED_STAPLES
     print(
@@ -852,6 +1145,32 @@ def main() -> None:
             }
         )
 
+    # The dishes written as recipes, some of them made of foods above.
+    known = {
+        number: tuple(row[key] for key in _MACROS)
+        for number, row in enumerate(catalogue, start=1)
+    }
+    assert len(catalogue) == MORE_DISHES_FIRST_ID - 1
+    for offset, row in enumerate(dish_recipes.rows(known)):  # type: ignore[arg-type]
+        name, aliases, kcal, pro, carb, fat, portions, assumption, source = row
+        assert name not in seen_names, f"Duplicate food name: {name}"
+        seen_names.add(name)
+        catalogue.append(
+            {
+                "id": f"019a9000-0000-7000-8000-{MORE_DISHES_FIRST_ID + offset:012x}",
+                "name": name,
+                "aliases": aliases,
+                "kcal_per_100g": round(float(kcal), 1),
+                "protein_g_per_100g": round(float(pro), 1),
+                "carbs_g_per_100g": round(float(carb), 1),
+                "fat_g_per_100g": round(float(fat), 1),
+                "portions": portions,
+                "assumption": assumption,
+                "source": source,
+                "seq": MORE_DISHES_FIRST_SEQ + offset,
+            }
+        )
+
     # The fixes come last: some are to added foods. Each food is found by
     # the number at the end of its id, which is also its place in the list.
     seqs = [int(fix["seq"]) for fix in LATER_FIXES]
@@ -860,7 +1179,24 @@ def main() -> None:
         number = int(fix.get("food", fix.get("seed_seq", 0)))
         row = catalogue[number - 1]
         assert str(row["id"]).endswith(f"{number:012x}"), f"No food {number}"
-        row.update({k: v for k, v in fix.items() if k not in ("seed_seq", "food")})
+        row.update({k: v for k, v in fix.items() if k not in ("seed_seq", "food", "add", "drop")})
+        drop, add = fix.get("drop", []), fix.get("add", [])
+        assert set(drop) <= set(row["aliases"]), f"Nothing to take off {row['name']}"
+        assert not set(add) & set(row["aliases"]), f"Already on {row['name']}"
+        row["aliases"] = [a for a in row["aliases"] if a not in drop] + list(add)
+        assert len(row["aliases"]) <= 20, f"Too many names for {row['name']}"
+
+    # A new dish's names, and the ones added now, are on no other food.
+    owners: dict[str, set[str]] = {}
+    for row in catalogue:
+        for name in {row["name"].lower(), *(a.lower() for a in row["aliases"])}:
+            owners.setdefault(name, set()).add(row["name"])
+    for row in catalogue[MORE_DISHES_FIRST_ID - 1 :]:
+        for name in {row["name"].lower(), *(a.lower() for a in row["aliases"])}:
+            assert len(owners[name]) == 1, f"{name!r} is on {owners[name]}"
+    for fix in MORE_DISHES_FIXES:
+        for name in fix.get("add", []):  # type: ignore[attr-defined]
+            assert len(owners[name]) == 1, f"{name!r} is on {owners[name]}"
 
     JSON_OUT.parent.mkdir(parents=True, exist_ok=True)
     JSON_OUT.write_text(
