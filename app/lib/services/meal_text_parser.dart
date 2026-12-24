@@ -4,6 +4,7 @@ import 'package:aurafit/core/config.dart';
 import 'package:aurafit/data/food_repository.dart';
 import 'package:aurafit/data/supabase_start.dart';
 import 'package:aurafit/models/options.dart';
+import 'package:aurafit/services/food_match.dart';
 import 'package:aurafit/services/rounding.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
@@ -304,15 +305,12 @@ class MealTextParser {
       rethrow;
     }
 
-    final catalogue = await _foods.allFoods();
-    return [for (final item in rawItems) _matchOrEstimate(item, catalogue)];
+    final matcher = FoodMatcher.of(await _foods.allFoods());
+    return [for (final item in rawItems) _matchOrEstimate(item, matcher)];
   }
 
-  ParsedMealDraft _matchOrEstimate(
-    RawAiMealItem item,
-    List<FoodItem> catalogue,
-  ) {
-    final match = _bestCatalogueMatch(item, catalogue);
+  ParsedMealDraft _matchOrEstimate(RawAiMealItem item, FoodMatcher matcher) {
+    final match = _match(item, matcher);
     if (match != null) {
       final (unit, count) = _resolvePortion(match, item);
       final calc = match.calculate(
@@ -351,141 +349,36 @@ class MealTextParser {
     );
   }
 
-  static FoodItem? _bestCatalogueMatch(
-    RawAiMealItem item,
-    List<FoodItem> catalogue,
-  ) {
-    final queries = [
-      if (item.searchQuery.isNotEmpty) item.searchQuery.toLowerCase(),
-      if (item.name.isNotEmpty) item.name.toLowerCase(),
-    ];
-    for (final q in queries) {
-      final qWords = _words(q);
-      if (qWords.isEmpty) continue;
-
-      FoodItem? best;
-      var bestRank = 999;
-
-      for (final food in catalogue) {
-        final nameLower = food.name.toLowerCase();
-        final aliasesLower = [for (final a in food.aliases) a.toLowerCase()];
-        if (nameLower == q || aliasesLower.contains(q)) {
-          return food;
-        }
-        final allTextWords = <String>{
-          ..._words(nameLower),
-          for (final a in aliasesLower) ..._words(a),
-        };
-        if (qWords.every(allTextWords.contains)) {
-          final rank = nameLower.startsWith(q)
-              ? 1
-              : aliasesLower.any((a) => a.startsWith(q))
-              ? 2
-              : 3 + food.name.length;
-          if (rank < bestRank) {
-            bestRank = rank;
-            best = food;
-          }
-        }
-      }
-      if (best != null) return best;
+  /// The verified food [item] is, by the AI's short name for it and then its
+  /// full one.
+  static FoodItem? _match(RawAiMealItem item, FoodMatcher matcher) {
+    final kcalPer100g = item.estimatedGrams > 0
+        ? item.kcal / item.estimatedGrams * 100
+        : null;
+    for (final said in [item.searchQuery, item.name]) {
+      final food = matcher.find(
+        said,
+        unit: item.unit,
+        kcalPer100g: kcalPer100g,
+      );
+      if (food != null) return food;
     }
     return null;
   }
 
   static (String, double) _resolvePortion(FoodItem food, RawAiMealItem item) {
-    final u = item.unit.toLowerCase();
     final qty = item.quantity > 0 ? item.quantity : 1.0;
-
-    if (u == 'g' || u == 'gram' || u == 'grams' || u == 'ml') {
+    if (saysWeight(item.unit)) {
       final grams = qty > 5 ? qty : item.estimatedGrams;
       return ('g', grams.clamp(1.0, 5000.0));
     }
-
-    // A unit said plainly, like "paratha", is the medium one when the food
-    // comes in sizes.
-    final matches = [
-      for (final p in food.portions)
-        if (p.unit != 'g' &&
-            (p.unit.toLowerCase() == u ||
-                p.unit.toLowerCase().contains(u) ||
-                u.contains(p.unit.toLowerCase())))
-          p,
-    ];
-    if (matches.isNotEmpty) {
-      final medium = matches.where((p) => p.unit.startsWith('medium '));
-      return ((medium.isEmpty ? matches.first : medium.first).unit, qty);
+    final each = item.estimatedGrams > 0 ? item.estimatedGrams / qty : null;
+    if (portionCalled(food, item.unit, gramsEach: each) case final portion?) {
+      return (portion.unit, qty);
     }
-
-    // Synonym mapping for household Indian units. "medium" finds the usual
-    // size of a bread or snack counted by its own name.
-    const synonyms = <String, List<String>>{
-      'bowl': ['katori', 'bowl'],
-      'katori': ['katori', 'bowl'],
-      'piece': [
-        'piece',
-        'medium',
-        'egg',
-        'idli',
-        'vada',
-        'chilla',
-        'dosa',
-        'fillet',
-        'breast',
-        'slice',
-      ],
-      'roti': ['roti', 'chapati', 'medium', 'piece'],
-      'chapati': ['chapati', 'roti', 'medium', 'piece'],
-      'phulka': ['roti', 'chapati', 'medium', 'piece'],
-      'paratha': ['paratha', 'medium', 'piece'],
-      'egg': ['egg', 'piece'],
-      'white': ['egg white'],
-      'cup': ['cup', 'glass', 'katori'],
-      'glass': ['glass', 'cup'],
-    };
-    final candidates = synonyms[u] ?? const [];
-    for (final candidate in candidates) {
-      for (final p in food.portions) {
-        if (p.unit.toLowerCase().contains(candidate) && p.unit != 'g') {
-          return (p.unit, qty);
-        }
-      }
-    }
-    // "1 piece" of something counted by its own name, like a gulab jamun:
-    // the first unit that isn't a measure.
-    if (u == 'piece' || u == 'pieces' || u == 'pc') {
-      const measures = ['katori', 'bowl', 'plate', 'cup', 'glass', 'tbsp'];
-      for (final p in food.portions) {
-        final pu = p.unit.toLowerCase();
-        if (pu != 'g' && !pu.contains('tsp') && !measures.any(pu.contains)) {
-          return (p.unit, qty);
-        }
-      }
-    }
-
     if (item.estimatedGrams > 0) {
       return ('g', item.estimatedGrams.clamp(1.0, 5000.0));
     }
-    final firstNamed = food.portions.first;
-    return (firstNamed.unit, qty);
+    return (food.portions.first.unit, qty);
   }
-
-  static List<String> _words(String text) => text
-      .split(RegExp(r'[^a-z0-9]+'))
-      .where((w) => w.length >= 2 && !_stopWords.contains(w))
-      .toList();
-
-  static const _stopWords = {
-    'with',
-    'without',
-    'and',
-    'aur',
-    'ke',
-    'ka',
-    'ki',
-    'saath',
-    'no',
-    'home',
-    'style',
-  };
 }
