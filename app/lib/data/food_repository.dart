@@ -79,6 +79,9 @@ class FoodItem {
     );
   }
 
+  /// Whether the logger asks how much oil it had.
+  bool get hasOilChoice => asksForOil(assumption: assumption, source: source);
+
   OilLevel get defaultOil =>
       defaultOilLevel(assumption: assumption, source: source);
 

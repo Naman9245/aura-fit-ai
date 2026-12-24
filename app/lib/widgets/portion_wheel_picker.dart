@@ -254,6 +254,12 @@ String unitWords(String unit) {
   return own[unit] ?? unit;
 }
 
+/// A food's note in the same words: "1 tsp oil per small bowl".
+String noteWords(String note) => note
+    .replaceAll('small katori', 'mini bowl')
+    .replaceAll('/katori', ' per small bowl')
+    .replaceAll('katori', 'small bowl');
+
 /// An amount and its unit, read naturally: "1 small bowl", "2 medium
 /// parathas", "2 eggs + gravy", "2 omelettes (2 eggs)", "150 g".
 String portionLabel(double count, String unit) {
@@ -290,6 +296,7 @@ String _pluralWord(String word) {
   // Said the same for one or many, in the kitchen and on menus.
   const same = {
     'pav',
+    'fish',
     'dosa',
     'tbsp',
     'tsp',
@@ -299,6 +306,7 @@ String _pluralWord(String word) {
     'dry',
     'juice',
   };
+  if (same.contains(word)) return word;
   if (word == 'half') return 'halves';
   if (word.endsWith('ss') ||
       word.endsWith('potato') ||
@@ -307,7 +315,7 @@ String _pluralWord(String word) {
       word.endsWith('x')) {
     return '${word}es';
   }
-  if (same.contains(word) || word.endsWith('s')) return word;
+  if (word.endsWith('s')) return word;
   return '${word}s';
 }
 

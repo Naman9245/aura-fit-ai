@@ -72,15 +72,13 @@ class LogMealArgs {
   return (unit: first, count: first == 'g' ? 100 : 1, oil: food.defaultOil);
 }
 
-/// A food that has cooking oil to choose: dishes worked out by recipe.
-bool hasCookingOil(FoodItem food) => food.source == 'recipe';
-
 /// Something added while the logger is open: saved already, with its undo.
 @immutable
 class _Added {
   const _Added({
     required this.foodId,
     required this.name,
+    required this.unit,
     required this.kcal,
     required this.proteinG,
     required this.undo,
@@ -88,6 +86,7 @@ class _Added {
 
   final String? foodId;
   final String name;
+  final String? unit;
   final double kcal;
   final double proteinG;
   final UndoAction undo;
@@ -222,7 +221,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
   /// Adds [food] in one tap, as it starts.
   Future<void> _quickAdd(FoodItem food) {
     final start = _startOf(food);
-    final oil = hasCookingOil(food) ? start.oil : null;
+    final oil = food.hasOilChoice ? start.oil : null;
     final calc = food.calculate(
       unit: start.unit,
       count: start.count,
@@ -258,6 +257,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
         _Added(
           foodId: entry.foodId,
           name: entry.name,
+          unit: entry.portionUnit,
           kcal: entry.kcal,
           proteinG: entry.proteinG,
           undo: undo,
@@ -1201,7 +1201,7 @@ class _DraftItemCardState extends State<_DraftItemCard> {
           if (draft.portionUnit != 'g') const FoodPortion(unit: 'g', grams: 1),
         ];
     final showOil =
-        draft.matchedFood == null || draft.matchedFood!.source == 'recipe';
+        draft.matchedFood == null || draft.matchedFood!.hasOilChoice;
     final amount = portionLabel(draft.portionCount, draft.portionUnit);
 
     return AuraCard(
@@ -1455,7 +1455,7 @@ class _FoodPortionSheetState extends ConsumerState<_FoodPortionSheet> {
   late OilLevel _oil;
   double _count = 1;
 
-  bool get _hasCookingOil => hasCookingOil(widget.food);
+  bool get _hasCookingOil => widget.food.hasOilChoice;
 
   @override
   void initState() {
@@ -1481,7 +1481,7 @@ class _FoodPortionSheetState extends ConsumerState<_FoodPortionSheet> {
         if (widget.food.assumption.isNotEmpty) ...[
           const SizedBox(height: 3),
           Text(
-            'Assumes: ${widget.food.assumption}',
+            'Assumes: ${noteWords(widget.food.assumption)}',
             style: AuraType.body(14, height: 1.3, color: AuraColors.soft),
           ),
         ],
@@ -1713,7 +1713,7 @@ class _EditMealEntrySheetState extends ConsumerState<_EditMealEntrySheet> {
 
   bool get _hasCookingOil {
     final food = _food;
-    if (food != null) return food.source == 'recipe';
+    if (food != null) return food.hasOilChoice;
     return widget.entry.oilLevel != null;
   }
 
@@ -1874,13 +1874,15 @@ class _FoodRow extends StatelessWidget {
     final preview = food.calculate(
       unit: start.unit,
       count: start.count,
-      oilLevel: hasCookingOil(food) ? start.oil : null,
+      oilLevel: food.hasOilChoice ? start.oil : null,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AuraRow(
-          leading: IconSquare(foodIcon(food.name)),
+          leading: IconSquare(
+            foodIcon(food.name, unit: food.portions.first.unit),
+          ),
           title: food.name,
           subtitle:
               '${portionLabel(start.count, start.unit)} · '
@@ -2039,7 +2041,7 @@ class _TraySheetState extends State<_TraySheet> {
         ),
       for (final added in widget.tray)
         AuraRow(
-          leading: IconSquare(foodIcon(added.name)),
+          leading: IconSquare(foodIcon(added.name, unit: added.unit)),
           title: added.name,
           subtitle:
               '${formatWhole(added.kcal.round())} kcal · '

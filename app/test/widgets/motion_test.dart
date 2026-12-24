@@ -125,6 +125,8 @@ void main() {
     expect(portionLabel(1, 'medium paratha'), '1 medium paratha');
     expect(portionLabel(2, 'medium paratha'), '2 medium parathas');
     expect(portionLabel(3, 'small roti'), '3 small rotis');
+    expect(portionLabel(2, 'fish'), '2 fish');
+    expect(portionLabel(2, 'plate (2 idlis)'), '2 plates (2 idlis)');
     expect(portionLabel(2, 'small katori'), '2 mini bowls');
     expect(portionLabel(2, 'katori chopped'), '2 small bowls (chopped)');
     expect(portionLabel(2, 'medium piece + gravy'), '2 medium pieces + gravy');
@@ -133,5 +135,14 @@ void main() {
     expect(portionLabel(2, 'vada pav'), '2 vada pav');
     expect(portionLabel(2, 'bunch'), '2 bunches');
     expect(portionLabel(150, 'g'), '150 g');
+  });
+
+  test('a food’s note says small bowl, not katori', () {
+    expect(
+      noteWords('Potato with 1.5 tsp oil per katori'),
+      'Potato with 1.5 tsp oil per small bowl',
+    );
+    expect(noteWords('1 tsp oil/katori'), '1 tsp oil per small bowl');
+    expect(noteWords('A small katori of chutney'), 'A mini bowl of chutney');
   });
 }

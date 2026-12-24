@@ -654,7 +654,7 @@ NextMealPlan? suggestMeals({
       return;
     }
     final (food, dish) = resolved[i];
-    final oil = food.source == 'recipe'
+    final oil = food.hasOilChoice
         ? (lastPortions[food.id]?.oil ?? food.defaultOil)
         : null;
     for (final count in dish.counts) {
