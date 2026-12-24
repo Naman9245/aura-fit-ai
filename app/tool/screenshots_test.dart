@@ -345,7 +345,7 @@ void main() {
         await _tap(tester, 'AI');
         await tester.enterText(
           find.byType(TextField).first,
-          '2 toast, 1 bowl of lentils, special curry',
+          '2 rotis, 1 bowl of dal, special curry',
         );
         await _tap(tester, 'Read it');
         await _shot(tester, '39_check$suffix');
@@ -814,21 +814,21 @@ class _Reader implements MealParseRemote {
   @override
   Future<List<RawAiMealItem>> parseText(String text) async => const [
     RawAiMealItem(
-      name: 'Toast',
-      searchQuery: 'whole wheat bread',
+      name: 'Roti',
+      searchQuery: 'roti',
       quantity: 2,
-      unit: 'slice',
+      unit: 'piece',
       oilLevel: OilLevel.low,
-      estimatedGrams: 60,
-      kcal: 150,
-      proteinG: 6,
-      carbsG: 28,
+      estimatedGrams: 80,
+      kcal: 200,
+      proteinG: 7,
+      carbsG: 40,
       fatG: 1.6,
       confidence: ParseConfidence.high,
     ),
     RawAiMealItem(
-      name: 'Lentils',
-      searchQuery: 'moong dal',
+      name: 'Dal',
+      searchQuery: 'toor dal tadka',
       quantity: 1,
       unit: 'katori',
       oilLevel: OilLevel.home,
