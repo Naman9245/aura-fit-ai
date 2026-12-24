@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/data/log_repository.dart';
+import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/nutrition/log_meal_screen.dart';
 import 'package:aurafit/services/today.dart';
 import 'package:aurafit/widgets/buddy_host.dart';
@@ -44,6 +45,17 @@ class DaySwitch extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final today = ref.watch(todayProvider);
+    // Yesterday is read as soon as today is in, ready for the tap. Until a
+    // day has been read it looks empty, so every number would set off for
+    // that first and then turn round.
+    if (ref.watch(daySummaryProvider(today)).hasValue) {
+      final yesterday = DateTime(today.year, today.month, today.day - 1);
+      ref
+        ..watch(daySummaryProvider(yesterday))
+        ..watch(sevenDayAverageProvider(yesterday))
+        ..watch(weekWorkoutsProvider(yesterday));
+    }
     return AuraSeg<bool>(
       options: const {true: 'Yesterday', false: 'Today'},
       selected: !isToday,
