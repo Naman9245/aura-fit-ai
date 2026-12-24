@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/sync/sync_remote.dart';
@@ -8,6 +9,8 @@ import 'package:aurafit/services/oil.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
+
+part 'food_search.dart';
 
 /// One named portion of a food, such as 1 katori = 150 g or 1 piece = 30 g.
 @immutable
@@ -120,6 +123,7 @@ class FoodRepository {
   List<FoodItem>? _bundledCache;
   int _maxBundledSeq = 0;
   List<FoodItem>? _cache;
+  FoodSearch? _search;
   Future<void>? _seeding;
 
   Future<List<FoodItem>> _loadBundled() async {
@@ -235,44 +239,14 @@ class FoodRepository {
     return null;
   }
 
-  /// Searches names and Hindi / Hinglish aliases in memory (< 10 ms for 500+
-  /// dishes). Exact and prefix matches rank ahead of word and substring hits.
+  /// The foods [query] could mean, the likeliest first: see [FoodSearch].
   Future<List<FoodItem>> search(String query, {int limit = 30}) async {
     final all = await allFoods();
-    final trimmed = query.trim().toLowerCase();
-    if (trimmed.isEmpty) return all.take(limit).toList();
-
-    final tokens = trimmed
-        .split(RegExp(r'\s+'))
-        .where((t) => t.isNotEmpty)
-        .toList();
-
-    final folded = foldSpelling(trimmed);
-    // "makke di roti": the little joining words don't have to match.
-    final foldedTokens = [
-      for (final t in folded.split(' '))
-        if (t.isNotEmpty && !_fillers.contains(t)) t,
-    ];
-    final scored = <(int, FoodItem)>[];
-    for (final food in all) {
-      final score = _scoreFood(food, trimmed, tokens, folded, foldedTokens);
-      if (score != null) scored.add((score, food));
+    var search = _search;
+    if (search == null || !identical(search.foods, all)) {
+      search = _search = FoodSearch(all);
     }
-    // Few matches: perhaps a typo, like "chiken" or "panir tika". Only then
-    // look for near misses, so ordinary searches stay quick.
-    if (scored.length < 5 && foldedTokens.isNotEmpty) {
-      final found = {for (final (_, food) in scored) food};
-      for (final food in all) {
-        if (!found.contains(food) && _nearMiss(food, foldedTokens)) {
-          scored.add((9, food));
-        }
-      }
-    }
-    scored.sort((a, b) {
-      final byScore = a.$1.compareTo(b.$1);
-      return byScore != 0 ? byScore : a.$2.name.compareTo(b.$2.name);
-    });
-    return [for (final entry in scored.take(limit)) entry.$2];
+    return search.find(query).take(limit).toList();
   }
 
   /// Pulls any catalogue additions or edits after the phone's `foods` cursor.
@@ -323,130 +297,6 @@ class FoodRepository {
       _cache = null;
       if (rows.length < batchSize) break;
     }
-  }
-
-  static int? _scoreFood(
-    FoodItem food,
-    String fullQuery,
-    List<String> tokens,
-    String foldedQuery,
-    List<String> foldedTokens,
-  ) {
-    final (:name, :aliases, :haystack) = _lowered[food] ??= (
-      name: food.name.toLowerCase(),
-      aliases: [for (final a in food.aliases) a.toLowerCase()],
-      haystack: [food.name, ...food.aliases].join(' ').toLowerCase(),
-    );
-
-    for (final token in tokens) {
-      if (!haystack.contains(token)) {
-        return _scoreLoosely(food, foldedQuery, foldedTokens);
-      }
-    }
-    if (name == fullQuery || aliases.contains(fullQuery)) return 0;
-    if (name.startsWith(fullQuery)) return 1;
-    if (aliases.any((a) => a.startsWith(fullQuery))) return 2;
-    if (name.split(RegExp(r'[\s()/,-]+')).any((w) => w.startsWith(fullQuery))) {
-      return 3;
-    }
-    // "chicken curry" in "Home-Style Chicken Curry".
-    if (name.contains(fullQuery)) return 4;
-    if (aliases.any(
-      (a) => a.split(RegExp(r'[\s()/,-]+')).any((w) => w.startsWith(fullQuery)),
-    )) {
-      return 5;
-    }
-    return 6;
-  }
-
-  // Each food's name, aliases and both together in lower case, worked out
-  // once rather than on every key pressed.
-  static final _lowered =
-      Expando<({String name, List<String> aliases, String haystack})>();
-
-  /// Joining words, folded: ki, ka, ke, di, da, de, wala, aur, with...
-  static final _fillers = {
-    for (final word in [
-      'ki',
-      'ka',
-      'ke',
-      'di',
-      'da',
-      'de',
-      'ni',
-      'na',
-      'wala',
-      'wali',
-      'wale',
-      'aur',
-      'and',
-      'with',
-      'of',
-      'the',
-      'a',
-      'in',
-    ])
-      foldSpelling(word),
-  };
-
-  // Each food's folded words, worked out once.
-  static final _foldedWords = Expando<List<String>>();
-
-  /// Every word typed is in the food's name or aliases with a letter or two
-  /// wrong: one in a short word, two in a long one. The first letter must
-  /// match, which is how people mistype, and keeps this quick.
-  static bool _nearMiss(FoodItem food, List<String> tokens) {
-    final words = _foldedWords[food] ??= [
-      for (final w in foldSpelling(
-        [food.name, ...food.aliases].join(' '),
-      ).split(' '))
-        if (w.isNotEmpty) w,
-    ];
-    for (final token in tokens) {
-      final allowed = token.length >= 7 ? 2 : (token.length >= 4 ? 1 : 0);
-      var hit = false;
-      for (final word in words) {
-        if (word.startsWith(token)) {
-          hit = true;
-          break;
-        }
-        if (allowed == 0 || word[0] != token[0]) continue;
-        // The whole word, or its start while the word is still being typed.
-        final start = word.length > token.length + allowed
-            ? word.substring(0, token.length)
-            : word;
-        if ((start.length - token.length).abs() > allowed) continue;
-        if (editDistance(token, start, allowed) <= allowed) {
-          hit = true;
-          break;
-        }
-      }
-      if (!hit) return false;
-    }
-    return true;
-  }
-
-  // Each food's name, and its name and aliases, with the spelling folded,
-  // worked out once.
-  static final _foldedName = Expando<String>();
-  static final _foldedAll = Expando<String>();
-
-  /// A match only once spelling is folded, like "parantha" for "paratha":
-  /// after every exact match.
-  static int? _scoreLoosely(
-    FoodItem food,
-    String foldedQuery,
-    List<String> foldedTokens,
-  ) {
-    if (foldedTokens.isEmpty) return null;
-    final haystack = _foldedAll[food] ??= foldSpelling(
-      [food.name, ...food.aliases].join(' '),
-    );
-    for (final token in foldedTokens) {
-      if (!haystack.contains(token)) return null;
-    }
-    final name = _foldedName[food] ??= foldSpelling(food.name);
-    return name.startsWith(foldedQuery) ? 7 : 8;
   }
 }
 
