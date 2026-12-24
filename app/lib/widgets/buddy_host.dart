@@ -25,7 +25,7 @@ abstract interface class StageGuest {
   /// In if he should be here, out if he shouldn't.
   void settle();
 
-  /// Where his mouth is on the screen.
+  /// Where his mouth is on the screen. Null once he's gone from it.
   Offset? get mouth;
 }
 
@@ -93,11 +93,14 @@ abstract final class StageHand {
     host.stage
       ..mood(Mouth.big, 1.2)
       ..buddy.squash(1.5);
+    // A swipe or the next page can take him away while it flies: then it goes
+    // on to where it last saw him.
+    var last = mouth;
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (context) => _Bite(
         from: start.center,
-        to: () => host.mouth ?? mouth,
+        to: () => last = host.mouth ?? last,
         drop: drop,
         onDone: () {
           entry
@@ -367,6 +370,7 @@ class _BuddyHostState extends State<BuddyHost> implements StageGuest {
 
   @override
   Offset? get mouth {
+    if (!mounted) return null;
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
     return box.localToGlobal(stage.mouthAt);
