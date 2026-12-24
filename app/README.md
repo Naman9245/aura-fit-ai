@@ -13,7 +13,8 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/data/sync/` | The sync engine: push dirty rows, pull by `seq`, per table |
 | `lib/data/profile_repository.dart` | Onboarding, goals, weigh-ins and the training setup |
 | `lib/data/log_repository.dart` | Meals, water, steps (typed and from the phone), saved meals |
-| `lib/data/food_repository.dart` | The food list and its search: spelling folded, near misses, catalogue sync |
+| `lib/data/food_repository.dart` | The food list and its sync with the server's |
+| `lib/data/food_search.dart` | Finding a food by what's typed: which name counts for how much, spelling folded, near misses |
 | `lib/data/workout_repository.dart` | Finished workouts and the sets done in them |
 | `lib/data/providers.dart` | The Riverpod providers the screens watch |
 | `lib/services/targets.dart` | The calorie maths, formulas v1 and v2, with the safe floor |
@@ -22,7 +23,8 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/services/today.dart` | Which day it is, for screens left open over midnight |
 | `lib/services/coach_rules.dart` | The calm feedback |
 | `lib/services/next_meal.dart` | The next meal: three everyday meals that fit what's left, by diet |
-| `lib/services/food_families.dart` | Eggs, chicken and paneer: their foods under headings, and which searches call them up |
+| `lib/services/egg.dart` | The one Egg page's rules: the ways an egg is made, what a search asks of it, the last one had, and what it adds to the diary |
+| `lib/services/food_families.dart` | Chicken and paneer: their foods under headings, and which searches call them up |
 | `lib/services/dish_builder.dart` | Building an omelette, chicken or paneer from what went in, and reading a built dish's name back |
 | `lib/services/home_widget.dart` | The bridge to the home-screen widget: today's numbers out, its taps in |
 | `lib/services/workouts.dart` | The 115 exercises, the weekly plans by place, experience and days, and the person's own changes (`Routine`) |
@@ -36,7 +38,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/features/shell/` | The four tabs (Today, Train, Food, Progress), the draggable tab pill and the Yesterday/Today switch they share |
 | `lib/features/today/` | Today: the calories left with Josh on them, today's goals, water, steps, protein, weight, the next meal; and their sheets |
 | `lib/features/food/` | Food: type a meal for AI, search, saved meals, quick add, and the day's meals to edit |
-| `lib/features/nutrition/` | The meal logger: search results, the portion wheel, oil, macros; the egg, chicken and paneer cards and builders (`log_meal_families.dart`) |
+| `lib/features/nutrition/` | The meal logger: search results, the portion wheel, oil, macros; the Egg page (`log_meal_egg.dart`); the chicken and paneer cards and builders (`log_meal_families.dart`) |
 | `lib/features/train/` | Train: the training setup, the week strip, the day's exercises, the workout screen, editing a workout and the exercise picker, steps |
 | `lib/features/progress/` | Progress: the road to day 60 (`road.dart`), what today still needs (`needs.dart`), the calendar with its bars (`calendar.dart`), the weight trend, and the streak (`streak.dart`: who's here, the handover, the streak you go for) |
 | `lib/widgets/buddy_host.dart` | Puts Josh or Jeet on a screen, with what he says beside him, and lets a sheet borrow him |
@@ -48,6 +50,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `android/app/src/main/kotlin/.../StepCounter.kt` | Play services' step recording, and the step sensor's readings every 15 minutes through WorkManager |
 | `android/app/proguard-rules.pro` | What R8 must keep in release builds (WorkManager's database) |
 | `tool/build_food_catalogue.py` | The food list: the seed, later fixes (`LATER_FIXES`) and added foods (`ADDED_FOODS`), written to `assets/foods.json` |
+| `tool/dish_recipes.py`, `dish_ingredients.py` | Dishes written as their recipes, and what each ingredient holds: a dish's numbers are worked out from these. Run the first to print every dish |
 | `tool/screenshots_test.dart` | Draws every screen, at normal and large text |
 | `tool/story_frames_test.dart` | Plays the opening, day 60 and the start of the app, frame by frame, to `build/story/` |
 | `tool/render_buddies_test.dart` | Draws Josh and Jeet in poses and through their scenes, to `build/buddies/` |
