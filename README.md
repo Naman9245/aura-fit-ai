@@ -466,7 +466,7 @@ The database checks run in CI. On a Supabase project, paste `supabase/tests/secu
 
 - **The website** still has the look, the photos and the food count from before Josh and Jeet.
 - **Phone steps** only count from the moment the permission is given, so the first day is partial.
-- **The server goes first** when a synced table gets a column: apply the migration before any build that sends it, or that table stops syncing (`20261226090000_steps_started_at` is the latest).
+- **The server goes first** when a synced table gets a column: apply the migration before any build that sends it, or that table stops syncing (`20261225194516_steps_started_at` is the latest).
 - **Older builds** can't read steps marked as counted by the phone. Every phone signed in to an account should run the latest build.
 - **Formula v2's numbers** (the BMI 30 blend, the deficit caps, the fat minimum) are built as the PRD proposed and still need confirming.
 - **`FoodRepository`** reads `assets/foods.json` from the working directory before the app bundle. That's test plumbing in production code; tests should pass the loader instead.
