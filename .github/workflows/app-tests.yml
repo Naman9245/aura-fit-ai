@@ -37,8 +37,10 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      # The handlers' tests, with fakes for Supabase; no secrets needed.
-      - run: deno test supabase/functions
+      # The handlers' tests, with fakes for Supabase; no secrets needed. The
+      # sign-in check runs in Supabase's own library, which looks at the
+      # environment as it loads.
+      - run: deno test --allow-env supabase/functions
 
   database:
     name: Supabase migrations and security
