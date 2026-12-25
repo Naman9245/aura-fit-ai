@@ -33,6 +33,10 @@ String syncLine(SyncStatus status, int waiting, DateTime now) {
   final changes = waiting == 1 ? '1 change' : '$waiting changes';
   return switch (status.phase) {
     SyncPhase.syncing => 'Saving to your account…',
+    // More than those is something new, on its way in a few seconds.
+    SyncPhase.synced when waiting > 0 && waiting <= status.refused =>
+      '$changes couldn’t be saved to your account. '
+          '${waiting == 1 ? 'It’s' : 'They’re'} only on this phone.',
     SyncPhase.synced when waiting > 0 => '$changes waiting to be saved',
     SyncPhase.synced => switch (status.lastSynced) {
       final at? => 'Everything is saved to your account, ${_ago(at, now)}',

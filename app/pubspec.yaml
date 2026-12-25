@@ -2,7 +2,7 @@ name: aurafit
 description: "AURA FIT AI: log a day of meals in under a minute, train with a plan, and get safe, personal targets."
 publish_to: 'none'
 
-version: 0.3.5+10
+version: 0.3.6+11
 
 environment:
   sdk: ^3.13.7

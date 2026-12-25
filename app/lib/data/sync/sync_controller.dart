@@ -30,12 +30,16 @@ enum SyncPhase {
 
 @immutable
 class SyncStatus {
-  const SyncStatus(this.phase, {this.lastSynced});
+  const SyncStatus(this.phase, {this.lastSynced, this.refused = 0});
 
   final SyncPhase phase;
 
   /// When the last sync finished, while the app has been open.
   final DateTime? lastSynced;
+
+  /// How many rows the last sync left here because the server won't take
+  /// them as they are. They go once they change.
+  final int refused;
 }
 
 /// The signed-in account's copy; null in a build without AURA's server.
@@ -65,12 +69,17 @@ final syncControllerProvider = NotifierProvider<SyncController, SyncStatus>(
 );
 
 /// Keeps the account's copy up to date: right after signing in, when the
-/// app opens or comes back, a few seconds after a change, again every 20 s
-/// while rows wait after a failed try, and on request. Never with no account.
+/// app opens or comes back, a few seconds after a change or after the sync
+/// it came in the middle of, again every 20 s while rows wait after a failed
+/// try, and on request. Never with no account.
 class SyncController extends Notifier<SyncStatus> {
   Timer? _soon;
   Future<SyncStatus>? _running;
   var _again = false;
+
+  /// Whether something may wait that the sync under way won't send: it was
+  /// changed here meanwhile, when its table may have gone already.
+  var _more = false;
   var _stopped = false;
   DateTime? _last;
 
@@ -91,7 +100,9 @@ class SyncController extends Notifier<SyncStatus> {
         .listen((count) {
           if (count == 0) {
             _soon?.cancel();
-          } else if (_running == null) {
+          } else if (_running != null) {
+            _more = true;
+          } else {
             _soon?.cancel();
             _soon = Timer(ref.read(syncSettleProvider), syncNow);
           }
@@ -118,11 +129,44 @@ class SyncController extends Notifier<SyncStatus> {
       _again = true;
       return running;
     }
-    return _running = _run(
-      as,
-      agreed: agreed,
-    ).whenComplete(() => _running = null);
+    return _running = _runToTheEnd(as, agreed: agreed);
   }
+
+  Future<SyncStatus> _runToTheEnd(Account? as, {required bool agreed}) async {
+    SyncStatus? status;
+    try {
+      return status = await _run(as, agreed: agreed);
+    } finally {
+      _running = null;
+      // At once: from here on, a change starts its own sync.
+      if (status != null) _carryOn(status.phase);
+    }
+  }
+
+  /// After a sync that ended in [phase], sends what still waits: a few
+  /// seconds on, or after a failed try, once the network's had a while.
+  void _carryOn(SyncPhase phase) {
+    final wait = switch (phase) {
+      SyncPhase.synced => syncSettleProvider,
+      SyncPhase.offline || SyncPhase.failed => syncRetryProvider,
+      _ => null,
+    };
+    if (!_more || wait == null || !ref.mounted || _stopped) return;
+    _soon?.cancel();
+    _soon = Timer(ref.read(wait), syncNow);
+  }
+
+  /// Looks at what waits after [engine]'s sync, and returns how many rows
+  /// the server won't take.
+  Future<int> _lookAfter(SyncEngine engine) async {
+    _more = false;
+    final left = await engine.left();
+    if (left.sendable > 0) _more = true;
+    return left.refused;
+  }
+
+  SyncEngine _engine(SyncRemote remote) =>
+      SyncEngine(ref.read(appDatabaseProvider), remote, refused: _refused);
 
   /// Waits for any sync under way, and starts no more until the account
   /// changes: signing out takes the data off the phone next.
@@ -143,22 +187,20 @@ class SyncController extends Notifier<SyncStatus> {
       return const SyncStatus(SyncPhase.off);
     }
     state = SyncStatus(SyncPhase.syncing, lastSynced: _last);
-    final db = ref.read(appDatabaseProvider);
+    final engine = _engine(remote);
     var phase = SyncPhase.synced;
+    var refused = 0;
     try {
       do {
         _again = false;
-        await SyncEngine(
-          db,
-          remote,
-          refused: _refused,
-        ).sync(account.id, email: account.email, agreed: agreed);
+        await engine.sync(account.id, email: account.email, agreed: agreed);
         // The shared catalogue, after the account's own rows. With no
         // 'foods' cursor yet (search reads the bundled file, so nothing
         // seeds one), syncCatalogue starts after the bundled copy's seq.
         if (ref.mounted && !_stopped) {
           await ref.read(foodRepositoryProvider).syncCatalogue(remote);
         }
+        refused = await _lookAfter(engine);
       } while (_again && ref.mounted && !_stopped);
       _last = clock.now();
     } on SyncException catch (error) {
@@ -173,15 +215,11 @@ class SyncController extends Notifier<SyncStatus> {
       phase = SyncPhase.failed;
       debugPrint('AURA sync: failed (${error.runtimeType})');
     }
-    final status = SyncStatus(phase, lastSynced: _last);
+    final status = SyncStatus(phase, lastSynced: _last, refused: refused);
     if (!ref.mounted) return status;
     state = status;
     if (phase == SyncPhase.offline || phase == SyncPhase.failed) {
-      final waiting = await SyncEngine.watchWaiting(db).first;
-      if (waiting > 0 && ref.mounted && !_stopped) {
-        _soon?.cancel();
-        _soon = Timer(ref.read(syncRetryProvider), syncNow);
-      }
+      await _lookAfter(engine);
     }
     return status;
   }

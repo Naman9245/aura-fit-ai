@@ -9,6 +9,7 @@ import 'package:aurafit/data/sync/sync_remote.dart';
 /// * an edit no newer than the row's is dropped, and comes back refused;
 /// * only one active goal, and one weigh-in a day, checked row by row as a
 ///   batch is written, so a batch that breaks it is refused whole;
+/// * a favourite meal's food needs its meal there first;
 /// * the profile is keyed by the account, so it has no id.
 class FakeSyncRemote implements SyncRemote {
   final _tables = <String, Map<String, Map<String, Object?>>>{};
@@ -30,6 +31,10 @@ class FakeSyncRemote implements SyncRemote {
   /// moment between this phone's fetch and send would.
   void Function(String table)? beforePush;
 
+  /// Runs once a push is written, before the phone hears of it: whatever the
+  /// person does on it meanwhile.
+  Future<void> Function(String table)? whilePushing;
+
   /// When true, the next push is written but its reply never reaches the
   /// phone, as when the network drops just then.
   bool loseNextReply = false;
@@ -39,6 +44,9 @@ class FakeSyncRemote implements SyncRemote {
 
   /// How many pushes reached the server.
   var pushes = 0;
+
+  /// How many fetches were asked for.
+  var pulls = 0;
 
   /// The copy's rows of [table], by id, or 'me' for the profile.
   Map<String, Map<String, Object?>> rows(String table) =>
@@ -67,6 +75,12 @@ class FakeSyncRemote implements SyncRemote {
     if (refuse != null && rows.any((row) => refuse(table, row))) {
       throw const SyncException(SyncFailure.badRow, '23514');
     }
+    if (table == 'saved_meal_items' &&
+        rows.any(
+          (row) => !this.rows('saved_meals').containsKey(row['saved_meal_id']),
+        )) {
+      throw const SyncException(SyncFailure.badRow, '23503');
+    }
     final copy = {...this.rows(table)};
     final refused = <Map<String, Object?>>[];
     for (final row in rows) {
@@ -80,6 +94,7 @@ class FakeSyncRemote implements SyncRemote {
       loseNextReply = false;
       throw const SyncException(SyncFailure.offline, 'reply lost');
     }
+    await whilePushing?.call(table);
     return refused;
   }
 
@@ -89,6 +104,7 @@ class FakeSyncRemote implements SyncRemote {
     required int after,
     required int limit,
   }) async {
+    pulls++;
     if (heldTable == null || heldTable == table) await held?.future;
     if (offline) throw const SyncException(SyncFailure.offline);
     final newer = [
