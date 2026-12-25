@@ -4,10 +4,12 @@ import 'package:aurafit/data/account.dart';
 import 'package:aurafit/data/account_data.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/food_repository.dart';
+import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
 import 'package:aurafit/data/sync/sync_engine.dart';
+import 'package:aurafit/features/account/account_sheet.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
@@ -233,4 +235,215 @@ void main() {
     );
     await until(second, SyncPhase.otherAccount);
   });
+
+  group('something changed while a sync runs', () {
+    final today = DateTime(2026, 12, 25);
+
+    /// The app, open and synced with everything but the food list, whose
+    /// answer is still on its way.
+    Future<ProviderContainer> almostDone() async {
+      await onboard();
+      await belongsTo(db, me);
+      remote
+        ..held = Completer()
+        ..heldTable = 'foods';
+      final container = start(signedIn: me);
+      await pumpUntil(() => remote.rows('weight_logs').isNotEmpty);
+      await pumpUntil(() async => await SyncEngine.watchWaiting(db).first == 0);
+      expect(container.read(syncControllerProvider).phase, SyncPhase.syncing);
+      return container;
+    }
+
+    bool weighedIn() => remote
+        .rows('weight_logs')
+        .values
+        .any((row) => row['weight_kg'] == 71.5);
+
+    void letGo() {
+      final held = remote.held!;
+      remote.held = null;
+      held.complete();
+    }
+
+    test('goes up by itself once it’s over', () async {
+      final container = await almostDone();
+      await LogRepository(db).addWater(day: today);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(remote.rows('health_samples'), isEmpty);
+
+      letGo();
+      await pumpUntil(() => remote.rows('health_samples').isNotEmpty);
+      await until(container, SyncPhase.synced);
+      expect(remote.rows('health_samples'), hasLength(1));
+      expect(await SyncEngine.watchWaiting(db).first, 0);
+    });
+
+    test('also when the connection went before it was over', () async {
+      final container = await almostDone();
+      await LogRepository(db).addWater(day: today);
+      remote.offline = true;
+      letGo();
+      await until(container, SyncPhase.offline);
+      remote.offline = false;
+      await pumpUntil(() => remote.rows('health_samples').isNotEmpty);
+    });
+
+    test('whenever it is, all day long', () async {
+      await onboard();
+      await belongsTo(db, me);
+      start(signedIn: me);
+      // Each a little later in the sync than the one before.
+      for (var i = 0; i < 40; i++) {
+        await LogRepository(db).addWater(day: today, ml: 100 + i);
+        await Future<void>.delayed(Duration(milliseconds: 15 + i));
+      }
+      await pumpUntil(() => remote.rows('health_samples').length == 40);
+      await pumpUntil(() async => await SyncEngine.watchWaiting(db).first == 0);
+    });
+
+    test('a weigh-in, with its table already sent', () async {
+      await onboard();
+      await belongsTo(db, me);
+      await LogRepository(db).addWater(day: today);
+      var weighed = false;
+      remote.whilePushing = (table) async {
+        if (table != 'health_samples' || weighed) return;
+        weighed = true;
+        await LogRepository(db).saveWeightForDay(day: today, weightKg: 71.5);
+      };
+      start(signedIn: me);
+      await pumpUntil(weighedIn);
+    });
+
+    test('a favourite meal, saved between its two tables', () async {
+      await onboard();
+      await belongsTo(db, me);
+      Future<void> save(String name) =>
+          LogRepository(db).saveMealTemplate(name: name, items: const [_dal]);
+      await save('Lunch');
+      var saved = false;
+      remote.whilePushing = (table) async {
+        if (table != 'saved_meals' || saved) return;
+        saved = true;
+        await save('Dinner');
+      };
+      start(signedIn: me);
+      await pumpUntil(() => remote.rows('saved_meals').length == 2);
+      await pumpUntil(() => remote.rows('saved_meal_items').length == 2);
+      expect(await SyncEngine.watchWaiting(db).first, 0);
+    });
+
+    test('a favourite meal the server refuses keeps its food here', () async {
+      final container = await almostDone();
+      remote.refuse = (table, row) => table == 'saved_meals';
+      await LogRepository(db)
+          .saveMealTemplate(name: 'Dinner', items: const [_dal, _dal]);
+      letGo();
+      await pumpUntil(() => remote.sent['saved_meals'] != null);
+      await until(container, SyncPhase.synced);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(remote.sent['saved_meals'], hasLength(2), reason: 'once each way');
+      expect(remote.sent['saved_meal_items'], isNull);
+      final waiting = await SyncEngine.watchWaiting(db).first;
+      expect(waiting, 3);
+      expect(
+        syncLine(
+          container.read(syncControllerProvider),
+          waiting,
+          DateTime.now(),
+        ),
+        '3 changes couldn’t be saved to your account. They’re only on this '
+        'phone.',
+      );
+    });
+
+    test('something new beside a refused one is only waiting', () {
+      const status = SyncStatus(SyncPhase.synced, refused: 1);
+      expect(
+        syncLine(status, 2, DateTime.now()),
+        '2 changes waiting to be saved',
+      );
+      expect(
+        syncLine(status, 0, DateTime.now()),
+        'Everything is saved to your account',
+      );
+    });
+
+    test('nothing goes once they’re signing out', () async {
+      final container = await almostDone();
+      final stopped = container.read(syncControllerProvider.notifier).stop();
+      await LogRepository(db).addWater(day: today);
+      letGo();
+      await stopped;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(remote.rows('health_samples'), isEmpty);
+    });
+
+    test('with no change, one sync is enough', () async {
+      final container = await almostDone();
+      letGo();
+      await until(container, SyncPhase.synced);
+      final pushes = remote.pushes;
+      final pulls = remote.pulls;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(remote.pushes, pushes);
+      expect(remote.pulls, pulls);
+    });
+
+    test('one the server refuses isn’t sent over and over', () async {
+      final container = await almostDone();
+      remote.refuse = (table, row) => table == 'health_samples';
+      await LogRepository(db).addWater(day: today);
+      letGo();
+      await pumpUntil(() => remote.sent['health_samples'] != null);
+      await until(container, SyncPhase.synced);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final pushes = remote.pushes;
+      final pulls = remote.pulls;
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      expect(remote.pushes, pushes);
+      expect(remote.pulls, pulls);
+      // It stays on the phone, and that's said.
+      final waiting = await SyncEngine.watchWaiting(db).first;
+      expect(waiting, 1);
+      final status = container.read(syncControllerProvider);
+      expect(status.phase, SyncPhase.synced);
+      expect(status.refused, 1);
+      expect(
+        syncLine(status, waiting, DateTime.now()),
+        '1 change couldn’t be saved to your account. It’s only on this phone.',
+      );
+
+      // Something else still goes, and it does too once it's put right.
+      await LogRepository(db).saveWeightForDay(day: today, weightKg: 71.5);
+      await pumpUntil(weighedIn);
+      expect(remote.rows('health_samples'), isEmpty);
+      remote.refuse = null;
+      await LogRepository(db)
+          .deleteHealthSample(await db.select(db.healthSamples).getSingle());
+      await pumpUntil(() => remote.rows('health_samples').isNotEmpty);
+      await until(container, SyncPhase.synced);
+      expect(container.read(syncControllerProvider).refused, 0);
+    });
+  });
+}
+
+const _dal = SavedMealDraftItem(
+  name: 'Moong dal',
+  portionUnit: 'katori',
+  portionCount: 1,
+  grams: 150,
+  kcal: 162,
+  proteinG: 9,
+  carbsG: 22,
+  fatG: 4,
+);
+
+/// Waits until [done], for a few seconds at most.
+Future<void> pumpUntil(FutureOr<bool> Function() done) async {
+  final late = DateTime.now().add(const Duration(seconds: 4));
+  while (!await done()) {
+    if (DateTime.now().isAfter(late)) fail('It never happened');
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
 }

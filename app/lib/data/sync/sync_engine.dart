@@ -92,6 +92,28 @@ class SyncEngine {
         .map((row) => row.read<int>('waiting'));
   }
 
+  /// What still waits here once a sync is over: rows that can go in the next
+  /// one, like something logged while it ran, and the rest, which the server
+  /// won't take until they change, or until the row they hang on does.
+  Future<({int sendable, int refused})> left() async {
+    var waiting = 0;
+    var sendable = 0;
+    for (final kind in _kinds) {
+      final (canGo, variables) = _canGo(kind);
+      final counts = await _db
+          .customSelect(
+            'SELECT COUNT(*) AS waiting, COALESCE(SUM($canGo), 0) AS sendable '
+            'FROM ${kind.table} WHERE dirty = 1',
+            variables: variables,
+            readsFrom: {_tableOf(kind)},
+          )
+          .getSingle();
+      waiting += counts.read<int>('waiting');
+      sendable += counts.read<int>('sendable');
+    }
+    return (sendable: sendable, refused: waiting - sendable);
+  }
+
   /// Ties this phone's data to [account] on its first sync: everything here
   /// goes up, and the copy comes down from its start. Data that belongs to
   /// another account never goes to this one.
@@ -186,32 +208,47 @@ class SyncEngine {
   }
 
   /// The next rows of [kind] to send: retired ones first, so a row that
-  /// takes its place never meets it on the server, and none the server
-  /// refused unless they've changed since.
+  /// takes its place never meets it on the server.
   Future<List<Map<String, Object?>>> _waiting(_Kind kind) async {
-    final skip = [
-      for (final row in _refused)
-        if (row.$1 == kind.table) row,
-    ];
-    final notRefused = skip.isEmpty
-        ? ''
-        : ' AND (${kind.key}, updated_at) NOT IN '
-              '(VALUES ${List.filled(skip.length, '(?, ?)').join(', ')})';
+    final (canGo, variables) = _canGo(kind);
     final rows = await _db
         .customSelect(
           'SELECT ${kind.columns.join(', ')} FROM ${kind.table} '
-          'WHERE dirty = 1$notRefused '
+          'WHERE dirty = 1 AND $canGo '
           'ORDER BY ${kind.live}, updated_at LIMIT $batch',
-          variables: [
-            for (final row in skip) ...[
-              Variable<Object>(row.$2),
-              Variable<Object>(row.$3),
-            ],
-          ],
+          variables: variables,
           readsFrom: {_tableOf(kind)},
         )
         .get();
     return [for (final row in rows) row.data];
+  }
+
+  /// The SQL for a waiting row of [kind] that can go: not one the server
+  /// refused, unless it's changed since, nor one whose parent still waits.
+  /// Without its parent there the server would refuse it, when all it needs
+  /// is to go after it.
+  (String, List<Variable<Object>>) _canGo(_Kind kind) {
+    final skip = [
+      for (final row in _refused)
+        if (row.$1 == kind.table) row,
+    ];
+    final conditions = [
+      if (skip.isNotEmpty)
+        '(${kind.key}, updated_at) NOT IN '
+            '(VALUES ${List.filled(skip.length, '(?, ?)').join(', ')})',
+      if (kind.parent case (:final table, :final column))
+        'NOT EXISTS (SELECT 1 FROM $table AS parent '
+            'WHERE parent.id = ${kind.table}.$column AND parent.dirty = 1)',
+    ];
+    return (
+      conditions.isEmpty ? '1' : '(${conditions.join(' AND ')})',
+      [
+        for (final row in skip) ...[
+          Variable<Object>(row.$2),
+          Variable<Object>(row.$3),
+        ],
+      ],
+    );
   }
 
   /// One statement for the batch: a row edited again meanwhile has a new
@@ -433,6 +470,7 @@ class _Kind {
     this.unique,
     this.retireBy = 'deleted_at',
     this.perAccount = false,
+    this.parent,
   });
 
   /// Its name, the same on the phone and the server.
@@ -455,6 +493,10 @@ class _Kind {
   /// One row per account: the phone keys it by id 1 and the server by the
   /// account, which it fills in itself, so the id never travels.
   final bool perAccount;
+
+  /// The table whose row the server needs before this one's, and the column
+  /// that names it.
+  final ({String table, String column})? parent;
 
   /// The phone's key: the row's id.
   String get key => 'id';
@@ -583,6 +625,7 @@ const _kinds = [
   ),
   _Kind(
     'saved_meal_items',
+    parent: (table: 'saved_meals', column: 'saved_meal_id'),
     columns: [
       'id',
       'saved_meal_id',
