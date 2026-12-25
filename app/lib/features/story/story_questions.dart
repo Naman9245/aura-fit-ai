@@ -336,27 +336,34 @@ class _NumberPad extends StatelessWidget {
             ? SizedBox(height: keyHeight)
             : Pressable(
                 child: Builder(
-                  builder: (context) => Semantics(
-                    button: true,
-                    label: label,
-                    excludeSemantics: true,
-                    child: Material(
-                      color: AuraColors.white,
-                      borderRadius: const BorderRadius.all(Radius.circular(14)),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () {
-                          HapticFeedback.selectionClick().ignore();
-                          Gaze.now.lookAtWidget(context, hold: 0.9);
-                          onTap();
-                        },
-                        child: SizedBox(
-                          height: keyHeight,
-                          child: Center(child: child),
+                  builder: (context) {
+                    void press() {
+                      HapticFeedback.selectionClick().ignore();
+                      Gaze.now.lookAtWidget(context, hold: 0.9);
+                      onTap();
+                    }
+
+                    return Semantics(
+                      button: true,
+                      label: label,
+                      onTap: press,
+                      excludeSemantics: true,
+                      child: Material(
+                        color: AuraColors.white,
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(14),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: press,
+                          child: SizedBox(
+                            height: keyHeight,
+                            child: Center(child: child),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
       ),
@@ -513,18 +520,21 @@ class _Box extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    selected: on,
-    label: '${field.name}, ${value.isEmpty ? 'empty' : value}',
-    excludeSemantics: true,
-    child: Builder(
-      builder: (context) => GestureDetector(
+  Widget build(BuildContext context) {
+    void press() {
+      Gaze.now.lookAtWidget(context, hold: 0.7);
+      onTap();
+    }
+
+    return Semantics(
+      button: true,
+      selected: on,
+      label: '${field.name}, ${value.isEmpty ? 'empty' : value}',
+      onTap: press,
+      excludeSemantics: true,
+      child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () {
-          Gaze.now.lookAtWidget(context, hold: 0.7);
-          onTap();
-        },
+        onTap: press,
         child: AnimatedContainer(
           duration: motionOff(context)
               ? Duration.zero
@@ -600,8 +610,8 @@ class _Box extends StatelessWidget {
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Typing into one of several boxes: the first key in a box replaces what
