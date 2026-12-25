@@ -503,22 +503,23 @@ class _DayTile extends StatelessWidget {
   final bool wide;
   final VoidCallback? onTap;
 
+  void _pick() {
+    HapticFeedback.selectionClick().ignore();
+    onTap!();
+  }
+
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
     selected: on,
     inMutuallyExclusiveGroup: true,
     label: '$days days',
+    onTap: onTap == null ? null : _pick,
     excludeSemantics: true,
     child: Pressable(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap == null
-            ? null
-            : () {
-                HapticFeedback.selectionClick().ignore();
-                onTap!();
-              },
+        onTap: onTap == null ? null : _pick,
         child: AnimatedContainer(
           duration: motionOff(context)
               ? Duration.zero

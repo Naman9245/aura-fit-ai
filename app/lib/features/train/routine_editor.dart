@@ -9,6 +9,7 @@ import 'package:aurafit/services/workouts.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:aurafit/widgets/cards.dart';
 import 'package:aurafit/widgets/keys.dart';
+import 'package:aurafit/widgets/sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -172,7 +173,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     if (!mounted) return;
     setState(() => _done = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) closeIfOpen(context);
     });
   }
 

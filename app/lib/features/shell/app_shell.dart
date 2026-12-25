@@ -293,6 +293,9 @@ class _AuraTabBarState extends State<AuraTabBar> {
                     ? widget.current
                     : _tabUnder(dragX, width, barWidth);
                 return GestureDetector(
+                  // For a finger. A screen reader opens a tab by its name,
+                  // and would take this for something to scroll.
+                  excludeFromSemantics: true,
                   onHorizontalDragStart: (details) =>
                       setState(() => _dragX = details.localPosition.dx),
                   onHorizontalDragUpdate: (details) {
@@ -379,6 +382,7 @@ class _TabButton extends StatelessWidget {
       selected: selected,
       inMutuallyExclusiveGroup: true,
       label: tab.label,
+      onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

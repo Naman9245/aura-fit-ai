@@ -142,6 +142,31 @@ void main() {
       expect(await db.select(db.weightLogs).get(), hasLength(2));
       expect((await repo.latestWeight())!.weightKg, 49.5);
     });
+
+    test(
+      'without weighing in, the last weight is only for the targets',
+      () async {
+        final first = await saveAt(day1, _answers);
+        final active = ProfileAnswers(
+          goal: _answers.goal,
+          birthDate: _answers.birthDate,
+          sex: _answers.sex,
+          heightCm: _answers.heightCm,
+          weightKg: 50,
+          activity: ActivityLevel.active,
+          diet: _answers.diet,
+        );
+        final goal = await withClock(
+          Clock.fixed(day1.add(const Duration(days: 1))),
+          () => repo.saveProfile(active, weighed: false),
+        );
+
+        expect(goal.id, isNot(first.id), reason: 'the targets still follow');
+        expect(goal.basisWeightKg, 50);
+        final weight = (await db.select(db.weightLogs).get()).single;
+        expect((weight.day, weight.weightKg), (DateTime(2026, 11, 22), 50.0));
+      },
+    );
   });
 
   group('explaining a goal', () {

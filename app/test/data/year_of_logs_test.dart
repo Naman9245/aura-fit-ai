@@ -143,7 +143,7 @@ void main() {
           .watchBetween(monday, monday.add(const Duration(days: 6)))
           .first,
       'workout days': () => workouts.watchWorkoutDays().first,
-      'last sets': () => workouts.lastSets('bench_press'),
+      'last sets': () => workouts.lastTime('bench_press'),
     };
 
     await withClock(

@@ -71,6 +71,7 @@ class AccountData {
       _db.savedMeals,
       _db.healthSamples,
       _db.workoutSessions,
+      _db.workoutDrafts,
       _db.syncCursors,
       _db.syncAccount,
     ]) {

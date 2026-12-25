@@ -154,6 +154,11 @@ final workoutRepositoryProvider = Provider<WorkoutRepository>(
   (ref) => WorkoutRepository(ref.watch(appDatabaseProvider)),
 );
 
+/// The workout under way or left unfinished, if there is one.
+final workoutDraftProvider = StreamProvider<WorkoutDraft?>(
+  (ref) => ref.watch(workoutRepositoryProvider).watchDraft(),
+);
+
 /// This week's training plan, or null until where and how often to train
 /// are chosen.
 final trainingPlanProvider = Provider<TrainingPlan?>((ref) {

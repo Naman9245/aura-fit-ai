@@ -9,6 +9,7 @@ import 'package:aurafit/data/account.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
 import 'package:aurafit/data/sync/sync_engine.dart';
+import 'package:aurafit/data/workout_repository.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
 import 'package:aurafit/services/data_export.dart';
 import 'package:aurafit/services/data_restore.dart';
@@ -316,7 +317,10 @@ class _CrashReportsTileState extends ConsumerState<_CrashReportsTile> {
 /// account are named first, since signing out loses them.
 Future<void> signOut(BuildContext context, WidgetRef ref) async {
   final db = ref.read(appDatabaseProvider);
-  final waiting = await SyncEngine.watchWaiting(db).first;
+  final (waiting, workout) = await (
+    SyncEngine.watchWaiting(db).first,
+    WorkoutRepository(db).draft(),
+  ).wait;
   if (!context.mounted) return;
   final changes = waiting == 1 ? '1 change hasn’t' : '$waiting changes haven’t';
   final sure = await showDialog<bool>(
@@ -324,11 +328,16 @@ Future<void> signOut(BuildContext context, WidgetRef ref) async {
     builder: (context) => AlertDialog(
       title: const Text('Sign out?'),
       content: Text(
-        waiting > 0
-            ? '$changes reached your account yet. Signing out now loses '
-                  '${waiting == 1 ? 'it' : 'them'}.'
-            : 'Your plan stays in your account and comes back when you sign '
-                  'in. It leaves this phone.',
+        [
+          if (waiting > 0)
+            '$changes reached your account yet. Signing out now loses '
+                '${waiting == 1 ? 'it' : 'them'}.'
+          else
+            'Your plan stays in your account and comes back when you sign '
+                'in. It leaves this phone.',
+          if (workout != null)
+            'The workout you have open isn’t saved yet, so it goes too.',
+        ].join(' '),
       ),
       actions: [
         TextButton(
@@ -539,7 +548,14 @@ Future<void> restoreMyData(BuildContext context, WidgetRef ref) async {
   try {
     final report = await ref.read(dataRestorerProvider).restore(text);
     if (!context.mounted) return;
-    await tell(report.added == 0 ? 'Already here' : 'Restored', report.summary);
+    await tell(
+      report.added > 0
+          ? 'Restored'
+          : report.unreadableWorkouts > 0
+          ? 'Nothing added'
+          : 'Already here',
+      report.summary,
+    );
   } on NotABackupException {
     if (!context.mounted) return;
     await tell(

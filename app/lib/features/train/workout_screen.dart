@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:aurafit/buddies/shape.dart';
 import 'package:aurafit/buddies/stages.dart';
+import 'package:aurafit/core/error_reporter.dart';
 import 'package:aurafit/core/format.dart';
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
@@ -18,60 +19,88 @@ import 'package:aurafit/widgets/cards.dart';
 import 'package:aurafit/widgets/keys.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:aurafit/widgets/says.dart';
+import 'package:aurafit/widgets/sheet.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Which workout to do.
+/// Which workout to do: a new one, or one left unfinished.
 @immutable
 class WorkoutArgs {
-  const WorkoutArgs({required this.workout});
+  const WorkoutArgs({required this.workout, this.draft});
+
+  WorkoutArgs.carryOn(WorkoutDraft this.draft) : workout = draft.workout;
 
   final PlannedWorkout workout;
+  final WorkoutDraft? draft;
 }
 
 /// Doing a workout (PRD T2), one exercise at a time: every set with its
 /// reps or seconds and weight, started from last time's numbers, a rest timer
 /// after each set, and Josh lifting along. Finishing saves it to today.
+///
+/// From the first set done, it's kept on the phone with every change
+/// ([WorkoutDraft]), so it can be carried on if Android ends the app.
 class WorkoutScreen extends ConsumerStatefulWidget {
   const WorkoutScreen({super.key, required this.args});
 
   final WorkoutArgs args;
+
+  /// How many are open: a double tap never opens a second over the first.
+  static int _open = 0;
+
+  /// A workout is open now.
+  static bool get isOpen => _open > 0;
 
   @override
   ConsumerState<WorkoutScreen> createState() => _WorkoutScreenState();
 }
 
 class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
-  late final DateTime _started = clock.now();
   PlannedWorkout get _workout => widget.args.workout;
+  WorkoutDraft? get _draft => widget.args.draft;
+
+  late final WorkoutRepository _repo = ref.read(workoutRepositoryProvider);
+  late final String _id = _draft?.sessionId ?? WorkoutRepository.newId();
+
+  // Set as it opens. With the time given here they'd only be worked out once
+  // they're needed, and every workout would last no time at all.
+  late final DateTime _started;
+  late final Duration _away;
+
+  /// What's being kept on the phone, one change after another, so the last
+  /// one is the one that stays.
+  Future<void> _keeping = Future.value();
 
   /// The sets of each exercise, in order.
   late final List<List<LoggedSet>> _sets = [
-    for (final planned in _workout.exercises)
-      List.generate(
-        planned.sets,
-        (_) => LoggedSet(
-          exercise: planned.exercise.id,
-          reps: planned.exercise.seconds == null
-              ? planned.exercise.reps.$1
-              : null,
-          seconds: planned.exercise.seconds,
-          kg: planned.exercise.weighted ? 0 : null,
+    if (_draft case final draft?)
+      for (final sets in draft.sets) [...sets]
+    else
+      for (final planned in _workout.exercises)
+        List.generate(
+          planned.sets,
+          (_) => LoggedSet(
+            exercise: planned.exercise.id,
+            reps: planned.exercise.seconds == null
+                ? planned.exercise.reps.$1
+                : null,
+            seconds: planned.exercise.seconds,
+            kg: planned.exercise.weighted ? 0 : null,
+          ),
         ),
-      ),
   ];
 
   /// Last time's sets of each exercise, once loaded.
   List<List<LoggedSet>> _last = const [];
 
   /// Exercises where every set reached the top of the range last time, so
-  /// the weight goes up a step.
-  final Set<int> _goUp = {};
+  /// the weight goes up a step, unless they'd rather keep it.
+  late final Set<int> _goUp = {...?_draft?.goUp};
 
   /// The exercise on show.
-  int _at = 0;
+  late int _at = _draft?.at ?? 0;
 
   /// The set being changed, on the exercise on show.
   int? _editing;
@@ -82,6 +111,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   Timer? _tick;
   Timer? _moveOn;
 
+  /// Being saved. Nothing changes meanwhile.
   bool _saving = false;
 
   /// Saved or dropped: leaving no longer asks.
@@ -110,56 +140,115 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   @override
   void initState() {
     super.initState();
+    WorkoutScreen._open++;
+    final now = clock.now();
+    _started = _draft?.startedAt ?? now;
+    _away = _draft?.awayBy(now) ?? Duration.zero;
     _startFromLastTime();
+    // Past an exercise that's all done.
+    if (_isDone(_at)) _at = _next ?? _at;
+    if (_draft case WorkoutDraft(restUntil: final until?, :final restFor)
+        when until.isAfter(now)) {
+      _restTo(until, restFor);
+    }
   }
 
   @override
   void dispose() {
+    WorkoutScreen._open--;
     _tick?.cancel();
     _moveOn?.cancel();
     super.dispose();
   }
 
   /// Fills each exercise from the last time it was done. When every set
-  /// reached the top of the range, the weight goes up a step (double
-  /// progression).
+  /// planned then was done to the top of the range, the weight goes up a
+  /// step (double progression). A workout carried on has its numbers already.
   Future<void> _startFromLastTime() async {
-    final repo = ref.read(workoutRepositoryProvider);
     final last = [
       for (final planned in _workout.exercises)
-        await repo.lastSets(planned.exercise.id),
+        await _repo.lastTime(planned.exercise.id),
     ];
     if (!mounted) return;
     setState(() {
-      _last = last;
-      for (final (index, previous) in last.indexed) {
-        if (previous.isEmpty) continue;
-        final exercise = _workout.exercises[index].exercise;
-        final top = exercise.reps.$2;
-        final reachedTop =
-            exercise.weighted &&
-            exercise.seconds == null &&
-            previous.every((s) => (s.reps ?? 0) >= top);
-        if (reachedTop) _goUp.add(index);
-        _sets[index] = [
-          for (final (n, set) in _sets[index].indexed)
-            () {
-              final before = previous[n.clamp(0, previous.length - 1)];
-              return set.copyWith(
-                reps: reachedTop ? exercise.reps.$1 : before.reps,
-                seconds: before.seconds,
-                kg: before.kg == null
-                    ? null
-                    : before.kg! + (reachedTop ? exercise.kgStep : 0),
-              );
-            }(),
-        ];
+      _last = [for (final time in last) time.sets];
+      if (_draft != null) return;
+      for (final (index, time) in last.indexed) {
+        final up = time.readyForMore(_workout.exercises[index].exercise);
+        if (up) _goUp.add(index);
+        _fill(index, up: up);
       }
     });
   }
 
-  void _change(int exercise, int set, LoggedSet next) =>
-      setState(() => _sets[exercise][set] = next);
+  /// Sets what's left of an exercise to last time's numbers, or [up] a step
+  /// from them.
+  void _fill(int index, {required bool up}) {
+    final previous = _last[index];
+    if (previous.isEmpty) return;
+    final exercise = _workout.exercises[index].exercise;
+    for (final (n, set) in _sets[index].indexed) {
+      if (set.done) continue;
+      final before = previous[n.clamp(0, previous.length - 1)];
+      _sets[index][n] = set.copyWith(
+        reps: up ? exercise.reps.$1 : before.reps,
+        seconds: before.seconds,
+        kg: before.kg == null ? null : before.kg! + (up ? exercise.kgStep : 0),
+      );
+    }
+  }
+
+  /// Going up a step is only an idea: back to last time's weight.
+  void _keepWeight(int index) {
+    if (_saving || _finished) return;
+    setState(() {
+      _goUp.remove(index);
+      _fill(index, up: false);
+    });
+    _keep();
+  }
+
+  void _change(int exercise, int set, LoggedSet next) {
+    if (_saving || _finished) return;
+    setState(() => _sets[exercise][set] = next);
+    _keep();
+  }
+
+  /// Keeps the workout as it is now on the phone. With no set done there's
+  /// nothing to lose, and leaving doesn't ask either.
+  void _keep() {
+    final id = _id;
+    if (_done == 0) return _write((repo) => repo.dropDraft(id));
+    final now = clock.now();
+    final draft = WorkoutDraft(
+      sessionId: id,
+      workout: _workout,
+      sets: [
+        for (final sets in _sets) [...sets],
+      ],
+      startedAt: _started,
+      updatedAt: now,
+      goUp: {..._goUp},
+      at: _at,
+      away: _away,
+      restUntil: _restUntil,
+      restFor: _restFor,
+    );
+    _write((repo) => repo.saveDraft(draft));
+  }
+
+  /// One write after another. The workout goes on without one that fails:
+  /// the next change tries again with everything in it.
+  void _write(Future<void> Function(WorkoutRepository repo) save) {
+    final repo = _repo;
+    _keeping = _keeping.then((_) async {
+      try {
+        await save(repo);
+      } on Object catch (error, stack) {
+        reportAuraError(error, stack, where: 'workout.keep');
+      }
+    });
+  }
 
   void _show(int exercise) {
     _moveOn?.cancel();
@@ -170,6 +259,12 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   }
 
   void _toggleDone(int set) {
+    if (_saving || _finished) return;
+    _mark(set);
+    _keep();
+  }
+
+  void _mark(int set) {
     final exercise = _at;
     final current = _sets[exercise][set];
     _moveOn?.cancel();
@@ -198,10 +293,12 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   void _rest(Duration length) {
     _tick?.cancel();
     if (length <= Duration.zero) return;
-    setState(() {
-      _restFor = length;
-      _restUntil = clock.now().add(length);
-    });
+    setState(() => _restTo(clock.now().add(length), length));
+  }
+
+  void _restTo(DateTime until, Duration length) {
+    _restFor = length;
+    _restUntil = until;
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!mounted) return;
       final left = _restLeft;
@@ -238,28 +335,50 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
         : 'Nice! $left sets to go.';
   }
 
+  /// Saves it. Only once that's worked is the workout over: until then its
+  /// sets stay on show, and it can be tried again.
   Future<void> _finish() async {
-    if (_saving) return;
-    _tick?.cancel();
+    if (_saving || _finished) return;
     _moveOn?.cancel();
-    setState(() {
-      _saving = true;
-      _finished = true;
-    });
-    final sets = [for (final exercise in _sets) ...exercise];
-    await ref
-        .read(workoutRepositoryProvider)
-        .saveSession(
-          day: clock.now(),
-          workoutKey: _workout.key,
-          title: _workout.title,
-          sets: sets,
-          startedAt: _started,
+    setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final now = clock.now();
+    try {
+      await _keeping;
+      await _repo.saveSession(
+        id: _id,
+        day: now,
+        workoutKey: _workout.key,
+        title: _workout.title,
+        sets: [for (final exercise in _sets) ...exercise],
+        startedAt: _started,
+        finishedAt: now,
+        away: _away,
+      );
+    } on Object catch (error, stack) {
+      reportAuraError(error, stack, where: 'workout.finish');
+      if (!mounted) return;
+      setState(() => _saving = false);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Your workout couldn’t be saved. Your sets are still here, so '
+              'please try again.',
+            ),
+          ),
         );
+      return;
+    }
     if (!mounted) return;
+    _tick?.cancel();
+    messenger.hideCurrentSnackBar();
     HapticFeedback.mediumImpact().ignore();
     setState(() {
-      _minutes = clock.now().difference(_started).inMinutes;
+      _saving = false;
+      _finished = true;
+      _minutes = WorkoutRepository.minutesOf(_started, now, away: _away);
       _celebrating = true;
     });
   }
@@ -268,7 +387,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   void _close() {
     setState(() => _finished = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) closeIfOpen(context);
     });
   }
 
@@ -299,6 +418,8 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     if (choice == 'save') {
       await _finish();
     } else if (choice == 'drop') {
+      final id = _id;
+      _write((repo) => repo.dropDraft(id));
       _close();
     }
   }
@@ -309,7 +430,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     return PopScope(
       canPop: _done == 0 || _finished,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !_finished) _leave();
+        if (!didPop && !_finished && !_saving) _leave();
       },
       child: Scaffold(
         appBar: _celebrating
@@ -445,6 +566,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
                         sets: _sets[_at],
                         last: _at < _last.length ? _last[_at] : const [],
                         goUp: _goUp.contains(_at),
+                        onKeepWeight: () => _keepWeight(_at),
                         editing: _editing,
                         onEdit: (set) => setState(() => _editing = set),
                         onChange: (set, next) => _change(_at, set, next),
@@ -498,6 +620,7 @@ class _Exercise extends StatelessWidget {
     required this.sets,
     required this.last,
     required this.goUp,
+    required this.onKeepWeight,
     required this.editing,
     required this.onEdit,
     required this.onChange,
@@ -512,6 +635,7 @@ class _Exercise extends StatelessWidget {
   final List<LoggedSet> sets;
   final List<LoggedSet> last;
   final bool goUp;
+  final VoidCallback onKeepWeight;
   final int? editing;
   final ValueChanged<int> onEdit;
   final void Function(int set, LoggedSet next) onChange;
@@ -523,8 +647,8 @@ class _Exercise extends StatelessWidget {
     final exercise = planned.exercise;
     if (last.isNotEmpty) {
       return goUp
-          ? 'You hit the top of the range last time: go up to '
-                '${formatDecimal(sets.first.kg ?? 0, places: 1)} kg.'
+          ? 'Every set hit the top of the range last time. Ready to go up '
+                'to ${formatDecimal(sets.first.kg ?? 0, places: 1)} kg?'
           : 'Last time: ${_summary(last)}';
     }
     if (exercise.weighted) {
@@ -607,6 +731,22 @@ class _Exercise extends StatelessWidget {
             color: goUp ? AuraColors.volt : AuraColors.soft,
           ),
         ),
+        // Until they're all done, there's still a weight to choose.
+        if (goUp && open >= 0)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: AuraKey(
+                last.every((set) => set.kg == last.first.kg)
+                    ? 'Keep ${formatDecimal(last.first.kg ?? 0, places: 1)} kg'
+                    : 'Keep last time’s weights',
+                tone: KeyTone.ice,
+                small: true,
+                onPressed: onKeepWeight,
+              ),
+            ),
+          ),
         const SizedBox(height: 6),
         for (final (n, set) in sets.indexed)
           _SetRow(
@@ -762,6 +902,7 @@ class _SetRow extends StatelessWidget {
                 button: true,
                 checked: set.done,
                 label: set.done ? 'Set $number done' : 'Mark set $number done',
+                onTap: onToggle,
                 excludeSemantics: true,
                 child: Pressable(
                   child: GestureDetector(

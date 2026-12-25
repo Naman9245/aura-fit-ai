@@ -11,9 +11,9 @@ import 'package:aurafit/features/account/account_sheet.dart';
 import 'package:aurafit/features/progress/streak.dart';
 import 'package:aurafit/features/shell/diary.dart';
 import 'package:aurafit/features/today/health_sheets.dart';
+import 'package:aurafit/features/train/open_workout.dart';
 import 'package:aurafit/features/train/routine_editor.dart';
 import 'package:aurafit/features/train/training_setup.dart';
-import 'package:aurafit/features/train/workout_screen.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/step_counter.dart';
 import 'package:aurafit/services/today.dart';
@@ -78,6 +78,7 @@ class _TrainScreenState extends ConsumerState<TrainScreen> {
               const AccountButton(),
             ],
           ),
+          const OpenWorkoutCard(padding: EdgeInsets.fromLTRB(11, 16, 11, 0)),
           if (plan == null)
             Padding(
               padding: const EdgeInsets.fromLTRB(11, 18, 11, 0),
@@ -315,6 +316,7 @@ class _DayChip extends StatelessWidget {
       button: true,
       selected: selected,
       label: '${name.toLowerCase()}, $what${isToday ? ', today' : ''}',
+      onTap: onTap,
       excludeSemantics: true,
       child: Pressable(
         child: GestureDetector(
@@ -379,8 +381,7 @@ class _DayStage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final who = ref.watch(whoProvider);
     final when = isToday ? 'Today' : weekdayName(day);
-    void start(PlannedWorkout workout) =>
-        context.push(Routes.workout, extra: WorkoutArgs(workout: workout));
+    void start(PlannedWorkout workout) => startWorkout(context, ref, workout);
 
     return switch (plan.dayOf(day.weekday)) {
       TrainingDay(:final workout, :final number, :final of) when done.isEmpty =>

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/db/converters.dart';
 import 'package:aurafit/data/providers.dart';
+import 'package:aurafit/data/workout_repository.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart';
@@ -26,6 +27,7 @@ class RestoreReport {
     required this.savedMeals,
     required this.other,
     required this.alreadyHere,
+    required this.unreadableWorkouts,
     required this.profile,
   });
 
@@ -39,6 +41,10 @@ class RestoreReport {
 
   /// Rows skipped: already on this phone, or clashing with what is.
   final int alreadyHere;
+
+  /// Workouts left out: what the file says of them makes no sense, like a
+  /// set with no exercise.
+  final int unreadableWorkouts;
 
   /// The profile came from the backup: there wasn't one here.
   final bool profile;
@@ -63,7 +69,12 @@ class RestoreReport {
     final skipped = alreadyHere == 0
         ? ''
         : ' ${count(alreadyHere, 'was', 'were')} already on this phone.';
-    return '$added.$skipped'.replaceFirst('1 was', '1 entry was');
+    final broken = switch (unreadableWorkouts) {
+      0 => '',
+      1 => ' 1 workout in the file is damaged, so it was left out.',
+      final n => ' $n workouts in the file are damaged, so they were left out.',
+    };
+    return '$added.$skipped$broken'.replaceFirst('1 was', '1 entry was');
   }
 }
 
@@ -96,6 +107,7 @@ class DataRestorer {
     var savedMeals = 0;
     var other = 0;
     var alreadyHere = 0;
+    var unreadableWorkouts = 0;
     var profile = false;
 
     List<Map<String, Object?>> rows(String key) => [
@@ -372,8 +384,9 @@ class DataRestorer {
 
       for (final w in rows('workouts')) {
         final startedAt = _time(w['started_at']);
-        if (startedAt == null) {
-          alreadyHere++;
+        final sets = _sets(w['sets']);
+        if (startedAt == null || sets == null || w['id'] is! String?) {
+          unreadableWorkouts++;
           continue;
         }
         // Exports before workouts carried an id: one made from when it
@@ -385,6 +398,7 @@ class DataRestorer {
           alreadyHere++;
           continue;
         }
+        final before = alreadyHere;
         if (await add(
           () => _db
               .into(_db.workoutSessions)
@@ -395,8 +409,13 @@ class DataRestorer {
                   workoutKey: w['workout']! as String,
                   title: w['title']! as String,
                   sets: Value(jsonEncode(w['sets'] ?? const [])),
-                  setsDone: w['sets_done']! as int,
-                  setsPlanned: w['sets_planned']! as int,
+                  // The sets themselves say it best, when they're there.
+                  setsDone: sets.isEmpty
+                      ? w['sets_done']! as int
+                      : sets.where((s) => s.done).length,
+                  setsPlanned: sets.isEmpty
+                      ? w['sets_planned']! as int
+                      : sets.length,
                   durationMin: Value(w['duration_min'] as int?),
                   startedAt: startedAt,
                   finishedAt: Value(_time(w['finished_at'])),
@@ -406,6 +425,10 @@ class DataRestorer {
               ),
         )) {
           workouts++;
+        } else {
+          // Not one that's here: that was looked at first.
+          alreadyHere = before;
+          unreadableWorkouts++;
         }
       }
     });
@@ -417,8 +440,18 @@ class DataRestorer {
       savedMeals: savedMeals,
       other: other,
       alreadyHere: alreadyHere,
+      unreadableWorkouts: unreadableWorkouts,
       profile: profile,
     );
+  }
+
+  /// The sets of a workout in the file, or null when any of them is broken:
+  /// without it, the workout would say something that didn't happen.
+  static List<LoggedSet>? _sets(Object? value) {
+    if (value == null) return const [];
+    if (value is! List<Object?> || value.length > LoggedSet.most) return null;
+    final sets = [for (final item in value) ?LoggedSet.tryParse(item)];
+    return sets.length == value.length ? sets : null;
   }
 
   ProfilesCompanion _profile(Map<String, Object?> p, DateTime exportedAt) =>

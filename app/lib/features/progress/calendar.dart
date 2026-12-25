@@ -393,6 +393,7 @@ class _DayCell extends StatelessWidget {
       container: true,
       button: onTap != null,
       label: label,
+      onTap: onTap,
       excludeSemantics: true,
       child: onTap == null
           ? cell
