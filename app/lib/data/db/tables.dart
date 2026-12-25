@@ -361,3 +361,29 @@ class WorkoutSessions extends Table with Synced {
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
+
+/// The workout under way, saved with every set. Android can end the app while
+/// the phone is in a pocket, and it's carried on from here. It never leaves
+/// this phone, and goes once the workout is saved or dropped, or with
+/// everything else of the account's.
+@DataClassName('WorkoutDraftRow')
+class WorkoutDrafts extends Table {
+  /// Always 1: one workout at a time.
+  IntColumn get id =>
+      integer().withDefault(const Constant(1)).check(id.equals(1))();
+
+  /// The id it's saved under in the end, so a second try at that can't make
+  /// a second workout.
+  TextColumn get sessionId => text()();
+
+  /// The exercises, their sets and where they were, as JSON
+  /// (`WorkoutDraft`).
+  TextColumn get state => text()();
+  DateTimeColumn get startedAt => dateTime()();
+
+  /// The last set or change.
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}

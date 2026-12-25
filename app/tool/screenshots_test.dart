@@ -11,11 +11,13 @@ import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
+import 'package:aurafit/data/workout_repository.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
 import 'package:aurafit/features/shell/app_shell.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
 import 'package:aurafit/services/step_counter.dart';
+import 'package:aurafit/services/workouts.dart';
 import 'package:aurafit/widgets/buddy_host.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
@@ -225,6 +227,23 @@ void main() {
       });
     });
 
+    _look('open workout$suffix', (tester) async {
+      final now = DateTime(2026, 11, 26, 13);
+      await withClock(Clock.fixed(now), () async {
+        await _tabs(tester, scale, now, openWorkout: true);
+        await _shot(tester, '28_open_workout_today$suffix');
+        await _tapTab(tester, 'Train');
+        await _shot(tester, '28a_open_workout_train$suffix');
+        await _tap(tester, 'Start workout');
+        await _shot(tester, '28b_open_workout_asks$suffix');
+        await _tap(tester, 'Don’t save it');
+        await _shot(tester, '28c_more_weight$suffix');
+        await tester.tap(find.bySemanticsLabel('Mark set 1 done').first);
+        await tester.pumpAndSettle();
+        await _shot(tester, '28d_more_weight_rest$suffix');
+      });
+    });
+
     // Past day 60: the same pages in Jeet's letters, with him on them.
     _look('jeet$suffix', (tester) async {
       final now = DateTime(2026, 11, 26, 13);
@@ -244,6 +263,14 @@ void main() {
         await _shot(tester, '64_jeet_workout$suffix');
         await _tap(tester, 'Finish early');
         await _shot(tester, '65_jeet_workout_done$suffix');
+      });
+    });
+
+    _look('jeet open workout$suffix', (tester) async {
+      final now = DateTime(2026, 11, 26, 13);
+      await withClock(Clock.fixed(now), () async {
+        await _tabs(tester, scale, now, streak: 72, openWorkout: true);
+        await _shot(tester, '65a_jeet_open_workout$suffix');
       });
     });
 
@@ -642,6 +669,7 @@ Future<void> _tabs(
   DateTime now, {
   int streak = 0,
   bool flex = false,
+  bool openWorkout = false,
 }) async {
   // ignore: invalid_use_of_visible_for_testing_member, this is a test
   SharedPreferences.setMockInitialValues({'handover_seen': streak > 60});
@@ -664,7 +692,54 @@ Future<void> _tabs(
         last: DateTime(now.year, now.month, now.day - 1),
         days: streak - 1,
       );
+      if (openWorkout) await _seedOpenWorkout(db, now);
     },
+  );
+}
+
+/// Last week's workout done to the top of every range, and today's left
+/// open after its first sets.
+Future<void> _seedOpenWorkout(AppDatabase db, DateTime now) async {
+  final profile = (await ProfileRepository(db).profile())!;
+  final plan = TrainingPlan(
+    place: profile.trainingPlace!,
+    days: profile.trainingDays!,
+    experience: profile.experience,
+  );
+  final workout = (plan.dayOf(now.weekday) as TrainingDay).workout;
+  List<LoggedSet> sets(PlannedExercise planned, {required bool done}) =>
+      List.generate(
+        planned.sets,
+        (_) => LoggedSet(
+          exercise: planned.exercise.id,
+          reps: planned.exercise.seconds == null
+              ? planned.exercise.reps.$2
+              : null,
+          seconds: planned.exercise.seconds,
+          kg: planned.exercise.weighted ? 40 : null,
+          done: done,
+        ),
+      );
+  final repo = WorkoutRepository(db);
+  final before = now.subtract(const Duration(days: 7));
+  await repo.saveSession(
+    day: before,
+    workoutKey: workout.key,
+    title: workout.title,
+    sets: [for (final e in workout.exercises) ...sets(e, done: true)],
+    startedAt: before,
+    finishedAt: before.add(const Duration(minutes: 48)),
+  );
+  await repo.saveDraft(
+    WorkoutDraft(
+      sessionId: WorkoutRepository.newId(),
+      workout: workout,
+      sets: [
+        for (final (i, e) in workout.exercises.indexed) sets(e, done: i == 0),
+      ],
+      startedAt: now.subtract(const Duration(minutes: 9)),
+      updatedAt: now.subtract(const Duration(minutes: 2)),
+    ),
   );
 }
 

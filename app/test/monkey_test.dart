@@ -38,6 +38,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'helpers/app_harness.dart' show belongsTo, closeAfter, testNow;
 import 'helpers/fake_account_service.dart';
 import 'helpers/fake_sync_remote.dart';
+import 'helpers/open_workout.dart';
 import 'helpers/streak_days.dart';
 
 final List<int> _seeds = [
@@ -228,7 +229,8 @@ Future<void> _open(
 }
 
 /// A plan, a meal on each of the last [days] days, and a streak that long.
-/// Before day 60 today isn't in it yet, so it can come to count.
+/// Before day 60 today isn't in it yet, so it can come to count, and there's a
+/// workout they were in the middle of.
 Future<void> _seed(AppDatabase db, int days) async {
   await ProfileRepository(db).saveProfile(
     ProfileAnswers(
@@ -263,6 +265,7 @@ Future<void> _seed(AppDatabase db, int days) async {
       ),
     );
   }
+  if (days < 60) await leaveWorkoutOpen(db, testNow);
 }
 
 /// Storage as slow as a busy phone's: most of what goes wrong does so while

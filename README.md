@@ -203,8 +203,9 @@ How they're made is under [How it looks and feels](#how-it-looks-and-feels).
 - **Week strip.** Each day's workout, rest or active rest, with done days ticked.
 - **Workout screen**, one exercise at a time, with Josh lifting along:
   - Every set with reps (or seconds) and kilos, filled in from last time.
-  - When every set reached the top of the range, the weight goes up a step (double progression).
+  - When every planned set was done to the top of the range, it offers the next weight up (double progression), or keeps the one you had.
   - A rest timer after each set that keeps time with the app closed, and what's up next.
+  - Every set is kept on the phone as it's ticked. If Android closes the app in the middle, Today and Train offer to carry on, save it as it is, or drop it.
   - Finishing saves it, with confetti. Leaving part-way asks whether to save.
 - **Step counter.** "Count my steps" uses Google Play services' step recording, which keeps counting with the app closed, and the phone's own step sensor as a backup; whichever counted more wins. Steps refresh when the app opens and every 5 minutes while it's open. A number you typed stays, and the phone adds what you walk after it. Steps you remove stay removed, until you tap "Use my phone's count".
 
@@ -236,7 +237,7 @@ How they're made is under [How it looks and feels](#how-it-looks-and-feels).
 
 - **My details.** Edit the profile and goal on one screen. Targets update; old goals stay with their formula.
 - **Export my data.** All of it, as JSON and CSV, built on the phone, offline, through the share sheet.
-- **Restore from a backup.** Pick the exported JSON with the phone's own file picker (no storage permission). It only adds: nothing on the phone is replaced, restoring the same file twice adds nothing, and what would clash (a second weigh-in on a day, a second active goal, steps counted twice) is left out.
+- **Restore from a backup.** Pick the exported JSON with the phone's own file picker (no storage permission). It only adds: nothing on the phone is replaced, restoring the same file twice adds nothing, a damaged workout is left out and counted, and what would clash (a second weigh-in on a day, a second active goal, steps counted twice) is left out.
 - **Only on this phone.** Someone who never signed in gets the Account button too, with a dot once more than 20 logs are kept only on the phone, and a sheet that offers sign-in, export and restore.
 - **Delete account.** Deletes the account and everything in it, on the server and the phone.
 - **Crash reports** carry where the app broke and the phone model, never meals or the email address, and can be switched off in the account sheet. They need Firebase set up, as described in [What's left](#whats-left).
@@ -268,7 +269,7 @@ How they're made is under [How it looks and feels](#how-it-looks-and-feels).
 │     │  Riverpod providers             │      │                                   │
 │ data/       repositories              │      │ Postgres + row-level security     │
 │     │                                 │      │   profiles, goals, weight_logs,   │
-│ Drift (SQLite, schema v7)             │ sync │   meal_entries, saved_meals,      │
+│ Drift (SQLite, schema v8)             │ sync │   meal_entries, saved_meals,      │
 │   every table the account has,        │◀────▶│   saved_meal_items,               │
 │   plus the food catalogue             │ seq  │   health_samples, workout_sessions│
 │                                       │      │   foods (shared, read-only)       │

@@ -21,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/app_harness.dart';
 import '../helpers/fake_account_service.dart';
 import '../helpers/fake_sync_remote.dart';
+import '../helpers/open_workout.dart';
 
 Future<void> _tap(WidgetTester tester, String text) async {
   await tester.ensureVisible(find.text(text));
@@ -302,6 +303,7 @@ void main() {
         tester,
         startAt: Routes.targets,
         seed: _onboarded,
+        seedDb: (db) => leaveWorkoutOpen(db, testNow),
         accounts: FakeAccountService(
           signedIn: const Account(id: 'email-1', email: 'priya@example.com'),
         ),
@@ -318,6 +320,10 @@ void main() {
         find.textContaining('3 changes haven’t reached your account yet'),
         findsOneWidget,
       );
+      expect(
+        find.textContaining('The workout you have open isn’t saved yet'),
+        findsOneWidget,
+      );
       await _tap(tester, 'Sign out anyway');
 
       // Josh starts over.
@@ -328,6 +334,7 @@ void main() {
           ...await db.select(db.goals).get(),
           ...await db.select(db.weightLogs).get(),
           ...await db.select(db.syncAccount).get(),
+          ...await db.select(db.workoutDrafts).get(),
         ],
       );
       expect(left, isEmpty);

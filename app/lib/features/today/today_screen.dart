@@ -16,6 +16,7 @@ import 'package:aurafit/features/progress/weight_trend.dart';
 import 'package:aurafit/features/shell/diary.dart';
 import 'package:aurafit/features/today/health_sheets.dart';
 import 'package:aurafit/features/today/next_meal_card.dart';
+import 'package:aurafit/features/train/open_workout.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/coach_rules.dart';
 import 'package:aurafit/services/day_targets.dart';
@@ -163,6 +164,12 @@ class _TodayBody extends ConsumerWidget {
                 const Flexible(child: _TargetsKey()),
               ],
             ),
+          ),
+          // In its place on both days: the numbers under it count from one
+          // day to the other, which they can't if the page moves up.
+          OpenWorkoutCard(
+            show: isToday,
+            padding: const EdgeInsets.fromLTRB(11, 16, 11, 0),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(11, 16, 11, 0),

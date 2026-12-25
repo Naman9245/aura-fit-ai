@@ -308,4 +308,61 @@ void main() {
     expect(report.meals, 5);
     expect(report.alreadyHere, greaterThanOrEqualTo(1));
   });
+
+  test(
+    'a damaged workout stays out, and the good ones come back once',
+    () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final json = jsonDecode(backup) as Map<String, Object?>;
+      final good =
+          (json['workouts']! as List<Object?>).single! as Map<String, Object?>;
+      final set =
+          (good['sets']! as List<Object?>).single! as Map<String, Object?>;
+      Map<String, Object?> damaged(String id, Object? sets) => {
+        ...good,
+        'id': id,
+        // Later than the good one, so it would be the one to start from.
+        'started_at': '2026-11-28T10:00:00.000Z',
+        'sets': sets,
+      };
+      json['workouts'] = [
+        damaged('no exercise', [
+          {'reps': 8, 'kg': 40, 'done': true},
+        ]),
+        damaged('wrong types', [
+          {...set, 'reps': 'eight'},
+        ]),
+        damaged('out of range', [
+          {...set, 'kg': -40},
+        ]),
+        damaged('one bad set of two', [set, 5]),
+        damaged('not a list', 'bench press'),
+        damaged('too many', List.filled(201, set)),
+        {...good, 'id': 7},
+        {...good, 'id': 'no title', 'title': null},
+        good,
+      ];
+      Future<RestoreReport> restore() => withClock(
+        Clock.fixed(_now),
+        () => DataRestorer(db).restore(jsonEncode(json)),
+      );
+
+      final report = await restore();
+      expect((report.workouts, report.unreadableWorkouts), (1, 8));
+      expect(report.alreadyHere, 0, reason: 'none of them was here');
+      expect(
+        report.summary,
+        endsWith('8 workouts in the file are damaged, so they were left out.'),
+      );
+      expect((await db.select(db.workoutSessions).getSingle()).id, good['id']);
+      final last = await WorkoutRepository(db).lastTime('bench_press');
+      expect(last.sets.single.reps, 8);
+
+      // The same file again adds nothing.
+      final again = await restore();
+      expect((again.added, again.unreadableWorkouts), (0, 8));
+      expect(await db.select(db.workoutSessions).get(), hasLength(1));
+    },
+  );
 }

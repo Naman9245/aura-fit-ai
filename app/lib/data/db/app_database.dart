@@ -20,6 +20,7 @@ part 'app_database.g.dart';
     SavedMealItems,
     HealthSamples,
     WorkoutSessions,
+    WorkoutDrafts,
     SyncCursors,
     SyncAccount,
   ],
@@ -36,7 +37,7 @@ class AppDatabase extends _$AppDatabase {
   // To change the schema: bump this, add a step to [migration], then run
   // `dart run drift_dev make-migrations` so the new step gets a test.
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -130,6 +131,10 @@ class AppDatabase extends _$AppDatabase {
             newColumns: [schema.goals.weekdayCutKcal],
           ),
         );
+      },
+      // v8: the workout under way.
+      from7To8: (m, schema) async {
+        await m.createTable(schema.workoutDrafts);
       },
     ),
   );
