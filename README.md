@@ -207,7 +207,7 @@ How they're made is under [How it looks and feels](#how-it-looks-and-feels).
   - A rest timer after each set that keeps time with the app closed, and what's up next.
   - Every set is kept on the phone as it's ticked. If Android closes the app in the middle, Today and Train offer to carry on, save it as it is, or drop it.
   - Finishing saves it, with confetti. Leaving part-way asks whether to save.
-- **Step counter.** "Count my steps" uses Google Play services' step recording, which keeps counting with the app closed, and the phone's own step sensor as a backup; whichever counted more wins. Steps refresh when the app opens and every 5 minutes while it's open. A number you typed stays, and the phone adds what you walk after it. Steps you remove stay removed, until you tap "Use my phone's count".
+- **Step counter.** "Count my steps" uses Google Play services' step recording, which keeps counting with the app closed, and the phone's own step sensor as a backup; whichever counted more wins. Steps refresh when the app opens and every 5 minutes while it's open. A number you typed stays, and the phone adds what you walk after it. Steps you remove stay removed, until you tap "Use my phone's count". With two phones in one account, a walk both counted counts once: of counts that ran at the same time the higher one stands, and only ones after each other add up.
 
 ### Progress
 
@@ -236,7 +236,8 @@ How they're made is under [How it looks and feels](#how-it-looks-and-feels).
 </p>
 
 - **My details.** Edit the profile and goal on one screen. Targets update; old goals stay with their formula.
-- **Export my data.** All of it, as JSON and CSV, built on the phone, offline, through the share sheet.
+- **Export my data.** All of it, as JSON and CSV, built on the phone, offline, through the share sheet. The phone's own copies of those files go after an hour, and at sign-out.
+- **If the diary won't open,** the app says so instead of staying on its launch screen, and offers to try again or save a copy. Nothing is deleted, and an upgrade that stops halfway leaves the diary as it was.
 - **Restore from a backup.** Pick the exported JSON with the phone's own file picker (no storage permission). It only adds: nothing on the phone is replaced, restoring the same file twice adds nothing, a damaged workout is left out and counted, and what would clash (a second weigh-in on a day, a second active goal, steps counted twice) is left out.
 - **Only on this phone.** Someone who never signed in gets the Account button too, with a dot once more than 20 logs are kept only on the phone, and a sheet that offers sign-in, export and restore.
 - **Delete account.** Deletes the account and everything in it, on the server and the phone.
@@ -269,7 +270,7 @@ How they're made is under [How it looks and feels](#how-it-looks-and-feels).
 │     │  Riverpod providers             │      │                                   │
 │ data/       repositories              │      │ Postgres + row-level security     │
 │     │                                 │      │   profiles, goals, weight_logs,   │
-│ Drift (SQLite, schema v8)             │ sync │   meal_entries, saved_meals,      │
+│ Drift (SQLite, schema v9)             │ sync │   meal_entries, saved_meals,      │
 │   every table the account has,        │◀────▶│   saved_meal_items,               │
 │   plus the food catalogue             │ seq  │   health_samples, workout_sessions│
 │                                       │      │   foods (shared, read-only)       │
@@ -301,7 +302,7 @@ How they're made is under [How it looks and feels](#how-it-looks-and-feels).
   - `widgets/` holds the shared pieces: keys, cards, sheets, wheels, icons and motion.
 - **Food search** (`food_search.dart`) runs in memory over the bundled catalogue. A dish's own name counts for more than its other names, and a cooked dish for more than a raw one; words are compared with their Hinglish spelling folded (`foldSpelling`), and near misses (`editDistance`) are tried only when nothing fits. Each food's names are worked out once, and a list of which words are in which foods keeps every key quick.
 - **Native Android.**
-  - `MainActivity.kt` shares export files through a `FileProvider`.
+  - `MainActivity.kt` shares export files through a `FileProvider`, and `Exports.kt` clears them.
   - `StepCounter.kt` reads `TYPE_STEP_COUNTER` and keeps timed readings, every 15 minutes through WorkManager and whenever the app asks. A day's steps are how much the count grew within the day.
 
 ### Sync
@@ -380,6 +381,7 @@ cd app
 flutter pub get
 flutter run --dart-define-from-file=env/supabase.json    # a phone or an emulator
 flutter test                                             # every test, no network
+cd android && ./gradlew :app:testDebugUnitTest           # the Android side's own tests
 flutter test tool/screenshots_test.dart                  # every screen to build/screenshots/
 flutter test tool/story_frames_test.dart                 # the opening, frame by frame, to build/story/
 python tool/readme_pictures.py                           # every picture in this README, to docs/pictures/
@@ -464,6 +466,7 @@ The database checks run in CI. On a Supabase project, paste `supabase/tests/secu
 
 - **The website** still has the look, the photos and the food count from before Josh and Jeet.
 - **Phone steps** only count from the moment the permission is given, so the first day is partial.
+- **The server goes first** when a synced table gets a column: apply the migration before any build that sends it, or that table stops syncing (`20261226090000_steps_started_at` is the latest).
 - **Older builds** can't read steps marked as counted by the phone. Every phone signed in to an account should run the latest build.
 - **Formula v2's numbers** (the BMI 30 blend, the deficit caps, the fat minimum) are built as the PRD proposed and still need confirming.
 - **`FoodRepository`** reads `assets/foods.json` from the working directory before the app bundle. That's test plumbing in production code; tests should pass the loader instead.
