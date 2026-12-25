@@ -14,7 +14,9 @@ import 'package:aurafit/data/sync/sync_controller.dart';
 import 'package:aurafit/data/workout_repository.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
 import 'package:aurafit/features/shell/app_shell.dart';
+import 'package:aurafit/features/startup/start_up.dart';
 import 'package:aurafit/models/options.dart';
+import 'package:aurafit/services/data_export.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
 import 'package:aurafit/services/step_counter.dart';
 import 'package:aurafit/services/workouts.dart';
@@ -327,6 +329,35 @@ void main() {
         await tester.tap(find.byTooltip('Add Jeera Aloo').first);
         await _shot(tester, '35_tray$suffix');
       });
+    });
+
+    // When the diary on the phone won't open.
+    _look('start$suffix', (tester) async {
+      await _loadFonts();
+      Future<void> page(Widget page, String name) async {
+        tester.view
+          ..physicalSize = const Size(1080, 2400)
+          ..devicePixelRatio = 2.625;
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpWidget(RepaintBoundary(key: _app, child: page));
+        await tester.pump(const Duration(milliseconds: 300));
+        await _shot(tester, name, settle: false);
+      }
+
+      await page(const StillOpeningPage(), '70_still_opening$suffix');
+      for (final attempt in [1, 2]) {
+        await page(
+          DiaryClosedPage(
+            key: ValueKey(attempt),
+            attempt: attempt,
+            share: const MethodChannelShareService(),
+            onRetry: () async {},
+          ),
+          '71_diary_closed_$attempt$suffix',
+        );
+      }
     });
 
     // The one Egg page, each way it's made.
@@ -1003,8 +1034,12 @@ Future<void> _scroll(WidgetTester tester, double dy) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _shot(WidgetTester tester, String name) async {
-  await tester.pumpAndSettle();
+Future<void> _shot(
+  WidgetTester tester,
+  String name, {
+  bool settle = true,
+}) async {
+  if (settle) await tester.pumpAndSettle();
   final boundary =
       _app.currentContext!.findRenderObject()! as RenderRepaintBoundary;
   await tester.runAsync(() async {
