@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:aurafit/data/db/app_database.dart';
+import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/sync/sync_remote.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
@@ -145,6 +146,21 @@ class SyncEngine {
           'UPDATE ${kind.table} SET dirty = 1 WHERE dirty = 0',
           updates: {_tableOf(kind)},
         );
+      }
+      // A phone with no plan yet has counted no steps for anyone. Once the
+      // account's plan is here it counts from then on, on top of what the
+      // phone they had before counted that day.
+      final plan = await _db.select(_db.profiles).get();
+      if (plan.isEmpty) {
+        await _db
+            .into(_db.syncCursors)
+            .insert(
+              SyncCursorsCompanion.insert(
+                kind: LogRepository.phoneStepsKind,
+                seq: LogRepository.phoneStepsNobodys,
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
       }
       await _db
           .into(_db.syncAccount)
@@ -652,13 +668,14 @@ const _kinds = [
       'metric',
       'day',
       'value',
+      'started_at',
       'measured_at',
       'source',
       'created_at',
       'updated_at',
       'deleted_at',
     ],
-    dates: {..._stamps, 'measured_at'},
+    dates: {..._stamps, 'started_at', 'measured_at'},
   ),
   _Kind(
     'workout_sessions',

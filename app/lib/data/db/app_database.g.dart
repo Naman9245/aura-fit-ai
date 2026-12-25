@@ -4868,6 +4868,17 @@ class $HealthSamplesTable extends HealthSamples
         type: DriftSqlType.string,
         requiredDuringInsert: true,
       ).withConverter<SampleSource>($HealthSamplesTable.$convertersource);
+  static const VerificationMeta _startedAtMeta = const VerificationMeta(
+    'startedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> startedAt = GeneratedColumn<DateTime>(
+    'started_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -4910,6 +4921,7 @@ class $HealthSamplesTable extends HealthSamples
     value,
     measuredAt,
     source,
+    startedAt,
     createdAt,
     updatedAt,
     deletedAt,
@@ -4952,6 +4964,12 @@ class $HealthSamplesTable extends HealthSamples
       );
     } else if (isInserting) {
       context.missing(_measuredAtMeta);
+    }
+    if (data.containsKey('started_at')) {
+      context.handle(
+        _startedAtMeta,
+        startedAt.isAcceptableOrUnknown(data['started_at']!, _startedAtMeta),
+      );
     }
     if (data.containsKey('created_at')) {
       context.handle(
@@ -5018,6 +5036,10 @@ class $HealthSamplesTable extends HealthSamples
           data['${effectivePrefix}source'],
         )!,
       ),
+      startedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}started_at'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -5056,6 +5078,11 @@ class HealthSampleRow extends DataClass implements Insertable<HealthSampleRow> {
   final double value;
   final DateTime measuredAt;
   final SampleSource source;
+
+  /// For steps a phone counted: from when, up to [measuredAt]. Two phones'
+  /// counts of the same hours aren't added up (`DaySteps`). Null for what's
+  /// typed in, and for counts from before this was kept.
+  final DateTime? startedAt;
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? deletedAt;
@@ -5067,6 +5094,7 @@ class HealthSampleRow extends DataClass implements Insertable<HealthSampleRow> {
     required this.value,
     required this.measuredAt,
     required this.source,
+    this.startedAt,
     required this.createdAt,
     required this.updatedAt,
     this.deletedAt,
@@ -5093,6 +5121,9 @@ class HealthSampleRow extends DataClass implements Insertable<HealthSampleRow> {
         $HealthSamplesTable.$convertersource.toSql(source),
       );
     }
+    if (!nullToAbsent || startedAt != null) {
+      map['started_at'] = Variable<DateTime>(startedAt);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     if (!nullToAbsent || deletedAt != null) {
@@ -5110,6 +5141,9 @@ class HealthSampleRow extends DataClass implements Insertable<HealthSampleRow> {
       value: Value(value),
       measuredAt: Value(measuredAt),
       source: Value(source),
+      startedAt: startedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(startedAt),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
       deletedAt: deletedAt == null && nullToAbsent
@@ -5131,6 +5165,7 @@ class HealthSampleRow extends DataClass implements Insertable<HealthSampleRow> {
       value: serializer.fromJson<double>(json['value']),
       measuredAt: serializer.fromJson<DateTime>(json['measuredAt']),
       source: serializer.fromJson<SampleSource>(json['source']),
+      startedAt: serializer.fromJson<DateTime?>(json['startedAt']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
@@ -5147,6 +5182,7 @@ class HealthSampleRow extends DataClass implements Insertable<HealthSampleRow> {
       'value': serializer.toJson<double>(value),
       'measuredAt': serializer.toJson<DateTime>(measuredAt),
       'source': serializer.toJson<SampleSource>(source),
+      'startedAt': serializer.toJson<DateTime?>(startedAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
@@ -5161,6 +5197,7 @@ class HealthSampleRow extends DataClass implements Insertable<HealthSampleRow> {
     double? value,
     DateTime? measuredAt,
     SampleSource? source,
+    Value<DateTime?> startedAt = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
     Value<DateTime?> deletedAt = const Value.absent(),
@@ -5172,6 +5209,7 @@ class HealthSampleRow extends DataClass implements Insertable<HealthSampleRow> {
     value: value ?? this.value,
     measuredAt: measuredAt ?? this.measuredAt,
     source: source ?? this.source,
+    startedAt: startedAt.present ? startedAt.value : this.startedAt,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
@@ -5187,6 +5225,7 @@ class HealthSampleRow extends DataClass implements Insertable<HealthSampleRow> {
           ? data.measuredAt.value
           : this.measuredAt,
       source: data.source.present ? data.source.value : this.source,
+      startedAt: data.startedAt.present ? data.startedAt.value : this.startedAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
@@ -5203,6 +5242,7 @@ class HealthSampleRow extends DataClass implements Insertable<HealthSampleRow> {
           ..write('value: $value, ')
           ..write('measuredAt: $measuredAt, ')
           ..write('source: $source, ')
+          ..write('startedAt: $startedAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt')
@@ -5219,6 +5259,7 @@ class HealthSampleRow extends DataClass implements Insertable<HealthSampleRow> {
     value,
     measuredAt,
     source,
+    startedAt,
     createdAt,
     updatedAt,
     deletedAt,
@@ -5234,6 +5275,7 @@ class HealthSampleRow extends DataClass implements Insertable<HealthSampleRow> {
           other.value == this.value &&
           other.measuredAt == this.measuredAt &&
           other.source == this.source &&
+          other.startedAt == this.startedAt &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
           other.deletedAt == this.deletedAt);
@@ -5247,6 +5289,7 @@ class HealthSamplesCompanion extends UpdateCompanion<HealthSampleRow> {
   final Value<double> value;
   final Value<DateTime> measuredAt;
   final Value<SampleSource> source;
+  final Value<DateTime?> startedAt;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<DateTime?> deletedAt;
@@ -5259,6 +5302,7 @@ class HealthSamplesCompanion extends UpdateCompanion<HealthSampleRow> {
     this.value = const Value.absent(),
     this.measuredAt = const Value.absent(),
     this.source = const Value.absent(),
+    this.startedAt = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
@@ -5272,6 +5316,7 @@ class HealthSamplesCompanion extends UpdateCompanion<HealthSampleRow> {
     required double value,
     required DateTime measuredAt,
     required SampleSource source,
+    this.startedAt = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.deletedAt = const Value.absent(),
@@ -5292,6 +5337,7 @@ class HealthSamplesCompanion extends UpdateCompanion<HealthSampleRow> {
     Expression<double>? value,
     Expression<DateTime>? measuredAt,
     Expression<String>? source,
+    Expression<DateTime>? startedAt,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? deletedAt,
@@ -5305,6 +5351,7 @@ class HealthSamplesCompanion extends UpdateCompanion<HealthSampleRow> {
       if (value != null) 'value': value,
       if (measuredAt != null) 'measured_at': measuredAt,
       if (source != null) 'source': source,
+      if (startedAt != null) 'started_at': startedAt,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
@@ -5320,6 +5367,7 @@ class HealthSamplesCompanion extends UpdateCompanion<HealthSampleRow> {
     Value<double>? value,
     Value<DateTime>? measuredAt,
     Value<SampleSource>? source,
+    Value<DateTime?>? startedAt,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<DateTime?>? deletedAt,
@@ -5333,6 +5381,7 @@ class HealthSamplesCompanion extends UpdateCompanion<HealthSampleRow> {
       value: value ?? this.value,
       measuredAt: measuredAt ?? this.measuredAt,
       source: source ?? this.source,
+      startedAt: startedAt ?? this.startedAt,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
@@ -5370,6 +5419,9 @@ class HealthSamplesCompanion extends UpdateCompanion<HealthSampleRow> {
         $HealthSamplesTable.$convertersource.toSql(source.value),
       );
     }
+    if (startedAt.present) {
+      map['started_at'] = Variable<DateTime>(startedAt.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -5395,6 +5447,7 @@ class HealthSamplesCompanion extends UpdateCompanion<HealthSampleRow> {
           ..write('value: $value, ')
           ..write('measuredAt: $measuredAt, ')
           ..write('source: $source, ')
+          ..write('startedAt: $startedAt, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
@@ -10283,6 +10336,7 @@ typedef $$HealthSamplesTableCreateCompanionBuilder =
       required double value,
       required DateTime measuredAt,
       required SampleSource source,
+      Value<DateTime?> startedAt,
       required DateTime createdAt,
       required DateTime updatedAt,
       Value<DateTime?> deletedAt,
@@ -10297,6 +10351,7 @@ typedef $$HealthSamplesTableUpdateCompanionBuilder =
       Value<double> value,
       Value<DateTime> measuredAt,
       Value<SampleSource> source,
+      Value<DateTime?> startedAt,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<DateTime?> deletedAt,
@@ -10348,6 +10403,11 @@ class $$HealthSamplesTableFilterComposer
   get source => $composableBuilder(
     column: $table.source,
     builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnFilters(column),
   );
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
@@ -10410,6 +10470,11 @@ class $$HealthSamplesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -10457,6 +10522,9 @@ class $$HealthSamplesTableAnnotationComposer
 
   GeneratedColumnWithTypeConverter<SampleSource, String> get source =>
       $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get startedAt =>
+      $composableBuilder(column: $table.startedAt, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -10506,6 +10574,7 @@ class $$HealthSamplesTableTableManager
                 Value<double> value = const Value.absent(),
                 Value<DateTime> measuredAt = const Value.absent(),
                 Value<SampleSource> source = const Value.absent(),
+                Value<DateTime?> startedAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
@@ -10518,6 +10587,7 @@ class $$HealthSamplesTableTableManager
                 value: value,
                 measuredAt: measuredAt,
                 source: source,
+                startedAt: startedAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
@@ -10532,6 +10602,7 @@ class $$HealthSamplesTableTableManager
                 required double value,
                 required DateTime measuredAt,
                 required SampleSource source,
+                Value<DateTime?> startedAt = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<DateTime?> deletedAt = const Value.absent(),
@@ -10544,6 +10615,7 @@ class $$HealthSamplesTableTableManager
                 value: value,
                 measuredAt: measuredAt,
                 source: source,
+                startedAt: startedAt,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 deletedAt: deletedAt,
