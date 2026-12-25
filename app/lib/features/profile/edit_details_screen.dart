@@ -93,6 +93,9 @@ class _EditDetailsScreenState extends ConsumerState<EditDetailsScreen> {
               trainingPlace: p.trainingPlace,
               experience: p.experience,
             ),
+            // Any other detail says nothing about what they weigh today.
+            weighed: weightKg != null,
+            dietPicked: updateDiet,
           );
       // They can leave the page while it saves.
       if (mounted) await _reload();

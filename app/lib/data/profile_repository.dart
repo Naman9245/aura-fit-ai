@@ -120,76 +120,83 @@ class ProfileRepository {
   /// weight and new targets. Editing the details saves through here too;
   /// when the targets come out different, the old goal ends and stays.
   ///
+  /// Not [weighed], the weight is only the last one known, to work the
+  /// targets out from. It isn't one for today: a day with a weigh-in nobody
+  /// made would sit in their progress, and count for the streak.
+  ///
   /// Diet and training left empty weren't asked or were skipped, so what's
-  /// saved of them stays.
-  Future<GoalRow> saveProfile(ProfileAnswers answers) =>
-      _db.transaction(() async {
-        final now = clock.now();
-        final today = DateTime(now.year, now.month, now.day);
-        // Stored to 1 decimal place, as the server's numeric(4, 1) holds them.
-        final heightCm = roundHalfEven(answers.heightCm, 1);
-        final weightKg = roundHalfEven(answers.weightKg, 1);
+  /// saved of them stays, unless no diet is what they picked ([dietPicked]).
+  Future<GoalRow> saveProfile(
+    ProfileAnswers answers, {
+    bool weighed = true,
+    bool dietPicked = false,
+  }) => _db.transaction(() async {
+    final now = clock.now();
+    final today = DateTime(now.year, now.month, now.day);
+    // Stored to 1 decimal place, as the server's numeric(4, 1) holds them.
+    final heightCm = roundHalfEven(answers.heightCm, 1);
+    final weightKg = roundHalfEven(answers.weightKg, 1);
 
-        final existing = await profile();
-        final profileRow = ProfilesCompanion(
-          birthDate: Value(answers.birthDate),
-          sex: Value(answers.sex),
-          heightCm: Value(heightCm),
-          activityLevel: Value(answers.activity),
-          dietType: Value.absentIfNull(answers.diet),
-          trainingPlace: Value.absentIfNull(answers.trainingPlace),
-          experience: Value.absentIfNull(answers.experience),
-          updatedAt: Value(now),
-          dirty: const Value(true),
-        );
-        if (existing == null) {
-          await _db
-              .into(_db.profiles)
-              .insert(profileRow.copyWith(createdAt: Value(now)));
-        } else {
-          await _db.update(_db.profiles).write(profileRow);
-        }
+    final existing = await profile();
+    final profileRow = ProfilesCompanion(
+      birthDate: Value(answers.birthDate),
+      sex: Value(answers.sex),
+      heightCm: Value(heightCm),
+      activityLevel: Value(answers.activity),
+      dietType: dietPicked
+          ? Value(answers.diet)
+          : Value.absentIfNull(answers.diet),
+      trainingPlace: Value.absentIfNull(answers.trainingPlace),
+      experience: Value.absentIfNull(answers.experience),
+      updatedAt: Value(now),
+      dirty: const Value(true),
+    );
+    if (existing == null) {
+      await _db
+          .into(_db.profiles)
+          .insert(profileRow.copyWith(createdAt: Value(now)));
+    } else {
+      await _db.update(_db.profiles).write(profileRow);
+    }
 
-        await _saveWeight(today, weightKg, now);
+    if (weighed) await _saveWeight(today, weightKg, now);
 
-        final targets = calculateTargets(
-          TargetInputs(
-            age: ageOn(answers.birthDate, today),
-            sex: answers.sex,
-            heightCm: heightCm,
-            weightKg: weightKg,
-            activity: answers.activity,
-            goal: answers.goal,
-          ),
-        );
-        final active = await activeGoal();
-        // Weekend flex stays on, with the room the new targets leave it.
-        final weekdayCut = active?.weekdayCutKcal == null
-            ? null
-            : _roomIn(targets);
-        final newGoal = GoalsCompanion.insert(
-          id: _uuid.v7(),
-          goalType: answers.goal,
-          basisWeightKg: weightKg,
-          caloriesKcal: _whole(targets.caloriesKcal),
-          proteinG: _whole(targets.proteinG),
-          carbsG: _whole(targets.carbsG),
-          fatG: _whole(targets.fatG),
-          waterMl: _whole(targets.waterL * 1000),
-          steps: targets.steps,
-          formulaVersion: targets.version,
-          weekdayCutKcal: Value(weekdayCut),
-          startedAt: now,
-          createdAt: now,
-          updatedAt: now,
-        );
-        if (active != null) {
-          if (_sameTargets(active, newGoal)) return active;
-          await _end(active, now);
-        }
-        await _db.into(_db.goals).insert(newGoal);
-        return (await activeGoal())!;
-      });
+    final targets = calculateTargets(
+      TargetInputs(
+        age: ageOn(answers.birthDate, today),
+        sex: answers.sex,
+        heightCm: heightCm,
+        weightKg: weightKg,
+        activity: answers.activity,
+        goal: answers.goal,
+      ),
+    );
+    final active = await activeGoal();
+    // Weekend flex stays on, with the room the new targets leave it.
+    final weekdayCut = active?.weekdayCutKcal == null ? null : _roomIn(targets);
+    final newGoal = GoalsCompanion.insert(
+      id: _uuid.v7(),
+      goalType: answers.goal,
+      basisWeightKg: weightKg,
+      caloriesKcal: _whole(targets.caloriesKcal),
+      proteinG: _whole(targets.proteinG),
+      carbsG: _whole(targets.carbsG),
+      fatG: _whole(targets.fatG),
+      waterMl: _whole(targets.waterL * 1000),
+      steps: targets.steps,
+      formulaVersion: targets.version,
+      weekdayCutKcal: Value(weekdayCut),
+      startedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    );
+    if (active != null) {
+      if (_sameTargets(active, newGoal)) return active;
+      await _end(active, now);
+    }
+    await _db.into(_db.goals).insert(newGoal);
+    return (await activeGoal())!;
+  });
 
   /// Turns weekend flex on or off, from today on. A goal from an earlier day
   /// ends, and one with the same numbers takes over: past days keep the
