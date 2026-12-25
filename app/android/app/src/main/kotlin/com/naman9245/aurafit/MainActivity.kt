@@ -4,18 +4,21 @@ import android.Manifest
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.util.PathUtils
 import java.io.File
+import java.io.FileNotFoundException
 
 class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
@@ -37,6 +40,14 @@ class MainActivity : FlutterActivity() {
         // Only a fresh tap: not the same intent again after the app was
         // recreated, or reopened from the recent apps.
         if (savedInstanceState == null) takeWidgetIntent(intent)
+        // Exports nobody can still be waiting for.
+        Thread {
+            try {
+                Exports.clearOld(applicationContext)
+            } catch (e: Exception) {
+                // Tried again at the next start.
+            }
+        }.start()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -105,19 +116,23 @@ class MainActivity : FlutterActivity() {
             // Read off the main thread; a backup can be a few megabytes.
             Thread {
                 try {
-                    val text = contentResolver.openInputStream(uri)?.use { input ->
-                        val bytes = input.readBytes()
-                        if (bytes.size > MAX_BACKUP_BYTES) null else String(bytes, Charsets.UTF_8)
+                    val input = contentResolver.openInputStream(uri)
+                        ?: throw FileNotFoundException()
+                    val bytes = input.use {
+                        if ((sizeOf(uri) ?: 0) > MAX_BACKUP_BYTES) null
+                        else readUpTo(MAX_BACKUP_BYTES, it)
                     }
                     main.post {
-                        if (text == null) {
+                        if (bytes == null) {
                             pending.error("too_big", "The file is too big", null)
                         } else {
-                            pending.success(text)
+                            pending.success(bytes)
                         }
                     }
                 } catch (e: Exception) {
                     main.post { pending.error("unreadable", e.javaClass.simpleName, null) }
+                } catch (e: OutOfMemoryError) {
+                    main.post { pending.error("too_big", "The file is too big", null) }
                 }
             }.start()
         }
@@ -149,12 +164,12 @@ class MainActivity : FlutterActivity() {
             }
         }
         // Restoring a backup: the phone's own file picker, which needs no
-        // storage permission, and the picked file read as text.
+        // storage permission, and what's in the picked file.
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.naman9245.aurafit/files",
         ).setMethodCallHandler { call, result ->
-            if (call.method != "pickText") {
+            if (call.method != "pickFile") {
                 result.notImplemented()
                 return@setMethodCallHandler
             }
@@ -277,49 +292,90 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             "com.naman9245.aurafit/share",
         ).setMethodCallHandler { call, result ->
-            if (call.method != "shareFiles") {
-                result.notImplemented()
-                return@setMethodCallHandler
-            }
-            try {
-                val files = call.argument<List<Map<String, String>>>("files").orEmpty()
-                val dir = File(cacheDir, "exports").apply { mkdirs() }
-                val uris = ArrayList(
-                    files.map { item ->
-                        val name = File(item["name"] ?: "export.txt").name
-                        val out = File(dir, name).apply {
-                            writeText(item["content"] ?: "", Charsets.UTF_8)
-                        }
-                        FileProvider.getUriForFile(
-                            this,
-                            "$packageName.fileprovider",
-                            out,
-                        )
-                    },
-                )
-                val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                    type = "*/*"
-                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
-                    putExtra(Intent.EXTRA_SUBJECT, "AURA FIT AI data export")
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    if (uris.isNotEmpty()) {
-                        val clip = ClipData.newRawUri("export", uris.first())
-                        uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
-                        clipData = clip
+            when (call.method) {
+                "shareFiles" -> share(result, "Export my data") {
+                    call.argument<List<Map<String, String>>>("files").orEmpty().map { item ->
+                        (item["name"] ?: "") to { file: File -> file.writeText(item["content"] ?: "") }
                     }
                 }
-                startActivity(Intent.createChooser(intent, "Export my data"))
-                result.success(true)
-            } catch (e: Exception) {
-                result.error("share_failed", e.javaClass.simpleName, null)
+                // The diary as it is on the phone, for when it won't open.
+                "shareDiary" -> share(result, "Save a copy of my diary") {
+                    val diary = File(PathUtils.getDataDirectory(this), "aurafit.sqlite")
+                    // The second one has what isn't in the first yet.
+                    listOf(diary, File("${diary.path}-wal"))
+                        .filter { it == diary || it.length() > 0 }
+                        .map { it.name to { file: File -> it.copyTo(file); Unit } }
+                }
+                "clearExports" -> {
+                    val main = Handler(Looper.getMainLooper())
+                    Thread {
+                        try {
+                            Exports.clearAll(this)
+                            main.post { result.success(null) }
+                        } catch (e: Exception) {
+                            main.post { result.error("not_cleared", e.javaClass.simpleName, null) }
+                        }
+                    }.start()
+                }
+                else -> result.notImplemented()
             }
         }
+    }
+
+    /** Makes the files off the main thread, then opens the share sheet. */
+    private fun share(
+        result: MethodChannel.Result,
+        title: String,
+        files: () -> List<Pair<String, (File) -> Unit>>,
+    ) {
+        val main = Handler(Looper.getMainLooper())
+        Thread {
+            try {
+                val uris = ArrayList(Exports.add(this, files()))
+                main.post {
+                    try {
+                        openShareSheet(uris, title)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("share_failed", e.javaClass.simpleName, null)
+                    }
+                }
+            } catch (e: Exception) {
+                main.post { result.error("share_failed", e.javaClass.simpleName, null) }
+            }
+        }.start()
+    }
+
+    private fun openShareSheet(uris: ArrayList<Uri>, title: String) {
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "*/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            putExtra(Intent.EXTRA_SUBJECT, "AURA FIT AI data export")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (uris.isNotEmpty()) {
+                val clip = ClipData.newRawUri("export", uris.first())
+                uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+                clipData = clip
+            }
+        }
+        startActivity(Intent.createChooser(intent, title))
+    }
+
+    /** What the file says its size is, if it says. */
+    private fun sizeOf(uri: Uri): Long? = try {
+        contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+            if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
+        }
+    } catch (e: Exception) {
+        null
     }
 
     private companion object {
         const val STEPS_PERMISSION = 42
         const val SPEECH_REQUEST = 43
         const val FILE_REQUEST = 44
-        const val MAX_BACKUP_BYTES = 50 * 1024 * 1024
+        
+        /** Seven years of a very full diary; reading it takes several times that. */
+        const val MAX_BACKUP_BYTES = 25 * 1024 * 1024
     }
 }

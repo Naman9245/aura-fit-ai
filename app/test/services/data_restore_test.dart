@@ -11,6 +11,7 @@ import 'package:aurafit/services/day_targets.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final _now = DateTime(2026, 11, 29, 20);
@@ -278,6 +279,56 @@ void main() {
         isNull,
       );
     });
+  });
+
+  test('one with more rows than any diary is refused, and nothing '
+      'changes', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    String file(int rows) => jsonEncode({
+      'app': 'AURA FIT AI',
+      'exported_at': '2026-11-20T10:00:00.000Z',
+      'weight_logs': [
+        {
+          'id': '019a0000-0000-7000-8000-000000000001',
+          'day': '2026-11-15',
+          'weight_kg': 70,
+        },
+      ],
+      'health_samples': List.filled(rows - 1, 0),
+    });
+    await expectLater(
+      DataRestorer(db).restore(file(DataRestorer.maxRows + 1)),
+      throwsA(isA<BackupTooBigException>()),
+    );
+    expect(await db.select(db.weightLogs).get(), isEmpty);
+    final report = await DataRestorer(db).restore(file(DataRestorer.maxRows));
+    expect(report.weighIns, 1);
+  });
+
+  test('the picked file is read as text, whatever is in it', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final phone =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const files = MethodChannel('com.naman9245.aurafit/files');
+    addTearDown(() => phone.setMockMethodCallHandler(files, null));
+    Uint8List? picked;
+    phone.setMockMethodCallHandler(files, (call) async {
+      expect(call.method, 'pickFile');
+      return picked;
+    });
+    const picking = PhoneFilePicking();
+    expect(await picking.pickText(), isNull);
+    picked = utf8.encode('{"name": "Priya’s dāl"}');
+    expect(await picking.pickText(), '{"name": "Priya’s dāl"}');
+    // A photo, say: not a backup, and not a crash either.
+    picked = Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0, 0x00]);
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await expectLater(
+      DataRestorer(db).restore((await picking.pickText())!),
+      throwsA(isA<NotABackupException>()),
+    );
   });
 
   test('anything else is refused, and nothing changes', () async {

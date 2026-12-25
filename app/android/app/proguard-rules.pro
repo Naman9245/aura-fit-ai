@@ -6,3 +6,4 @@
 -keep class androidx.work.impl.WorkDatabase_Impl { *; }
 -keep class * extends androidx.room.RoomDatabase { <init>(...); }
 -keep class com.naman9245.aurafit.StepWorker { <init>(...); }
+-keep class com.naman9245.aurafit.ExportsWorker { <init>(...); }

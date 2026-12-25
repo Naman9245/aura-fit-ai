@@ -85,6 +85,8 @@ dependencies {
     // Google Play services' own step recording, which keeps counting with
     // the app closed (the Recording API on mobile, StepCounter.kt).
     implementation("com.google.android.gms:play-services-fitness:21.2.0")
+    // The Android side's own tests: gradlew :app:testDebugUnitTest
+    testImplementation("junit:junit:4.13.2")
 }
 
 // Crash reports need the Firebase project's google-services.json, which each
