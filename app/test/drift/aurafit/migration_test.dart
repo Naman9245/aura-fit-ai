@@ -13,6 +13,8 @@ import 'generated/schema_v3.dart' as v3;
 import 'generated/schema_v4.dart' as v4;
 import 'generated/schema_v6.dart' as v6;
 import 'generated/schema_v7.dart' as v7;
+import 'generated/schema_v8.dart' as v8;
+import 'generated/schema_v9.dart' as v9;
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -281,5 +283,90 @@ void main() {
         ]);
       },
     );
+  });
+
+  test('v8 to v9 keeps every reading, with no start on them', () async {
+    const saved = 1795320000;
+    v8.HealthSamplesData reading(
+      String id,
+      String metric,
+      double value,
+      String source,
+    ) => v8.HealthSamplesData(
+      dirty: 0,
+      id: id,
+      metric: metric,
+      day: '2026-12-22',
+      value: value,
+      measuredAt: saved + 900,
+      source: source,
+      createdAt: saved,
+      updatedAt: saved + 900,
+      deletedAt: null,
+    );
+    final readings = [
+      reading('019a8c3e-6a00-7000-8000-000000000001', 'steps', 4000, 'phone'),
+      reading(
+        '019a8c3e-6a00-7000-8000-000000000002',
+        'water_ml',
+        250,
+        'manual',
+      ),
+    ];
+
+    await verifier.testWithDataIntegrity(
+      oldVersion: 8,
+      newVersion: 9,
+      createOld: v8.DatabaseAtV8.new,
+      createNew: v9.DatabaseAtV9.new,
+      openTestedDatabase: AppDatabase.new,
+      createItems: (batch, oldDb) =>
+          batch.insertAll(oldDb.healthSamples, readings),
+      validateItems: (newDb) async {
+        expect(await newDb.select(newDb.healthSamples).get(), [
+          for (final reading in readings)
+            v9.HealthSamplesData.fromJson({
+              ...reading.toJson(),
+              'startedAt': null,
+            }),
+        ]);
+      },
+    );
+  });
+
+  // Android can end the app at any moment, also in the middle of an upgrade.
+  test('an upgrade that stops halfway leaves the diary as it was, and the '
+      'next one goes through', () async {
+    final schema = await verifier.schemaAt(6);
+    final file = schema.rawDatabase;
+    file
+      ..execute(
+        'INSERT INTO weight_logs (id, day, weight_kg, created_at, '
+        "updated_at, dirty) VALUES ('w1', '2026-12-22', 70.5, 1, 1, 1)",
+      )
+      // In the way of the last step up, after the others have been done.
+      ..execute('ALTER TABLE health_samples ADD COLUMN started_at INTEGER');
+    int version() =>
+        file.select('PRAGMA user_version').single.values.single! as int;
+    List<Object?> goalColumns() => [
+      for (final column in file.select('PRAGMA table_info(goals)'))
+        column['name'],
+    ];
+    final before = goalColumns();
+
+    final stopped = AppDatabase(schema.newConnection());
+    await expectLater(
+      stopped.select(stopped.weightLogs).get(),
+      throwsA(anything),
+    );
+    await stopped.close();
+    expect(version(), 6);
+    expect(goalColumns(), before);
+
+    file.execute('ALTER TABLE health_samples DROP COLUMN started_at');
+    final db = AppDatabase(schema.newConnection());
+    expect((await db.select(db.weightLogs).get()).single.weightKg, 70.5);
+    expect(version(), db.schemaVersion);
+    await db.close();
   });
 }

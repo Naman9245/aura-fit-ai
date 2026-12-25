@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:aurafit/core/error_reporter.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/db/converters.dart';
 import 'package:aurafit/data/providers.dart';
@@ -21,7 +23,16 @@ class ExportedFile {
 
 /// Sends exported files through the phone's own share sheet.
 abstract interface class ShareService {
+  /// Opens the share sheet with [files]. The phone keeps them for an hour,
+  /// for the app they're shared to, and deletes them after that.
   Future<void> shareFiles(List<ExportedFile> files);
+
+  /// Opens the share sheet with the diary's own file, unread.
+  Future<void> shareDiary();
+
+  /// Deletes every file made for sharing now, and takes back other apps'
+  /// leave to read them. Copies saved elsewhere are out of reach.
+  Future<void> clear();
 }
 
 class MethodChannelShareService implements ShareService {
@@ -37,7 +48,30 @@ class MethodChannelShareService implements ShareService {
       ],
     });
   }
+
+  @override
+  Future<void> shareDiary() => _channel.invokeMethod<bool>('shareDiary');
+
+  @override
+  Future<void> clear() async {
+    try {
+      await _channel.invokeMethod<void>('clearExports');
+    } on MissingPluginException {
+      // Not on Android: nothing was shared.
+    }
+  }
 }
+
+/// Clears what was made for sharing as a plan comes off the phone, so
+/// nothing of it is left for the next person. Without waiting: signing out
+/// mustn't hang on it, and what can't be deleted now goes by itself within
+/// the hour.
+void clearExports(ShareService share) => unawaited(
+  share.clear().catchError(
+    (Object error, StackTrace stack) =>
+        reportAuraError(error, stack, where: 'exports.clear'),
+  ),
+);
 
 final shareServiceProvider = Provider<ShareService>(
   (ref) => const MethodChannelShareService(),
@@ -191,6 +225,7 @@ class DataExporter {
             'metric': h.metric.storage,
             'value': h.value,
             'source': h.source.storage,
+            'started_at': h.startedAt?.toUtc().toIso8601String(),
             'measured_at': h.measuredAt.toUtc().toIso8601String(),
           },
       ],

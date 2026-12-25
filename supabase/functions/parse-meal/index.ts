@@ -3,6 +3,7 @@
 // and app-wide caps in Postgres, and calls Gemini Flash-Lite through the
 // shared adapter. Prompt text is never logged.
 import { withSupabase } from "npm:@supabase/server@1.9.2";
+import { accountOf } from "../_shared/claims.ts";
 import { generateStructuredJson } from "../_shared/gemini.ts";
 import { fail, messageOf } from "../_shared/http.ts";
 import {
@@ -24,13 +25,8 @@ function envInt(name: string, fallback: number): number {
 
 Deno.serve(
   withSupabase({ auth: "user", cors: false }, async (req, ctx) => {
-    const claims = ctx.userClaims as
-      | { id?: string; is_anonymous?: boolean }
-      | undefined;
-    const userId = claims?.id;
-    if (!userId || claims?.is_anonymous === true) {
-      return fail(401, "signed_out");
-    }
+    const userId = accountOf(ctx.jwtClaims);
+    if (!userId) return fail(401, "signed_out");
 
     const apiKey = Deno.env.get("GEMINI_API_KEY") ?? "";
     if (!apiKey) {

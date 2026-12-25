@@ -16,7 +16,7 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/core/` | The theme (`aura_colors.dart`, `aura_type.dart`), the router, links, formatting, `error_reporter.dart` |
 | `lib/buddies/` | Josh and Jeet. `shape.dart` is how they're built, `buddy.dart` one of them alive (springs, limbs, face), `moves.dart` and `scenes.dart` what they do, `play.dart` runs it, `stage.dart` and `stages.dart` are where they stand, `gaze.dart` what they look at, and `art.dart` draws them with `shaders/buddy.glsl` (a version for each of them, and for what they carry) |
 | `lib/models/options.dart` | Every fixed choice, stored by the string the server also allows |
-| `lib/data/db/` | The Drift tables (schema v7), matching `supabase/migrations/` |
+| `lib/data/db/` | The Drift tables (schema v9), matching `supabase/migrations/` |
 | `lib/data/sync/` | The sync engine: push dirty rows, pull by `seq`, per table |
 | `lib/data/profile_repository.dart` | Onboarding, goals, weigh-ins and the training setup |
 | `lib/data/log_repository.dart` | Meals, water, steps (typed and from the phone), saved meals |
@@ -39,6 +39,8 @@ Android first, offline first: every screen reads and writes the phone's own data
 | `lib/services/step_counter.dart` | The bridge to the phone's step count (Play services' recording and the step sensor) |
 | `lib/services/meal_text_parser.dart` | Typed meals: `parse-meal`, then matching against the food list |
 | `lib/services/data_export.dart` | The JSON and CSV export |
+| `lib/services/day_steps.dart` | A day's steps, from what was typed and every phone's count |
+| `lib/features/startup/start_up.dart` | Opens the app, or says that the diary didn't open |
 | `lib/services/rounding.dart` | Rounding that matches Python's `round()` |
 | `lib/features/opening/` | How the app arrives: `shutter.dart` brings the whole app down like a shutter, and `opening.dart` is the short one at every start |
 | `lib/features/story/` | The first opening: `story.dart` runs it scene by scene on `story_stage.dart`, `story_screen.dart` and its pages draw what's round them, `story_questions.dart` is the six questions, and `handover_screen.dart` is day 60 |

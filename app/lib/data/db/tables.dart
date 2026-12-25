@@ -314,6 +314,11 @@ class HealthSamples extends Table with Synced {
   DateTimeColumn get measuredAt => dateTime()();
   TextColumn get source =>
       text().map(const OptionConverter<SampleSource>(SampleSource.values))();
+
+  /// For steps a phone counted: from when, up to [measuredAt]. Two phones'
+  /// counts of the same hours aren't added up (`DaySteps`). Null for what's
+  /// typed in, and for counts from before this was kept.
+  DateTimeColumn get startedAt => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
   DateTimeColumn get deletedAt => dateTime().nullable()();

@@ -367,10 +367,12 @@ Future<void> leaveAccount(WidgetRef ref) async {
   final data = ref.read(accountDataProvider);
   final service = ref.read(accountServiceProvider);
   final steps = ref.read(stepCounterProvider);
+  final share = ref.read(shareServiceProvider);
   // Nothing syncs while the data comes off, and it comes off before the
   // session ends, so nothing mistakes this for a session that lapsed.
   await sync.stop();
   stopPhoneSteps(steps);
+  clearExports(share);
   await data.removeAll();
   await service.signOut();
 }
@@ -387,7 +389,7 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
         'This deletes your account and everything saved in it: your '
         'profile, targets, meals, water, steps and weigh-ins. Export your '
         'data first if you want a copy. It clears this phone too. It '
-        'can’t be undone.',
+        'can’t be undone. Files you exported and saved somewhere stay there.',
       ),
       actions: [
         TextButton(
@@ -412,6 +414,7 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
   final data = ref.read(accountDataProvider);
   final service = ref.read(accountServiceProvider);
   final steps = ref.read(stepCounterProvider);
+  final share = ref.read(shareServiceProvider);
 
   // Over the sheet, which stays if this fails.
   unawaited(
@@ -456,6 +459,7 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
   // nothing mistakes this for a session that lapsed.
   await sync.stop();
   stopPhoneSteps(steps);
+  clearExports(share);
   await data.removeAll();
   await service.signOut();
   // The app was closed meanwhile: there's nothing left to close.
@@ -490,6 +494,8 @@ Future<void> exportMyData(BuildContext context, WidgetRef ref) async {
     );
   }
 }
+
+const _tooBig = 'It’s too big to be an AURA FIT AI backup.';
 
 /// Puts a backup (the JSON from "Export my data") back on this phone, after
 /// saying what it does. It only adds; nothing here is replaced.
@@ -539,7 +545,7 @@ Future<void> restoreMyData(BuildContext context, WidgetRef ref) async {
     await tell(
       'Couldn’t open that file',
       error.code == 'too_big'
-          ? 'It’s too big to be an AURA FIT AI backup.'
+          ? _tooBig
           : 'Try picking it again, or from another folder.',
     );
     return;
@@ -556,6 +562,9 @@ Future<void> restoreMyData(BuildContext context, WidgetRef ref) async {
           : 'Already here',
       report.summary,
     );
+  } on BackupTooBigException {
+    if (!context.mounted) return;
+    await tell('Couldn’t open that file', _tooBig);
   } on NotABackupException {
     if (!context.mounted) return;
     await tell(

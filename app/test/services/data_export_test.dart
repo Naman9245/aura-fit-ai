@@ -13,15 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/app_harness.dart';
-
-class _CapturedShare implements ShareService {
-  List<ExportedFile> last = const [];
-
-  @override
-  Future<void> shareFiles(List<ExportedFile> files) async {
-    last = files;
-  }
-}
+import '../helpers/fake_share.dart';
 
 void main() {
   test('error reporter strips exception messages that could hold PII', () {
@@ -146,7 +138,7 @@ void main() {
   testWidgets('EditDetailsScreen exports data offline in one tap', (
     tester,
   ) async {
-    final share = _CapturedShare();
+    final share = FakeShare();
     await withClock(Clock.fixed(testNow), () async {
       final db = AppDatabase(
         DatabaseConnection(
@@ -201,9 +193,9 @@ void main() {
       await tester.tap(find.text('Export'));
       await tester.pumpAndSettle();
 
-      expect(share.last, hasLength(2));
-      expect(share.last.first.name, 'aurafit-export.json');
-      expect(share.last.first.content, contains('"formula_version": "v2"'));
+      expect(share.files, hasLength(2));
+      expect(share.files.first.name, 'aurafit-export.json');
+      expect(share.files.first.content, contains('"formula_version": "v2"'));
     });
   });
 }

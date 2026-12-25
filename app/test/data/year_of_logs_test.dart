@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/workout_repository.dart';
 import 'package:aurafit/models/options.dart';
+import 'package:aurafit/services/data_export.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
@@ -167,5 +169,15 @@ void main() {
         }
       },
     );
+  });
+
+  test('a backup of it fits in what the phone reads, seven times', () async {
+    final files = await DataExporter(db).buildExport();
+    final json = files.firstWhere((file) => file.name.endsWith('.json'));
+    final size = utf8.encode(json.content).length;
+    // ignore: avoid_print
+    print('a year’s backup: ${(size / 1024 / 1024).toStringAsFixed(1)} MB');
+    // MAX_BACKUP_BYTES in MainActivity.kt.
+    expect(size * 7, lessThan(25 * 1024 * 1024));
   });
 }

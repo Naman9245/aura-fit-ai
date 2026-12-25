@@ -17,6 +17,11 @@ class NotABackupException implements Exception {
   const NotABackupException();
 }
 
+/// The file holds more than any diary could.
+class BackupTooBigException implements Exception {
+  const BackupTooBigException();
+}
+
 /// What a restore added.
 @immutable
 class RestoreReport {
@@ -89,6 +94,9 @@ class DataRestorer {
   final AppDatabase _db;
   static const _dates = DateConverter();
 
+  /// The most rows a file may hold: thirty years of a very full diary.
+  static const maxRows = 250000;
+
   Future<RestoreReport> restore(String text) async {
     final Map<String, Object?> json;
     try {
@@ -97,6 +105,11 @@ class DataRestorer {
       throw const NotABackupException();
     }
     if (json['app'] != 'AURA FIT AI') throw const NotABackupException();
+    final size = json.values.fold(
+      0,
+      (sum, rows) => sum + (rows is List<Object?> ? rows.length : 0),
+    );
+    if (size > maxRows) throw const BackupTooBigException();
     final exportedAt =
         DateTime.tryParse(json['exported_at'] as String? ?? '') ??
         clock.now().toUtc();
@@ -343,8 +356,8 @@ class DataRestorer {
         }
       }
 
-      // Water and steps. A day's steps add up across readings, so steps
-      // for a day this phone already had would count twice: they stay out.
+      // Water and steps. A day's steps are worked out from all its readings,
+      // so for a day this phone already had some, the backup's stay out.
       final hadSteps = <DateTime, bool>{};
       for (final h in rows('health_samples')) {
         final id = h['id'] as String?;
@@ -368,6 +381,7 @@ class DataRestorer {
                   metric: metric,
                   day: day,
                   value: _real(h['value'])!,
+                  startedAt: Value(_time(h['started_at'])),
                   measuredAt: DateTime.parse(h['measured_at']! as String),
                   source: parseOption(
                     SampleSource.values,
@@ -539,7 +553,11 @@ class PhoneFilePicking implements FilePicking {
   static const _channel = MethodChannel('com.naman9245.aurafit/files');
 
   @override
-  Future<String?> pickText() => _channel.invokeMethod<String>('pickText');
+  Future<String?> pickText() async {
+    final file = await _channel.invokeMethod<Uint8List>('pickFile');
+    // Bytes that aren't text make a file that isn't a backup, not an error.
+    return file == null ? null : utf8.decode(file, allowMalformed: true);
+  }
 }
 
 final filePickingProvider = Provider<FilePicking>(

@@ -9,6 +9,7 @@ import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/features/account/not_now.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
 import 'package:aurafit/features/opening/opening.dart';
+import 'package:aurafit/features/startup/start_up.dart';
 import 'package:aurafit/features/story/story_seen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -24,14 +25,23 @@ Future<void> main() async {
   // Dark status-bar icons on the white background.
   SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.dark);
 
-  final container = ProviderContainer();
   final opening = openingForToday();
   // Whoever's in the app gets ready while the rest does. If a phone can't
   // draw them, the app opens without them.
   unawaited(opening.then((o) => BuddyArt.load(first: o.who)));
-  final (location, extra) = await startingPoint(container);
-  runApp(
-    UncontrolledProviderScope(
+  await startUp(() => openDiary(opening));
+}
+
+/// The app at its first screen, with the diary open. When the diary won't
+/// open, everything's let go again, so the next try starts afresh.
+Future<Widget> openDiary(
+  Future<Opening> opening, {
+  ProviderContainer Function() newContainer = ProviderContainer.new,
+}) async {
+  final container = newContainer();
+  try {
+    final (location, extra) = await startingPoint(container);
+    return UncontrolledProviderScope(
       container: container,
       child: AuraApp(
         startAt: location,
@@ -41,8 +51,17 @@ Future<void> main() async {
             ? null
             : await opening,
       ),
-    ),
-  );
+    );
+  } on Object {
+    // One that never opened may not close either, and can't be waited for.
+    await container
+        .read(appDatabaseProvider)
+        .close()
+        .timeout(const Duration(seconds: 2))
+        .catchError((Object _) {});
+    container.dispose();
+    rethrow;
+  }
 }
 
 /// The first screen and its arguments, decided before the first frame from

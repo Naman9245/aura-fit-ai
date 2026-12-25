@@ -5,6 +5,7 @@ import 'package:aurafit/data/account_data.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
+import 'package:aurafit/services/data_export.dart';
 import 'package:aurafit/services/step_counter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -71,6 +72,7 @@ Future<void> finishSignIn(
   final data = ref.read(accountDataProvider);
   final service = ref.read(accountServiceProvider);
   final steps = ref.read(stepCounterProvider);
+  final share = ref.read(shareServiceProvider);
 
   final status = await _firstSync(controller, data, account);
   if (status.phase == SyncPhase.otherAccount) {
@@ -93,6 +95,7 @@ Future<void> finishSignIn(
       return;
     }
     stopPhoneSteps(steps);
+    clearExports(share);
     await data.removeAll();
     await _firstSync(controller, data, account);
   }
