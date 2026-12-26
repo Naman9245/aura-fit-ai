@@ -377,6 +377,13 @@ Future<void> leaveAccount(WidgetRef ref) async {
   await service.signOut();
 }
 
+/// What deleting an account takes with it.
+const deletionText =
+    'This deletes your account and everything saved in it: your profile, '
+    'targets, meals, water, steps, weigh-ins, workouts and training plan. '
+    'Export your data first if you want a copy. It clears this phone too. '
+    'It can’t be undone. Files you exported and saved somewhere stay there.';
+
 /// Deletes the account on the server, with everything in it, after a
 /// clear warning, then clears this phone. If the server can't be reached,
 /// nothing is deleted anywhere and the person is told so.
@@ -384,13 +391,10 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
   final sure = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
+      // On a small phone with large text, the end of it would be cut off.
+      scrollable: true,
       title: const Text('Delete your account?'),
-      content: const Text(
-        'This deletes your account and everything saved in it: your '
-        'profile, targets, meals, water, steps and weigh-ins. Export your '
-        'data first if you want a copy. It clears this phone too. It '
-        'can’t be undone. Files you exported and saved somewhere stay there.',
-      ),
+      content: const Text(deletionText),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),

@@ -11,13 +11,28 @@ plugins {
 }
 
 // The upload key for Google Play, kept out of git: android/key.properties
-// names the keystore file and its passwords (see app/README.md). Without
-// it, release builds are signed with the debug key, so CI and other
-// checkouts still build; only the upload key's builds go to Play.
+// names the keystore file and its passwords (see app/README.md).
 val uploadKey = Properties().apply {
     val file = rootProject.file("key.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
+
+/** Why the upload key can't sign, or null when it can. */
+val uploadKeyProblem: String? = run {
+    val missing = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .filter { uploadKey.getProperty(it).isNullOrBlank() }
+    when {
+        uploadKey.isEmpty -> "there's no android/key.properties here"
+        missing.isNotEmpty() -> "android/key.properties has no ${missing.joinToString()}"
+        !rootProject.file(uploadKey.getProperty("storeFile")).isFile ->
+            "the storeFile in android/key.properties isn't there"
+        else -> null
+    }
+}
+
+// This computer's own test key, for a release to try on a phone. It has to be
+// asked for: flutter build apk --release -P testKey=true
+val testKey = providers.gradleProperty("testKey").orNull == "true"
 
 android {
     namespace = "com.naman9245.aurafit"
@@ -45,7 +60,7 @@ android {
     }
 
     signingConfigs {
-        if (!uploadKey.isEmpty) {
+        if (uploadKeyProblem == null) {
             create("upload") {
                 storeFile = rootProject.file(uploadKey.getProperty("storeFile"))
                 storePassword = uploadKey.getProperty("storePassword")
@@ -63,9 +78,37 @@ android {
                 "proguard-rules.pro",
             )
             manifestPlaceholders["crashReportsOn"] = "true"
-            signingConfig = signingConfigs.findByName("upload")
-                ?: signingConfigs.getByName("debug")
+            // With neither, it stops below.
+            signingConfig =
+                if (testKey) signingConfigs.getByName("debug")
+                else signingConfigs.findByName("upload")
         }
+    }
+}
+
+// Which key signs a release is never left to chance: without the right one
+// it stops here, before anything is built.
+gradle.taskGraph.whenReady {
+    val howTo = "app/README.md says how, under \"Releasing to Google Play\"."
+    if (hasTask(":app:bundleRelease")) {
+        if (testKey) {
+            throw GradleException(
+                "A bundle is for Google Play, which doesn't take the test key. " +
+                    "Leave out -P testKey=true and sign it with the upload key. $howTo",
+            )
+        }
+        if (uploadKeyProblem != null) {
+            throw GradleException(
+                "A bundle for Google Play has to be signed with the upload key, " +
+                    "and $uploadKeyProblem. $howTo",
+            )
+        }
+    } else if (hasTask(":app:packageRelease") && !testKey && uploadKeyProblem != null) {
+        throw GradleException(
+            "Nothing to sign this release with: $uploadKeyProblem. For your own " +
+                "phone or a tester's, add -P testKey=true. For Google Play, " +
+                "$howTo",
+        )
     }
 }
 

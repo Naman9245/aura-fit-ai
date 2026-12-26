@@ -256,6 +256,9 @@ void main() {
         await _shot(tester, '60a_jeet_today_more$suffix');
         await _tapTab(tester, 'Food');
         await _shot(tester, '61_jeet_food$suffix');
+        await tester.tap(find.byTooltip('Speak your meal'));
+        await _shot(tester, '61a_jeet_who_listens$suffix');
+        await _tap(tester, 'Not now');
         await _tapTab(tester, 'Progress');
         await _shot(tester, '62_jeet_progress$suffix');
         await _tapTab(tester, 'Train');
@@ -307,6 +310,9 @@ void main() {
         await _tabs(tester, scale, now);
         await _tapTab(tester, 'Food');
         await _shot(tester, '22_food$suffix');
+        await tester.tap(find.byTooltip('Speak your meal'));
+        await _shot(tester, '22a_who_listens$suffix');
+        await _tap(tester, 'Not now');
         await _scroll(tester, -560);
         await _shot(tester, '23_food_meals$suffix');
       });
@@ -573,6 +579,9 @@ void main() {
         await _scroll(tester, 600);
         await tester.tap(find.byTooltip('Account').last);
         await _shot(tester, '59_account$suffix');
+        await _tap(tester, 'Delete account');
+        await _shot(tester, '59f_delete_account$suffix');
+        await _tap(tester, 'Cancel');
         await _tap(tester, 'Sign out');
         await _shot(tester, '59a_sign_out$suffix');
       });

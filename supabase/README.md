@@ -37,8 +37,8 @@ The two SQL files in `tests/` can also be pasted into a project's SQL editor, `s
 
 | Name | What it's for |
 |------|---------------|
-| `GEMINI_API_KEY` | Needed. Without it the function answers `ai_unavailable`, and the app falls back to search and quick add. Use a paid key: the free tier may use what people type for training |
+| `GEMINI_API_KEY` | Needed. Without it the function answers `ai_unavailable`, and the app falls back to search and quick add. It's on Gemini's free service for now, where Google may use the words of a meal to improve its products: [what to change](../docs/data-map.md) when that does |
 | `GEMINI_MODEL` | Another model than Gemini 3.5 Flash-Lite. Change the price in `_shared/gemini.ts` with it |
-| `AI_PARSE_USER_LIMIT`, `AI_PARSE_TOTAL_LIMIT` | Meals read a day: 25 for one person and 20,000 for everyone, unless set |
+| `AI_PARSE_USER_LIMIT`, `AI_PARSE_TOTAL_LIMIT` | Meals read a day: 25 for one person and 20,000 for everyone, unless set. Gemini's free service has limits of its own, shown in Google AI Studio; past them the app falls back to search and quick add |
 
 What people type is never logged, only how long a call took, what it cost and how it ended.

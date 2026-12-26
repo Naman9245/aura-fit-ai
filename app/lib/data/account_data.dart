@@ -55,6 +55,24 @@ class AccountData {
         return asked ? AccountPlan.none : AccountPlan.unknown;
       });
 
+  /// The cursor that says whoever has this phone was told who hears them
+  /// when they speak a meal. It goes with their data, so the next one is told
+  /// too.
+  static const micKind = 'mic';
+
+  Future<bool> knowsWhoListens() async =>
+      await (_db.select(
+        _db.syncCursors,
+      )..where((c) => c.kind.equals(micKind))).getSingleOrNull() !=
+      null;
+
+  Future<void> toldWhoListens() => _db
+      .into(_db.syncCursors)
+      .insert(
+        SyncCursorsCompanion.insert(kind: micKind, seq: 1),
+        mode: InsertMode.insertOrIgnore,
+      );
+
   /// Removes everything of the account's from this phone: its rows, how far
   /// sync got, and whose they were. The account's copy keeps them all.
   ///

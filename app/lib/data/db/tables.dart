@@ -273,8 +273,11 @@ class SavedMealItems extends Table with Synced {
 }
 
 /// How far this phone has read each table of the account's copy: the last
-/// change number it applied. One more says from when the phone's own step
-/// count is this person's (`LogRepository.phoneStepsKind`).
+/// change number it applied. A few more are about whoever has the phone, and
+/// go with their data: from when its step count is theirs
+/// (`LogRepository.phoneStepsKind`), which phone's count it is
+/// (`phoneNumberKind`), and that they know who hears the mic
+/// (`AccountData.micKind`).
 @DataClassName('SyncCursorRow')
 class SyncCursors extends Table {
   /// The table, by its name on both sides.

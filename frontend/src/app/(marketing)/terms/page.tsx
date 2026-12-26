@@ -17,9 +17,10 @@ export default function TermsPage() {
     >
       <h2>Not medical advice</h2>
       <p>
-        {appName} gives general estimates of calories and nutrients to help
-        you track your food. It doesn&apos;t diagnose, treat or prevent any
-        condition. Talk to a doctor or a registered dietitian before changing
+        {appName}{" "}
+        gives general estimates of calories and nutrients to help you track
+        your food. It doesn&apos;t diagnose, treat or prevent any condition.
+        Talk to a doctor or a registered dietitian before changing
         your diet, and especially if you are pregnant, have diabetes, an
         eating disorder or any other medical condition.
       </p>
@@ -50,10 +51,10 @@ export default function TermsPage() {
 
       <h2>The service</h2>
       <p>
-        {appName} is free while it&apos;s in testing. It is provided as it
-        is, and it may change, pause or stop. As far as the law allows, we
-        aren&apos;t liable for losses that come from using it or from
-        estimates in it.
+        {appName}{" "}
+        is free while it&apos;s in testing. It is provided as it is, and it
+        may change, pause or stop. As far as the law allows, we aren&apos;t
+        liable for losses that come from using it or from estimates in it.
       </p>
 
       <h2>Law</h2>
