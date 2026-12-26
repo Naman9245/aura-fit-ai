@@ -21,3 +21,11 @@ venv/
 
 # Local assistant notes
 CLAUDE.md
+
+# Signing keys and their passwords, wherever they're put
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pepk
+key.properties

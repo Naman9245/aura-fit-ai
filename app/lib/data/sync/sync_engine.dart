@@ -41,6 +41,14 @@ class SyncEngine {
   /// Rows per request, each way.
   static const batch = 500;
 
+  /// Everything that goes to the account: each table's columns. People are
+  /// told about all of it, and `test/core/privacy_words_test.dart` fails until
+  /// they are.
+  @visibleForTesting
+  static final Map<String, List<String>> sent = {
+    for (final kind in _kinds) kind.table: kind.columns,
+  };
+
   /// One full sync with [account]'s copy. Throws [SyncException]; whatever
   /// wasn't sent stays marked, so the next sync carries on.
   ///

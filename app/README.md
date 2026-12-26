@@ -112,10 +112,12 @@ Release builds send crashes to Firebase Crashlytics when `android/app/google-ser
 ## Sending a build to testers
 
 ```bash
-flutter build apk --release --split-per-abi --dart-define-from-file=env/supabase.json
+flutter build apk --release --split-per-abi -P testKey=true --dart-define-from-file=env/supabase.json
 ```
 
-Send `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`. Without `android/key.properties` it's signed with this computer's debug key, so every update must be built on the same computer, and testers reinstall once when the upload key takes over.
+Send `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`. `-P testKey=true` signs it with this computer's own test key. Android only updates an app with one signed by the same key, so build every update on the same computer, and keep the flag even once there's an upload key. Testers reinstall once when they move to Google Play.
+
+A release never takes the test key by itself: without the flag and without the upload key, the build stops and says so.
 
 After adding a native Android library, install a release build on a real phone and open it: R8 can strip classes that only the library reaches, which tests never see.
 
@@ -139,7 +141,7 @@ Play takes an app bundle signed with the upload key. The key stays out of git; l
    keyPassword=...
    ```
 
-   Without it, release builds are signed with the debug key and Play won't take them.
+   A bundle is only ever signed with this key. If the file isn't there, or isn't complete, step 4 stops before it builds anything.
 
 3. Every release, raise `version:` in `pubspec.yaml`. The number after `+` is Play's version code and must go up with every upload.
 4. Build the bundle and upload `build/app/outputs/bundle/release/app-release.aab`:
@@ -148,7 +150,14 @@ Play takes an app bundle signed with the upload key. The key stays out of git; l
    flutter build appbundle --release --dart-define-from-file=env/supabase.json
    ```
 
-5. After the first upload, add Play's app-signing SHA-1 (Play Console, App integrity) to Google sign-in as its own Android OAuth client. Otherwise Google sign-in fails, with no message, on copies installed from Play.
+   Before uploading, check which key signed it. The SHA-256 here has to be the upload key's from step 1:
+
+   ```bash
+   keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab
+   ```
+
+5. After the first upload, Play Console's App integrity page has two certificates: your upload key's, and Play's own app-signing key, which is the one on copies installed from Play. Add that second one's SHA-1 to Google sign-in as its own Android OAuth client. Otherwise Google sign-in fails, with no message, on those copies.
+6. Fill in Play's Data safety form from [What leaves the phone](../docs/data-map.md).
 
 `targetSdk` comes from Flutter (36 on Flutter 3.47.9). The launcher icon is drawn by `tool/render_icon_test.dart`; after changing it, run that test and `dart run flutter_launcher_icons`.
 

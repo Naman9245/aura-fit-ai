@@ -8,6 +8,6 @@ export const contactEmail =
   process.env.NEXT_PUBLIC_CONTACT_EMAIL || "contact@example.com";
 
 /** When the privacy policy, terms and deletion page last changed. */
-export const policiesUpdated = "26 November 2026";
+export const policiesUpdated = "27 December 2026";
 
 export const appName = "AURA FIT AI";

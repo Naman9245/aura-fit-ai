@@ -131,7 +131,8 @@ class _ConsentDialog extends StatelessWidget {
       children: [
         Text(
           'Your new password is saved. One more thing before you go in. '
-          'Without it you stay signed out, and nothing leaves this phone.',
+          'Without it you stay signed out, and your plan stays only on this '
+          'phone.',
         ),
         SizedBox(height: 12),
         Text(consentText),

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:aurafit/app.dart';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
+import 'package:aurafit/data/account_data.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/food_repository.dart';
 import 'package:aurafit/data/log_repository.dart';
@@ -48,11 +49,17 @@ class _StubSpeech implements SpeechInput {
 
   String? said;
 
+  /// How often it was asked to listen.
+  int listened = 0;
+
   @override
-  Future<SpeechResult> listen({required String prompt}) async => switch (said) {
-    final said? => SpeechResult(SpeechStatus.heard, said),
-    null => const SpeechResult(SpeechStatus.unavailable),
-  };
+  Future<SpeechResult> listen({required String prompt}) async {
+    listened++;
+    return switch (said) {
+      final said? => SpeechResult(SpeechStatus.heard, said),
+      null => const SpeechResult(SpeechStatus.unavailable),
+    };
+  }
 }
 
 /// Takes its time over a glass of water, as a busy phone does.
@@ -63,6 +70,17 @@ class _SlowLog extends LogRepository {
   Future<UndoAction> addWater({required DateTime day, int ml = 250}) async {
     await Future<void>.delayed(const Duration(milliseconds: 80));
     return super.addWater(day: day, ml: ml);
+  }
+}
+
+/// Takes as long to say whether they know who hears the mic.
+class _SlowAccountData extends AccountData {
+  _SlowAccountData(super._db);
+
+  @override
+  Future<bool> knowsWhoListens() async {
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    return super.knowsWhoListens();
   }
 }
 
@@ -112,7 +130,10 @@ Future<AppDatabase> _pumpToday(
     ProviderScope(
       overrides: [
         appDatabaseProvider.overrideWithValue(db),
-        if (slow) logRepositoryProvider.overrideWithValue(_SlowLog(db)),
+        if (slow) ...[
+          logRepositoryProvider.overrideWithValue(_SlowLog(db)),
+          accountDataProvider.overrideWithValue(_SlowAccountData(db)),
+        ],
         foodRepositoryProvider.overrideWithValue(foodRepo),
         if (parseRemote != null)
           mealParseRemoteProvider.overrideWithValue(parseRemote),
@@ -648,6 +669,7 @@ void main() {
       await _openTab(tester, 'Food');
       await tester.tap(find.byTooltip('Speak your meal'));
       await tester.pumpAndSettle();
+      await _tap(tester, 'OK, listen');
       // Heard, then read straight away.
       expect(find.text('Check your breakfast'), findsOneWidget);
       expect(
@@ -664,6 +686,53 @@ void main() {
         find.textContaining('Use the mic on your keyboard'),
         findsOneWidget,
       );
+    });
+  });
+
+  testWidgets('the mic says who listens before anything does, until they say '
+      'OK', (tester) async {
+    await withClock(Clock.fixed(testNow), () async {
+      final speech = _StubSpeech('2 roti');
+      await _pumpToday(
+        tester,
+        parseRemote: _StubParseRemote(),
+        speech: speech,
+        slow: true,
+      );
+      await _openTab(tester, 'Food');
+      final mic = find.byTooltip('Speak your meal');
+      final note = find.text('Your phone listens, not AURA');
+
+      // Two quick taps are one question, and nothing listens behind it.
+      await tester.tap(mic);
+      await tester.pump(const Duration(milliseconds: 30));
+      await tester.tap(mic);
+      await tester.pumpAndSettle();
+      expect(note, findsOneWidget);
+      expect(speech.listened, 0);
+
+      // A no, or a tap beside it, is no: the next tap asks again.
+      await _tap(tester, 'Not now');
+      await tester.tap(mic);
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(200, 8));
+      await tester.pumpAndSettle();
+      expect(note, findsNothing);
+      expect(speech.listened, 0);
+      expect(_typeItBox(), findsOneWidget);
+      expect(find.text('2 roti'), findsNothing);
+
+      await tester.tap(mic);
+      await tester.pumpAndSettle();
+      await _tap(tester, 'OK, listen');
+      expect(speech.listened, 1);
+      expect(find.text('2 roti'), findsOneWidget);
+
+      // From then on it just listens, on the logging page too.
+      await tester.tap(mic.last);
+      await tester.pumpAndSettle();
+      expect(note, findsNothing);
+      expect(speech.listened, 2);
     });
   });
 

@@ -47,10 +47,18 @@ class SignInArgs {
 /// The box starts unticked and every way of signing in waits for it. Only a
 /// forgotten password can be reset without it: then it's asked before
 /// anything is kept in the account ([agreesToKeepInAccount]).
+///
+/// It names everything that goes there, and `test/core/privacy_words_test.dart`
+/// holds it to that. The mic works without an account, so it says for itself
+/// who hears it (`widgets/speak_button.dart`). What Google may do with a
+/// meal's words goes by the Gemini key, which is on the free service for now
+/// (`docs/data-map.md`).
 const consentText =
-    'I agree that AURA FIT AI keeps my profile, targets and my food, water '
-    'and steps logs in my account, to work out my targets and keep my '
-    'phones in sync. Meals I type are sent to Google’s Gemini to be read. '
+    'I agree that AURA FIT AI keeps my profile, targets and weigh-ins, the '
+    'food, water and steps I log, and my workouts and training plan in my '
+    'account, to work out my targets and keep my phones in sync.\n\n'
+    'When I have AI read a meal, the words go to Google’s Gemini, and Google '
+    'may use them to improve its products.\n\n'
     'AURA never sells my data, and I can delete my account and everything '
     'in it at any time.';
 

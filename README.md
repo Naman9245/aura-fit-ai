@@ -133,13 +133,13 @@ How they're made is under [How it looks and feels](#how-it-looks-and-feels).
 <p align="center">
   <picture>
     <source media="(max-width: 640px)" srcset="docs/pictures/food-tall.webp">
-    <img src="docs/pictures/food.webp" width="880" alt="Food: What did you eat? with a box to type in, a microphone and a Read it button. Josh says: I'm all ears! Check your lunch: roti and dal matched to the food list, and a special curry marked as an AI estimate to check. The meal logger before a search: breads and rice with a plus button each, and rows for lentils, vegetables and more. Egg curry: 146 kcal, by the egg or the bowl, with a wheel for how many and three choices for the oil. Eggs: 16 ways, under headings, from a boiled egg to an egg roll, with Build your omelette on top. Build your omelette: whole eggs, whites, what went in, what it was cooked in, and the calories as you go. A search for egg curry with one dish added, and a bar that says 1 added to lunch. Eaten today: 722 kcal, with breakfast, lunch and snack, each to save or add to.">
+    <img src="docs/pictures/food.webp" width="880" alt="Food: What did you eat? with a box to type in, a microphone and a Read it button. Josh says: I'm all ears! Check your lunch: roti and dal matched to the food list, and a special curry marked as an AI estimate to check. The meal logger before a search: breads and rice with a plus button each, and rows for lentils, vegetables and more. Jeera aloo: 158 kcal, by the small bowl, the mini bowl or the plate, with a wheel for how many and three choices for the oil. Egg, one page for all of them: boiled, omelette, curry, bhurji or fried, and how many. An omelette: plain or masala, what it was cooked in and how many teaspoons, with whites, cheese and more a tap away, and the calories as you go. A search for jeera aloo, just added, and a bar that says 1 added to lunch. Eaten today: 722 kcal, with breakfast, lunch and snack, each to save or add to.">
   </picture>
 </p>
 
 - **Pick the meal.** Breakfast, lunch, snack or dinner; it defaults by the time of day.
 - **"What did you eat?"**
-  - Type it in English or Hinglish, or tap the mic and say it (the phone's own speech recognizer, so no microphone permission).
+  - Type it in English or Hinglish, or tap the mic and say it. The phone's own speech app listens, so AURA has no microphone permission and gets only the words. The first tap says so before anything listens.
   - AI reads it, and the food list supplies the numbers wherever a dish matches.
   - You check and adjust everything before it's saved.
   - Offline, or past the daily limit, it falls back calmly to search and quick add.
@@ -243,6 +243,7 @@ How they're made is under [How it looks and feels](#how-it-looks-and-feels).
 - **Delete account.** Deletes the account and everything in it, on the server and the phone.
 - **Crash reports** carry where the app broke and the phone model, never meals or the email address, and can be switched off in the account sheet. They need Firebase set up, as described in [What's left](#whats-left).
 - **Legal pages.** Privacy and terms are linked from the app, and the app says it isn't medical advice.
+- **Nothing goes unsaid.** The consent box, the deletion warning and the privacy policy name everything that goes to the account, and a test fails when something new is sent and they don't. [What leaves the phone](docs/data-map.md) lists all of it, with the answers for Play's Data safety form.
 
 ### How it looks and feels
 
@@ -368,7 +369,8 @@ supabase/                    the server (more in supabase/README.md)
 ├── functions/               parse-meal, delete-account, shared Gemini adapter
 └── tests/                   security, sync and catalogue checks, Postgres shim
 frontend/                    the website: landing, privacy, terms, account deletion
-docs/                        the PRD, decision records and the README's pictures
+docs/                        the PRD, decision records, what leaves the phone,
+                             and the README's pictures
 design/                      the app's first mascot, a panda made in Blender
 ```
 
@@ -387,10 +389,10 @@ flutter test tool/story_frames_test.dart                 # the opening, frame by
 python tool/readme_pictures.py                           # every picture in this README, to docs/pictures/
 ```
 
-To install on a phone, or send to a tester, build an APK:
+To install on a phone, or send to a tester, build an APK, signed with this computer's own test key:
 
 ```bash
-flutter build apk --release --split-per-abi --dart-define-from-file=env/supabase.json
+flutter build apk --release --split-per-abi -P testKey=true --dart-define-from-file=env/supabase.json
 # build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 ```
 
@@ -411,6 +413,7 @@ The database checks run in CI. On a Supabase project, paste `supabase/tests/secu
   2. Add a migration step.
   3. Run `dart run drift_dev make-migrations`, and add the matching SQL migration.
 - **After adding a native Android library,** check the release build on a real phone. R8 shrinking can strip what tests never touch: WorkManager's database needed `proguard-rules.pro`.
+- **When something new is sent off the phone,** say so in the same pull request: the privacy policy, the consent box, the deletion warning and `docs/data-map.md`. `app/test/core/privacy_words_test.dart` fails until the account's tables are in all of them.
 - **Process:** one branch and one pull request per piece of work, so CI checks it before it lands. No secrets in git: `env/supabase.json`, `key.properties`, the keystore and `google-services.json` are all ignored.
 
 ## What's left
@@ -418,14 +421,14 @@ The database checks run in CI. On a Supabase project, paste `supabase/tests/secu
 ### To share with testers (setup only you can do)
 
 - [ ] **Google Play.** A Play Console account ($25, once) and an upload key.
-  - Release builds are signed with this computer's debug key until `android/key.properties` exists.
+  - A bundle for Play won't build without the upload key. APKs for testers use this computer's test key, asked for with `-P testKey=true`.
   - Testers who install today's APK will need to reinstall once the upload key is used.
   - Internal testing then gives testers a Play link with automatic updates.
 - [ ] **Google sign-in from Play.** After the first upload, add Play's app-signing SHA-1 as an Android OAuth client, or Google sign-in fails silently on Play installs.
 - [ ] **Email sign-in at scale.** Supabase's built-in email sends only a few messages an hour. Set up custom SMTP with a domain, and the Site URL.
-- [ ] **The website on GitHub Pages.** Switch Pages on and set the `CONTACT_EMAIL` repository variable. Play needs the privacy and deletion pages live.
+- [ ] **The website on GitHub Pages.** Switch Pages on and set the `CONTACT_EMAIL` repository variable. Play needs the privacy and deletion pages live, and until then the app's own links to them open a page that isn't there.
 - [ ] **Crash reports.** Add `google-services.json` from a Firebase project.
-- [ ] **Gemini.** Make sure the key is on a paid tier, because the free tier may use prompts for training.
+- [ ] **Gemini's paid service.** The key is on the free one for now, where Google may use the words of a meal to improve its products. The privacy policy and the consent box say so. [What leaves the phone](docs/data-map.md) has what to change once billing is on.
 - [ ] **Supabase.** Move the project to Pro, in its own organisation, before real users: daily backups, and no pausing.
 
 **Sharing today, before Play:**

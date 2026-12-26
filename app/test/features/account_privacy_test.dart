@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:aurafit/core/router.dart';
+import 'package:aurafit/core/theme/aura_theme.dart';
 import 'package:aurafit/data/account.dart';
 import 'package:aurafit/data/account_data.dart';
 import 'package:aurafit/data/db/app_database.dart';
@@ -8,6 +9,7 @@ import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/data/providers.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
+import 'package:aurafit/features/account/account_sheet.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
 import 'package:aurafit/main.dart';
 import 'package:aurafit/models/options.dart';
@@ -16,6 +18,7 @@ import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -274,6 +277,60 @@ void main() {
         expect(phone.stops, 1);
       });
     });
+  });
+
+  test('whoever has the phone next is told who hears the mic again', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final data = AccountData(db);
+    expect(await data.knowsWhoListens(), isFalse);
+
+    // Said twice is the same as once.
+    await data.toldWhoListens();
+    await data.toldWhoListens();
+    expect(await data.knowsWhoListens(), isTrue);
+
+    await data.removeAll();
+    expect(await data.knowsWhoListens(), isFalse);
+  });
+
+  testWidgets('the warning before an account is deleted can be read to its '
+      'end on a small phone with large text', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: buildAuraTheme(),
+          home: Consumer(
+            builder: (context, ref, _) => TextButton(
+              onPressed: () => deleteAccount(context, ref),
+              child: const Text('Delete account'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Delete account'));
+    await tester.pumpAndSettle();
+
+    final warning = find.text(deletionText);
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -2000),
+    );
+    await tester.pumpAndSettle();
+    final words = tester.renderObject<RenderParagraph>(
+      find.descendant(of: warning, matching: find.byType(RichText)),
+    );
+    expect(words.size.height, words.getMaxIntrinsicHeight(words.size.width));
+    expect(
+      tester.getRect(warning).bottom,
+      lessThanOrEqualTo(tester.getRect(find.text('Cancel')).top),
+    );
   });
 
   group('a phone whose plan is someone else’s', () {
