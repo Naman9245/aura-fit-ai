@@ -310,9 +310,13 @@ Future<void> openApp(
       ),
     ),
   );
-  // What was loaded for real tells the app so in real time.
-  await tester.pump();
-  await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+  // What was loaded for real tells the app so in real time. A page reads the
+  // diary before it shows its Josh, and he has to come while he can be drawn
+  // ([Film.to] hides him), or he'd stand still in it.
+  for (var i = 0; i < 5; i++) {
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+  }
 }
 
 /// A test that plays [body] at [hour] o'clock, and draws shadows as a phone
