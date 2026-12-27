@@ -292,7 +292,7 @@ class AuraRow extends StatelessWidget {
   final List<Widget> trailing;
   final VoidCallback? onTap;
   final double minHeight;
-  final int maxTitleLines;
+  final int? maxTitleLines;
 
   @override
   Widget build(BuildContext context) {
@@ -312,7 +312,7 @@ class AuraRow extends StatelessWidget {
                   Text(
                     title,
                     maxLines: maxTitleLines,
-                    overflow: TextOverflow.ellipsis,
+                    overflow: maxTitleLines == null ? null : TextOverflow.ellipsis,
                     style: text.titleMedium,
                   ),
                   if (subtitle != null)
@@ -466,11 +466,15 @@ class TabTop extends StatelessWidget {
     required this.small,
     required this.title,
     this.actions = const [],
+    this.alternate,
   });
 
   final String small;
   final String title;
   final List<Widget> actions;
+
+  /// Allow for both dates and headings, so switching days moves nothing.
+  final (String, String)? alternate;
 
   @override
   Widget build(BuildContext context) {
@@ -478,28 +482,36 @@ class TabTop extends StatelessWidget {
       Who.josh => AuraType.wide(31, color: AuraColors.volt, height: 1.08),
       Who.jeet => AuraType.tallWords(47, color: AuraColors.volt, height: 0.9),
     };
+    Widget words(String date, String heading) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          date,
+          style: AuraType.body(14, height: 1.2, color: AuraColors.soft),
+        ),
+        Semantics(
+          header: true,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(heading, maxLines: 1, style: style),
+          ),
+        ),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 15, 18, 0),
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  small,
-                  style: AuraType.body(14, height: 1.2, color: AuraColors.soft),
-                ),
-                Semantics(
-                  header: true,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(title, maxLines: 1, style: style),
+            child: alternate == null
+                ? words(small, title)
+                : IndexedStack(
+                    children: [
+                      words(small, title),
+                      words(alternate!.$1, alternate!.$2),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
           for (final action in actions) ...[const SizedBox(width: 4), action],
         ],

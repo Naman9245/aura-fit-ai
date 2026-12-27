@@ -73,13 +73,22 @@ void main() {
           }
           await _check(tester, route, size);
           if (route == Routes.progress) {
+            // The row can start behind the tab bar on a short phone.
+            await tester.drag(
+              find.byType(ListView).first,
+              const Offset(0, -240),
+            );
+            await tester.pumpAndSettle();
             for (final name in ['Water', 'Steps', 'Weight']) {
               final need = find.bySemanticsLabel(RegExp('^$name, (not )?logged'));
               final box = tester.getSize(need);
               expect(box.height, greaterThanOrEqualTo(48), reason: '$name $box');
               expect(box.width, greaterThanOrEqualTo(48), reason: '$name $box');
             }
-            await tester.drag(find.byType(ListView).first, const Offset(0, -460));
+            await tester.drag(
+              find.byType(ListView).first,
+              const Offset(0, -400),
+            );
             await tester.pumpAndSettle();
             await _check(tester, route, size);
           }

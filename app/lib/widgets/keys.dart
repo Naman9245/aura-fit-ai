@@ -268,6 +268,12 @@ class ChipRow extends StatelessWidget {
   final List<Widget> children;
   final double inset;
 
+  /// For rows that run over a list's margins in an OverflowBox.
+  static double heightOf(BuildContext context) {
+    final line = MediaQuery.textScalerOf(context).scale(14.5) * 1.25;
+    return line > 22 ? line + 30 : 52;
+  }
+
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     scrollDirection: Axis.horizontal,

@@ -213,25 +213,24 @@ class _WeightCard extends ConsumerWidget {
               style: AuraType.body(16, color: AuraColors.soft),
             )
           else ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+            Wrap(
+              spacing: 12,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.end,
               children: [
                 BigNumber(
                   weighIns.last.weightKg.toStringAsFixed(1),
                   unit: 'kg',
                   color: AuraColors.ink,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    weightChangeLine(weighIns),
-                    textAlign: TextAlign.end,
-                    style: AuraType.body(
-                      14.5,
-                      weight: FontWeight.w600,
-                      height: 1.3,
-                      color: AuraColors.volt,
-                    ),
+                Text(
+                  weightChangeLine(weighIns),
+                  textAlign: TextAlign.end,
+                  style: AuraType.body(
+                    14.5,
+                    weight: FontWeight.w600,
+                    height: 1.3,
+                    color: AuraColors.volt,
                   ),
                 ),
               ],
@@ -240,10 +239,11 @@ class _WeightCard extends ConsumerWidget {
               const SizedBox(height: 14),
               _WeightChart(weighIns: weighIns, end: today),
               const SizedBox(height: 6),
-              Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
                 children: [
                   Text(formatDayMonth(weighIns.first.day), style: soft),
-                  const Spacer(),
                   Text(formatDayMonth(today), style: soft),
                 ],
               ),

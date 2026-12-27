@@ -60,6 +60,24 @@ final _phone = () {
 }();
 
 void main() {
+  // SHOTS_SIZE=320x640 SHOTS_TEXT=2 draws just the four tabs at 200%.
+  if (_onlyText == '2') {
+    for (final streak in [0, 72]) {
+      final name = streak == 0 ? 'josh' : 'jeet';
+      _look('$name tabs at double size', (tester) async {
+        final now = DateTime(2026, 11, 26, 13);
+        await withClock(Clock.fixed(now), () async {
+          await _tabs(tester, 2, now, streak: streak);
+          for (final tab in AppTab.values) {
+            if (tab != AppTab.today) await _tapTab(tester, tab.label);
+            await _shot(tester, '${name}_${tab.name}_200');
+          }
+        });
+      });
+    }
+    return;
+  }
+
   for (final (scale, suffix) in [
     if (_onlyText != '1.3') (1.0, ''),
     if (_onlyText != '1') (1.3, '_large_text'),

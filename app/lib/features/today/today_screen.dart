@@ -120,18 +120,17 @@ class _TodayBody extends ConsumerWidget {
           TabTop(
             small: formatDay(day),
             title: isToday ? 'TODAY' : 'YESTERDAY',
+            alternate: (
+              formatDay(
+                DateTime(day.year, day.month, day.day + (isToday ? -1 : 1)),
+              ),
+              isToday ? 'YESTERDAY' : 'TODAY',
+            ),
             actions: const [_StreakChip(), AccountButton()],
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                DaySwitch(isToday: isToday),
-                const SizedBox(width: 8),
-                const Flexible(child: _TargetsKey()),
-              ],
-            ),
+            child: _DayControls(isToday: isToday),
           ),
           // In its place on both days: the numbers under it count from one
           // day to the other, which they can't if the page moves up.
@@ -349,31 +348,53 @@ class _DayNumbers extends ConsumerWidget {
   }
 }
 
-/// The way to the plan: a chip, or only its icon where there's no room for
-/// the word.
-class _TargetsKey extends StatelessWidget {
-  const _TargetsKey();
+/// Keep the compact icon on small phones at normal text size. With larger
+/// letters, give the whole word a line of its own when it needs one.
+class _DayControls extends StatelessWidget {
+  const _DayControls({required this.isToday});
 
-  static const _word = 'Targets';
+  final bool isToday;
 
   @override
   Widget build(BuildContext context) {
+    void open() => context.push(Routes.targets);
+    final day = DaySwitch(isToday: isToday);
+    final targets = AuraChip('Targets', icon: AuraIcons.sliders, onTap: open);
+    final scaler = MediaQuery.textScalerOf(context);
+    if (scaler.scale(14.5) > 14.5) {
+      return Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
+        children: [day, targets],
+      );
+    }
+
     final painter = TextPainter(
       text: TextSpan(
-        text: _word,
+        text: 'Targets',
         style: AuraType.body(14.5, weight: FontWeight.w600),
       ),
       textDirection: TextDirection.ltr,
-      textScaler: MediaQuery.textScalerOf(context),
+      textScaler: scaler,
     )..layout();
     // The icon, and the space either side.
     final needs = painter.width + 62;
     painter.dispose();
-    void open() => context.push(Routes.targets);
-    return LayoutBuilder(
-      builder: (context, box) => box.maxWidth < needs
-          ? RoundKey(AuraIcons.sliders, label: _word, onPressed: open)
-          : AuraChip(_word, icon: AuraIcons.sliders, onTap: open),
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        day,
+        const SizedBox(width: 8),
+        Flexible(
+          child: LayoutBuilder(
+            builder: (context, box) => box.maxWidth < needs
+                ? RoundKey(AuraIcons.sliders, label: 'Targets', onPressed: open)
+                : targets,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -776,6 +797,16 @@ class _Pair extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    if (scale > 1.3) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(height: height * scale, child: left),
+          const SizedBox(height: 12),
+          SizedBox(height: height * scale, child: right),
+        ],
+      );
+    }
     return SizedBox(
       height: height * math.max(1, 1 + (scale - 1) * 0.75),
       child: Row(
@@ -809,8 +840,6 @@ class _TileHead extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: AuraType.body(
               14.5,
               weight: FontWeight.w600,
@@ -1068,8 +1097,6 @@ class _StepsTile extends StatelessWidget {
                   StepsBy.removed => 'Removed by you',
                   _ => 'From your phone',
                 },
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           style: AuraType.body(12.5, height: 1.3, color: AuraColors.soft),
         ),
       ],
@@ -1154,8 +1181,6 @@ class _ProteinTileState extends State<_ProteinTile> {
             const SizedBox(height: 8),
             Text(
               '${formatWhole(eaten)} of $target g eaten',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: AuraType.body(14, height: 1.3, color: AuraColors.onVolt),
             ),
           ],
@@ -1211,8 +1236,6 @@ class _WeightTile extends StatelessWidget {
           const Spacer(),
           Text(
             line,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
             style: AuraType.body(14, height: 1.3, color: AuraColors.soft),
           ),
         ],
@@ -1244,6 +1267,7 @@ class _SevenDayRow extends StatelessWidget {
     return AuraRow(
       minHeight: 48,
       leading: const IconSquare(AuraIcons.bars),
+      maxTitleLines: null,
       title: days == 0
           ? 'Your 7-day average'
           : '${formatWhole(average.avgKcal.round())} kcal · '

@@ -298,6 +298,7 @@ class _Line extends StatelessWidget {
     child: AuraRow(
       leading: IconSquare(icon, size: 44, round: true),
       title: title,
+      maxTitleLines: null,
       subtitle: line,
       minHeight: 59,
       onTap: onTap,
@@ -358,6 +359,7 @@ Future<void> signOut(BuildContext context, WidgetRef ref) async {
   final sure = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
+      scrollable: true,
       title: const Text('Sign out?'),
       content: Text(
         [
@@ -510,6 +512,7 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
       builder: (_) => const PopScope(
         canPop: false,
         child: AlertDialog(
+          scrollable: true,
           content: Row(
             children: [
               CircularProgressIndicator(),
@@ -615,6 +618,7 @@ Future<void> restoreMyData(BuildContext context, WidgetRef ref) async {
   final go = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
+      scrollable: true,
       title: const Text('Restore from a backup?'),
       content: const Text(
         'Pick the .json file from "Export my data". Its meals, weigh-ins, '

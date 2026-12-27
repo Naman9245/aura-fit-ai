@@ -533,8 +533,8 @@ class _Stage extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            SizedBox(
-              height: height,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: height),
               child: Row(
                 children: [
                   Expanded(
@@ -567,7 +567,6 @@ class _Stage extends StatelessWidget {
                                 const SizedBox(height: 4),
                                 Text(
                                   words,
-                                  maxLines: 1,
                                   style: AuraType.body(
                                     14,
                                     weight: FontWeight.w500,
@@ -592,11 +591,14 @@ class _Stage extends StatelessWidget {
                   ),
                   Expanded(
                     flex: 12,
-                    child: BuddyHost(
-                      // A new act starts afresh.
-                      key: ValueKey(act),
-                      who: who,
-                      stage: (who) => SoloStage(who, act: act),
+                    child: SizedBox(
+                      height: height,
+                      child: BuddyHost(
+                        // A new act starts afresh.
+                        key: ValueKey(act),
+                        who: who,
+                        stage: (who) => SoloStage(who, act: act),
+                      ),
                     ),
                   ),
                 ],
@@ -637,6 +639,7 @@ class _ExerciseList extends StatelessWidget {
         AuraRow(
           leading: IconSquare(null, text: '${index + 1}'),
           title: planned.exercise.name,
+          maxTitleLines: null,
           subtitle: planned.exercise.muscles,
           trailing: [ExerciseTarget(planned.target)],
           onTap: () => showExerciseSheet(context, planned.exercise),
@@ -751,13 +754,14 @@ class _StepsCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
                       children: [
-                        Expanded(
-                          child: Text(
-                            'Steps today',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
+                        Text(
+                          'Steps today',
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
                         CountUp(
                           value: steps.toDouble(),

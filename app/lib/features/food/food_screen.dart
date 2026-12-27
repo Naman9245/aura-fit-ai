@@ -185,7 +185,7 @@ class _FoodScreenState extends ConsumerState<FoodScreen> {
                       const SizedBox(height: 6),
                       // Past the page's own margins, to the screen's edges.
                       SizedBox(
-                        height: 52,
+                        height: ChipRow.heightOf(context),
                         child: OverflowBox(
                           maxWidth: MediaQuery.sizeOf(context).width,
                           child: ChipRow(
@@ -382,6 +382,7 @@ class _AskerState extends State<_Asker> {
                               style: AuraType.body(17, color: AuraColors.ink),
                               decoration: InputDecoration(
                                 hintText: '2 toast, 1 bowl of chilli, salad',
+                                hintMaxLines: 5,
                                 hintStyle: AuraType.body(
                                   17,
                                   color: AuraColors.hint,
@@ -692,6 +693,7 @@ class _NameMealDialogState extends State<_NameMealDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: const Text('Save this meal'),
     content: TextField(
       controller: _name,
