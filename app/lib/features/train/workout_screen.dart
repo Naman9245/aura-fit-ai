@@ -692,7 +692,6 @@ class _Exercise extends StatelessWidget {
             ),
             IconButton(
               tooltip: 'Previous exercise',
-              visualDensity: VisualDensity.compact,
               onPressed: onPrevious,
               icon: AuraIcon(
                 AuraIcons.left,
@@ -702,7 +701,6 @@ class _Exercise extends StatelessWidget {
             ),
             IconButton(
               tooltip: 'Next exercise',
-              visualDensity: VisualDensity.compact,
               onPressed: onNext,
               icon: AuraIcon(
                 AuraIcons.right,
@@ -897,7 +895,7 @@ class _SetRow extends StatelessWidget {
               Expanded(child: Center(child: amount)),
               const SizedBox(width: 4),
               Expanded(child: Center(child: weight)),
-              const SizedBox(width: 4),
+              const SizedBox(width: 2),
               Semantics(
                 button: true,
                 checked: set.done,
@@ -910,8 +908,8 @@ class _SetRow extends StatelessWidget {
                     onTap: onToggle,
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
-                      width: 46,
-                      height: 46,
+                      width: 48,
+                      height: 48,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,

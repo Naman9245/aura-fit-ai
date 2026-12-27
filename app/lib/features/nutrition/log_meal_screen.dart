@@ -1371,14 +1371,21 @@ class _DraftItemCardState extends State<_DraftItemCard> {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => setState(() => _open = !_open),
-                      child: Text(
-                        amount,
-                        textAlign: TextAlign.center,
-                        style: AuraType.body(
-                          15,
-                          weight: FontWeight.w600,
-                          height: 1.2,
-                          color: AuraColors.ink,
+                      child: Container(
+                        constraints: const BoxConstraints(
+                          minHeight: 48,
+                          minWidth: 48,
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          amount,
+                          textAlign: TextAlign.center,
+                          style: AuraType.body(
+                            15,
+                            weight: FontWeight.w600,
+                            height: 1.2,
+                            color: AuraColors.ink,
+                          ),
                         ),
                       ),
                     ),

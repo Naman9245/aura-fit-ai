@@ -225,11 +225,8 @@ class StepKeys extends StatelessWidget {
               HapticFeedback.selectionClick().ignore();
               onTap();
             },
-      constraints: const BoxConstraints(minWidth: 42, minHeight: 44),
+      constraints: const BoxConstraints.tightFor(width: 48, height: 48),
       padding: EdgeInsets.zero,
-      style: IconButton.styleFrom(
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
       icon: AuraIcon(
         icon,
         size: 20,
@@ -315,65 +312,69 @@ class AuraSeg<T> extends StatelessWidget {
     Widget fit(Widget child) => expand ? child : IntrinsicWidth(child: child);
     return DecoratedBox(
       decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: fit(
-          Stack(
-            children: [
-              Positioned.fill(
-                child: AnimatedAlign(
-                  duration: still
-                      ? Duration.zero
-                      : const Duration(milliseconds: 420),
-                  curve: AuraCurves.spring,
-                  alignment: Alignment(
-                    keys.length < 2 ? 0 : -1 + 2 * at / (keys.length - 1),
-                    0,
-                  ),
-                  child: FractionallySizedBox(
-                    widthFactor: 1 / keys.length,
-                    heightFactor: 1,
-                    child: const DecoratedBox(
-                      decoration: ShapeDecoration(
-                        color: AuraColors.volt,
-                        shape: StadiumBorder(),
-                      ),
+      child: fit(
+        Stack(
+          children: [
+            Positioned.fill(
+              left: 4,
+              top: 4,
+              right: 4,
+              bottom: 4,
+              child: AnimatedAlign(
+                duration: still
+                    ? Duration.zero
+                    : const Duration(milliseconds: 420),
+                curve: AuraCurves.spring,
+                alignment: Alignment(
+                  keys.length < 2 ? 0 : -1 + 2 * at / (keys.length - 1),
+                  0,
+                ),
+                child: FractionallySizedBox(
+                  widthFactor: 1 / keys.length,
+                  heightFactor: 1,
+                  child: const DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: AuraColors.volt,
+                      shape: StadiumBorder(),
                     ),
                   ),
                 ),
               ),
-              Row(
-                children: [
-                  for (final key in keys)
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        selected: key == selected,
-                        inMutuallyExclusiveGroup: true,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => onSelect(key),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 40),
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: expand ? 6 : 18,
-                              ),
-                              child: Center(
-                                widthFactor: 1,
-                                child: AnimatedDefaultTextStyle(
-                                  duration: still
-                                      ? Duration.zero
-                                      : const Duration(milliseconds: 200),
-                                  style: style.copyWith(
-                                    color: key == selected
-                                        ? AuraColors.white
-                                        : AuraColors.soft,
-                                  ),
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(options[key]!, maxLines: 1),
-                                  ),
+            ),
+            Row(
+              children: [
+                for (final key in keys)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: key == selected,
+                      inMutuallyExclusiveGroup: true,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onSelect(key),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              (expand ? 6.0 : 18.0) + (key == keys.first ? 4.0 : 0),
+                              4,
+                              (expand ? 6.0 : 18.0) + (key == keys.last ? 4.0 : 0),
+                              4,
+                            ),
+                            child: Center(
+                              widthFactor: 1,
+                              child: AnimatedDefaultTextStyle(
+                                duration: still
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 200),
+                                style: style.copyWith(
+                                  color: key == selected
+                                      ? AuraColors.white
+                                      : AuraColors.soft,
+                                ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(options[key]!, maxLines: 1),
                                 ),
                               ),
                             ),
@@ -381,10 +382,10 @@ class AuraSeg<T> extends StatelessWidget {
                         ),
                       ),
                     ),
-                ],
-              ),
-            ],
-          ),
+                  ),
+              ],
+            ),
+          ],
         ),
       ),
     );

@@ -104,7 +104,15 @@ class _Need extends StatelessWidget {
           color: isKey ? AuraColors.white : Colors.transparent,
           shape: const StadiumBorder(),
           clipBehavior: Clip.antiAlias,
-          child: onTap == null ? inside : InkWell(onTap: onTap, child: inside),
+          child: onTap == null
+              ? inside
+              : InkWell(
+                  onTap: onTap,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Center(child: inside),
+                  ),
+                ),
         ),
       ),
     );

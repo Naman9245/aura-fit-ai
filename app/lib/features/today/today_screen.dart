@@ -439,41 +439,47 @@ class _StreakChip extends ConsumerWidget {
         onTap: open,
         excludeSemantics: true,
         child: Material(
-          color: AuraColors.ice,
-          shape: const StadiumBorder(),
-          clipBehavior: Clip.antiAlias,
+          type: MaterialType.transparency,
           child: InkWell(
+            customBorder: const StadiumBorder(),
             onTap: open,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 11, 14, 11),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedSwitcher(
-                    duration: motionOff(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 420),
-                    reverseDuration: Duration.zero,
-                    switchInCurve: AuraCurves.spring,
-                    transitionBuilder: (child, t) =>
-                        ScaleTransition(scale: t, child: child),
-                    child: AuraIcon(
-                      lit ? AuraIcons.flameLit : AuraIcons.flame,
-                      key: ValueKey(lit),
-                      size: 22,
-                      color: lit ? AuraColors.volt : AuraColors.hint,
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Ink(
+                decoration: const ShapeDecoration(
+                  color: AuraColors.ice,
+                  shape: StadiumBorder(),
+                ),
+                padding: const EdgeInsets.fromLTRB(10, 11, 14, 11),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedSwitcher(
+                      duration: motionOff(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 420),
+                      reverseDuration: Duration.zero,
+                      switchInCurve: AuraCurves.spring,
+                      transitionBuilder: (child, t) =>
+                          ScaleTransition(scale: t, child: child),
+                      child: AuraIcon(
+                        lit ? AuraIcons.flameLit : AuraIcons.flame,
+                        key: ValueKey(lit),
+                        size: 22,
+                        color: lit ? AuraColors.volt : AuraColors.hint,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    known ? '$days' : '–',
-                    style: AuraType.tall(
-                      22,
-                      color: lit ? AuraColors.volt : AuraColors.soft,
-                      height: 1,
+                    const SizedBox(width: 4),
+                    Text(
+                      known ? '$days' : '–',
+                      style: AuraType.tall(
+                        22,
+                        color: lit ? AuraColors.volt : AuraColors.soft,
+                        height: 1,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

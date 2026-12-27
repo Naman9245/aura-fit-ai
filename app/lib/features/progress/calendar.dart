@@ -50,7 +50,7 @@ class MonthCalendar extends StatelessWidget {
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
 
-  static const _rowHeight = 46.0;
+  static const _rowHeight = 48.0;
   static const _dot = 38.0;
 
   bool _counts(DateTime day) => !day.isAfter(today) && diary.counts(day);

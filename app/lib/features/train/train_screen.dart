@@ -266,23 +266,20 @@ class _WeekStrip extends StatelessWidget {
       children: [
         for (var weekday = 1; weekday <= 7; weekday++)
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: _DayChip(
-                letter: letters[weekday - 1],
-                name: weekdayName(
-                  DateTime(
-                    today.year,
-                    today.month,
-                    today.day + weekday - today.weekday,
-                  ),
+            child: _DayChip(
+              letter: letters[weekday - 1],
+              name: weekdayName(
+                DateTime(
+                  today.year,
+                  today.month,
+                  today.day + weekday - today.weekday,
                 ),
-                day: plan.dayOf(weekday),
-                done: doneDays.contains(weekday),
-                selected: weekday == shown,
-                isToday: weekday == today.weekday,
-                onTap: () => onPick(weekday),
               ),
+              day: plan.dayOf(weekday),
+              done: doneDays.contains(weekday),
+              selected: weekday == shown,
+              isToday: weekday == today.weekday,
+              onTap: () => onPick(weekday),
             ),
           ),
       ],
@@ -337,38 +334,41 @@ class _DayChip extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          child: AnimatedContainer(
-            duration: motionOff(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 200),
-            constraints: const BoxConstraints(minHeight: 70),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: selected
-                  ? AuraColors.volt
-                  : busy
-                  ? AuraColors.ice
-                  : AuraColors.white,
-              borderRadius: const BorderRadius.all(Radius.circular(22)),
-              border: isToday && !selected
-                  ? Border.all(color: AuraColors.volt, width: 2.5)
-                  : null,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  letter,
-                  style: AuraType.body(
-                    14,
-                    weight: FontWeight.w600,
-                    height: 1.3,
-                    color: colour,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: AnimatedContainer(
+              duration: motionOff(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
+              constraints: const BoxConstraints(minHeight: 70),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected
+                    ? AuraColors.volt
+                    : busy
+                    ? AuraColors.ice
+                    : AuraColors.white,
+                borderRadius: const BorderRadius.all(Radius.circular(22)),
+                border: isToday && !selected
+                    ? Border.all(color: AuraColors.volt, width: 2.5)
+                    : null,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    letter,
+                    style: AuraType.body(
+                      14,
+                      weight: FontWeight.w600,
+                      height: 1.3,
+                      color: colour,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 5),
-                AuraIcon(icon, size: 20, color: colour),
-              ],
+                  const SizedBox(height: 5),
+                  AuraIcon(icon, size: 20, color: colour),
+                ],
+              ),
             ),
           ),
         ),
