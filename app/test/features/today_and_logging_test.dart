@@ -253,7 +253,9 @@ Future<void> _watchCount(WidgetTester tester, {required String to}) async {
 
 void main() {
   for (final width in [360.0, 411.0]) {
-    testWidgets('the portion pill hugs the roti amount at $width', (tester) async {
+    testWidgets('the portion pill hugs the roti amount at $width', (
+      tester,
+    ) async {
       await withClock(Clock.fixed(testNow), () async {
         final remote = _StubParseRemote(
           items: const [
@@ -280,8 +282,12 @@ void main() {
         await _scrollTo(tester, words);
         final pill = find.ancestor(of: words, matching: find.byType(StepKeys));
         final text = tester.renderObject<RenderParagraph>(words);
-        expect(tester.getSize(pill).width,
-            lessThanOrEqualTo(text.getMaxIntrinsicWidth(double.infinity) + 2 * 48 + 1));
+        expect(
+          tester.getSize(pill).width,
+          lessThanOrEqualTo(
+            text.getMaxIntrinsicWidth(double.infinity) + 2 * 48 + 1,
+          ),
+        );
       });
     });
   }

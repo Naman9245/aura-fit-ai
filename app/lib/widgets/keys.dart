@@ -317,20 +317,27 @@ class AuraSeg<T> extends StatelessWidget {
     const base = 14.5;
     final requested = MediaQuery.textScalerOf(context).scale(base);
     final style = AuraType.body(base, weight: FontWeight.w600, height: 1.25);
-    final widest = options.values.map((label) => TextPainter.computeWidth(
-      text: TextSpan(text: label, style: style),
-      textDirection: Directionality.of(context),
-    )).reduce((a, b) => a > b ? a : b);
+    final widest = options.values
+        .map(
+          (label) => TextPainter.computeWidth(
+            text: TextSpan(text: label, style: style),
+            textDirection: Directionality.of(context),
+          ),
+        )
+        .reduce((a, b) => a > b ? a : b);
 
-    return LayoutBuilder(builder: (context, box) {
-      // Keep all choices the same size. If even the normal letters won't
-      // fit, let the whole control scroll instead of shrinking one label.
-      final padding = expand ? 16.0 : 40.0;
-      final room = box.maxWidth / keys.length - padding;
-      final fits = base * (room - 1) / widest;
-      final size = requested <= base ? requested : fits.clamp(base, requested).toDouble();
-      final scroll = room < widest * size / base;
-      final stack = Stack(
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Keep all choices the same size. If even the normal letters won't
+        // fit, let the whole control scroll instead of shrinking one label.
+        final padding = expand ? 16.0 : 40.0;
+        final room = box.maxWidth / keys.length - padding;
+        final fits = base * (room - 1) / widest;
+        final size = requested <= base
+            ? requested
+            : fits.clamp(base, requested).toDouble();
+        final scroll = room < widest * size / base;
+        final stack = Stack(
           children: [
             Positioned.fill(
               left: 4,
@@ -373,9 +380,11 @@ class AuraSeg<T> extends StatelessWidget {
                           constraints: const BoxConstraints(minHeight: 48),
                           child: Padding(
                             padding: EdgeInsets.fromLTRB(
-                              (expand ? 6.0 : 18.0) + (key == keys.first ? 4.0 : 0),
+                              (expand ? 6.0 : 18.0) +
+                                  (key == keys.first ? 4.0 : 0),
                               4,
-                              (expand ? 6.0 : 18.0) + (key == keys.last ? 4.0 : 0),
+                              (expand ? 6.0 : 18.0) +
+                                  (key == keys.last ? 4.0 : 0),
                               4,
                             ),
                             child: Center(
@@ -405,16 +414,20 @@ class AuraSeg<T> extends StatelessWidget {
               ],
             ),
           ],
-      );
-      final control = DecoratedBox(
-        decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
-        child: expand && !scroll ? stack : IntrinsicWidth(child: stack),
-      );
-      if (!scroll) return control;
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: control,
-      );
-    });
+        );
+        final control = DecoratedBox(
+          decoration: ShapeDecoration(
+            color: color,
+            shape: const StadiumBorder(),
+          ),
+          child: expand && !scroll ? stack : IntrinsicWidth(child: stack),
+        );
+        if (!scroll) return control;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: control,
+        );
+      },
+    );
   }
 }

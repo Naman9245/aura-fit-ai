@@ -345,7 +345,9 @@ class _AuraTabBarState extends State<AuraTabBar> {
                               color: AuraColors.volt,
                               shape: labelSize > 12.5 || width < 76
                                   ? const RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.all(Radius.circular(22)),
+                                      borderRadius: BorderRadius.all(
+                                        Radius.circular(22),
+                                      ),
                                     )
                                   : const StadiumBorder(),
                             ),

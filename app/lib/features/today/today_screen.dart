@@ -809,11 +809,7 @@ class _Pair extends StatelessWidget {
     if (_stackTiles(context)) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          left,
-          const SizedBox(height: 12),
-          right,
-        ],
+        children: [left, const SizedBox(height: 12), right],
       );
     }
     return SizedBox(

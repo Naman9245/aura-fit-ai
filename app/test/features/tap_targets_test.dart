@@ -26,9 +26,10 @@ class _NarrowTargets extends MinimumTapTargetGuideline {
         (width - 26) / 7,
       Routes.progress when RegExp(r'^\d+ November\b').hasMatch(data.label) =>
         (width - 50) / 7,
-      Routes.workout when RegExp(
-        r'^(Fewer|More) (reps|time|kilos), set \d+$',
-      ).hasMatch(data.tooltip) => 36.0,
+      Routes.workout
+          when RegExp(r'^(Fewer|More) (reps|time|kilos), set \d+$')
+              .hasMatch(data.tooltip) =>
+        36.0,
       _ => null,
     };
     return cell != null &&
@@ -46,22 +47,31 @@ Future<void> _check(WidgetTester tester, String route, Size size) async {
 
 void main() {
   for (final width in [360.0, 411.0]) {
-    testWidgets('set controls and Swap line up with the exercise at $width', (tester) async {
+    testWidgets('set controls and Swap line up with the exercise at $width', (
+      tester,
+    ) async {
       await withClock(Clock.fixed(workoutDay), () async {
         await openScreen(tester, Routes.train, Size(width, 740));
         await tapVisible(tester, find.text('Edit workout'));
         final title = find.text('Seated Dumbbell Shoulder Press');
         final sets = find.ancestor(
-          of: find.text('3 sets').first, matching: find.byType(StepKeys),
+          of: find.text('3 sets').first,
+          matching: find.byType(StepKeys),
         );
         final swap = find.ancestor(
           of: find.text('Swap').first,
           matching: find.byWidgetPredicate((w) => w is TextButton),
         );
-        expect(tester.getTopLeft(sets).dx, closeTo(tester.getTopLeft(title).dx, 0.1));
+        expect(
+          tester.getTopLeft(sets).dx,
+          closeTo(tester.getTopLeft(title).dx, 0.1),
+        );
         // 16 outside the card and 10 inside it.
         expect(tester.getTopRight(swap).dx, closeTo(width - 26, 0.1));
-        expect(tester.getCenter(swap).dy, closeTo(tester.getCenter(sets).dy, 0.1));
+        expect(
+          tester.getCenter(swap).dy,
+          closeTo(tester.getCenter(sets).dy, 0.1),
+        );
       });
     });
   }
@@ -78,12 +88,15 @@ void main() {
     ]) {
       testWidgets('Android tap targets on $route at $size', (tester) async {
         await withClock(Clock.fixed(workoutDay), () async {
-          final training = route == Routes.editWorkout || route == Routes.workout;
+          final training =
+              route == Routes.editWorkout || route == Routes.workout;
           await openScreen(tester, training ? Routes.train : route, size);
           if (training) {
             await tapVisible(
               tester,
-              find.text(route == Routes.workout ? 'Start workout' : 'Edit workout'),
+              find.text(
+                route == Routes.workout ? 'Start workout' : 'Edit workout',
+              ),
             );
             expect(
               route == Routes.workout
@@ -101,9 +114,15 @@ void main() {
             );
             await tester.pumpAndSettle();
             for (final name in ['Water', 'Steps', 'Weight']) {
-              final need = find.bySemanticsLabel(RegExp('^$name, (not )?logged'));
+              final need = find.bySemanticsLabel(
+                RegExp('^$name, (not )?logged'),
+              );
               final box = tester.getSize(need);
-              expect(box.height, greaterThanOrEqualTo(48), reason: '$name $box');
+              expect(
+                box.height,
+                greaterThanOrEqualTo(48),
+                reason: '$name $box',
+              );
               expect(box.width, greaterThanOrEqualTo(48), reason: '$name $box');
             }
             await tester.drag(

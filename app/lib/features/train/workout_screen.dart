@@ -366,10 +366,12 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final button = _finishButton.currentContext;
         if (button != null) {
-          unawaited(Scrollable.ensureVisible(
-            button,
-            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-          ));
+          unawaited(
+            Scrollable.ensureVisible(
+              button,
+              alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+            ),
+          );
         }
       });
       return;
@@ -604,7 +606,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
                             'Finish early',
                             tone: KeyTone.link,
                             onPressed: _done == 0 || _saving ? null : _finish,
-                          )
+                          ),
                   ),
                 ],
               ),

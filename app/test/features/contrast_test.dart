@@ -26,8 +26,8 @@ Future<void> _checkPaint(WidgetTester tester) async {
   final view = tester.binding.renderViews.first;
   final dpr = view.flutterView.devicePixelRatio;
   const sharp = 4.0;
-  final image = (await tester.runAsync(() =>
-    (view.debugLayer! as OffsetLayer).toImage(
+  final image = (await tester.runAsync(
+    () => (view.debugLayer! as OffsetLayer).toImage(
       Offset.zero & (view.size * dpr),
       pixelRatio: sharp / dpr,
     ),
@@ -40,15 +40,20 @@ Future<void> _checkPaint(WidgetTester tester) async {
     for (final element in find.byType(RichText).hitTestable().evaluate()) {
       // Disabled actions such as Continue with Google before consent
       // are exempt. Check them if they become enabled.
-      if (element.findAncestorWidgetOfExactType<FilledButton>()?.enabled == false ||
-          element.findAncestorWidgetOfExactType<TextButton>()?.enabled == false) {
+      if (element.findAncestorWidgetOfExactType<FilledButton>()?.enabled ==
+              false ||
+          element.findAncestorWidgetOfExactType<TextButton>()?.enabled ==
+              false) {
         continue;
       }
       final box = element.renderObject! as RenderParagraph;
       final style = box.text.style;
-      if (style?.color == null || box.text.toPlainText().trim().isEmpty) continue;
+      if (style?.color == null || box.text.toPlainText().trim().isEmpty) {
+        continue;
+      }
       final rect = MatrixUtils.transformRect(
-        box.getTransformTo(null), Offset.zero & box.size,
+        box.getTransformTo(null),
+        Offset.zero & box.size,
       );
       final counts = <int, int>{};
       for (var y = (rect.top * sharp).floor(); y < rect.bottom * sharp; y++) {
@@ -67,8 +72,11 @@ Future<void> _checkPaint(WidgetTester tester) async {
       final size = style?.fontSize ?? 0;
       final bold = (style?.fontWeight?.value ?? 400) >= 700;
       final large = size >= 24 || (bold && size >= 18.66);
-      expect(_contrast(first, second), greaterThanOrEqualTo(large ? 3.0 : 4.5),
-          reason: '$words ($first and $second)');
+      expect(
+        _contrast(first, second),
+        greaterThanOrEqualTo(large ? 3.0 : 4.5),
+        reason: '$words ($first and $second)',
+      );
       checked++;
     }
     expect(checked, greaterThan(0));
@@ -104,7 +112,10 @@ void main() {
       }
     }
     // Icons on a pale track can use the lower limit for graphics.
-    expect(_contrast(AuraColors.hint, AuraColors.mist), greaterThanOrEqualTo(3));
+    expect(
+      _contrast(AuraColors.hint, AuraColors.mist),
+      greaterThanOrEqualTo(3),
+    );
     for (final surface in [AuraColors.white, AuraColors.ice]) {
       expect(_contrast(AuraColors.switchOff, surface), greaterThanOrEqualTo(3));
     }

@@ -63,20 +63,22 @@ Future<void> openScreen(
       // Put him near the middle of the track with 2,600 steps left.
       // This gives the speech bubble the least room on either side.
       final log = LogRepository(db);
-      await log.logEntry(NewMealEntry(
-        name: 'Lunch',
-        day: workoutDay,
-        meal: Meal.lunch,
-        portionUnit: 'plate',
-        portionCount: 1,
-        oilLevel: OilLevel.home,
-        grams: 450,
-        kcal: 722,
-        proteinG: 28,
-        carbsG: 100,
-        fatG: 23,
-        source: EntrySource.search,
-      ));
+      await log.logEntry(
+        NewMealEntry(
+          name: 'Lunch',
+          day: workoutDay,
+          meal: Meal.lunch,
+          portionUnit: 'plate',
+          portionCount: 1,
+          oilLevel: OilLevel.home,
+          grams: 450,
+          kcal: 722,
+          proteinG: 28,
+          carbsG: 100,
+          fatG: 23,
+          source: EntrySource.search,
+        ),
+      );
       await log.setStepsForDay(day: workoutDay, steps: 6400);
     },
   );

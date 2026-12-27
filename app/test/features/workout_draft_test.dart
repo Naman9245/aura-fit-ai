@@ -293,7 +293,9 @@ void main() {
       addTearDown(() => debugSetErrorSink(null));
     });
 
-    testWidgets('a failed save leaves Finish early clear at 360 by 740', (tester) async {
+    testWidgets('a failed save leaves Finish early clear at 360 by 740', (
+      tester,
+    ) async {
       await start(tester, () async {
         tester.view
           ..devicePixelRatio = 1
@@ -306,7 +308,10 @@ void main() {
         await tap(tester, finish);
         final error = find.textContaining('couldn’t be saved');
         expect(error, findsOne);
-        expect(tester.getRect(finish).bottom, lessThan(tester.getRect(error).top));
+        expect(
+          tester.getRect(finish).bottom,
+          lessThan(tester.getRect(error).top),
+        );
         storage.full = false;
         await tester.tap(finish);
         await tester.pumpAndSettle();

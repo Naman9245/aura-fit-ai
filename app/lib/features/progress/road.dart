@@ -672,7 +672,8 @@ class _RoadCardState extends State<RoadCard>
                               AuraType.wide,
                               width: 118 * k - 1,
                               max: MediaQuery.textScalerOf(context)
-                                  .clamp(maxScaleFactor: 1.15).scale(15.5),
+                                  .clamp(maxScaleFactor: 1.15)
+                                  .scale(15.5),
                             ),
                             height: 1.25,
                           ),

@@ -1141,10 +1141,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
           small(_manualGramsCtrl, 'Amount'),
         ),
         const SizedBox(height: 10),
-        pair(
-          small(_manualCarbsCtrl, 'Carbs'),
-          small(_manualFatCtrl, 'Fat'),
-        ),
+        pair(small(_manualCarbsCtrl, 'Carbs'), small(_manualFatCtrl, 'Fat')),
         const SizedBox(height: 4),
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
