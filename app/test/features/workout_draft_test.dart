@@ -293,6 +293,28 @@ void main() {
       addTearDown(() => debugSetErrorSink(null));
     });
 
+    testWidgets('a failed save leaves Finish early clear at 360 by 740', (tester) async {
+      await start(tester, () async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(360, 740);
+        await tester.pumpAndSettle();
+        await begin(tester);
+        await tick(tester, 1);
+        final finish = find.text('Finish early');
+        storage.full = true;
+        await tap(tester, finish);
+        final error = find.textContaining('couldn’t be saved');
+        expect(error, findsOne);
+        expect(tester.getRect(finish).bottom, lessThan(tester.getRect(error).top));
+        storage.full = false;
+        await tester.tap(finish);
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('Workout done'), findsOne);
+        expect(await saved(tester), hasLength(1));
+      });
+    });
+
     testWidgets('the sets stay, and it can be tried again', (tester) async {
       await start(tester, () async {
         await begin(tester);

@@ -113,6 +113,8 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
 
   /// Being saved. Nothing changes meanwhile.
   bool _saving = false;
+  bool _saveFailed = false;
+  final _finishButton = GlobalKey();
 
   /// Saved or dropped: leaving no longer asks.
   bool _finished = false;
@@ -341,7 +343,6 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     if (_saving || _finished) return;
     _moveOn?.cancel();
     setState(() => _saving = true);
-    final messenger = ScaffoldMessenger.of(context);
     final now = clock.now();
     try {
       await _keeping;
@@ -358,22 +359,23 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     } on Object catch (error, stack) {
       reportAuraError(error, stack, where: 'workout.finish');
       if (!mounted) return;
-      setState(() => _saving = false);
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Your workout couldn’t be saved. Your sets are still here, so '
-              'please try again.',
-            ),
-          ),
-        );
+      setState(() {
+        _saving = false;
+        _saveFailed = true;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final button = _finishButton.currentContext;
+        if (button != null) {
+          unawaited(Scrollable.ensureVisible(
+            button,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          ));
+        }
+      });
       return;
     }
     if (!mounted) return;
     _tick?.cancel();
-    messenger.hideCurrentSnackBar();
     HapticFeedback.mediumImpact().ignore();
     setState(() {
       _saving = false;
@@ -590,22 +592,45 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
                     ),
                   ],
                   const SizedBox(height: 6),
-                  if (_done == _total)
-                    AuraKey(
-                      'Finish workout',
-                      onPressed: _saving ? null : _finish,
-                    )
-                  else
-                    AuraKey(
-                      'Finish early',
-                      tone: KeyTone.link,
-                      onPressed: _done == 0 || _saving ? null : _finish,
-                    ),
+                  KeyedSubtree(
+                    key: _finishButton,
+                    child: _done == _total
+                        ? AuraKey(
+                            'Finish workout',
+                            onPressed: _saving ? null : _finish,
+                          )
+                        : AuraKey(
+                            'Finish early',
+                            tone: KeyTone.link,
+                            onPressed: _done == 0 || _saving ? null : _finish,
+                          )
+                  ),
                 ],
               ),
             ),
           ),
         ),
+        // Reserve the message's actual height so the retry stays tappable.
+        if (_saveFailed)
+          SafeArea(
+            top: false,
+            minimum: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+            child: Semantics(
+              liveRegion: true,
+              child: Material(
+                color: AuraColors.ink,
+                borderRadius: BorderRadius.circular(24),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    'Your workout couldn’t be saved. Your sets are still here, so '
+                    'please try again.',
+                    style: Theme.of(context).snackBarTheme.contentTextStyle,
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
