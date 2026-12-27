@@ -337,7 +337,10 @@ class AuraSeg<T> extends StatelessWidget {
       room -= 48;
       count--;
     }
-    return (size, [for (final word in words) math.max(48.0, word * size + extra)]);
+    return (
+      size,
+      [for (final word in words) math.max(48.0, word * size + extra)],
+    );
   }
 
   static const _base = 14.5;
@@ -347,14 +350,18 @@ class AuraSeg<T> extends StatelessWidget {
     final still = motionOff(context);
     final keys = options.keys.toList();
     final at = keys.indexOf(selected);
-    final requested = math.max(_base, MediaQuery.textScalerOf(context).scale(_base));
+    final requested = math.max(
+      _base,
+      MediaQuery.textScalerOf(context).scale(_base),
+    );
     final style = AuraType.body(_base, weight: FontWeight.w600, height: 1.25);
     final words = [
       for (final label in options.values)
         TextPainter.computeWidth(
-          text: TextSpan(text: label, style: style),
-          textDirection: Directionality.of(context),
-        ) / _base,
+              text: TextSpan(text: label, style: style),
+              textDirection: Directionality.of(context),
+            ) /
+            _base,
     ];
 
     return LayoutBuilder(
@@ -362,14 +369,21 @@ class AuraSeg<T> extends StatelessWidget {
         // The compact day switch keeps 18 points on either side of its words.
         final width = expand && box.hasBoundedWidth
             ? box.maxWidth
-            : box.constrainWidth(8 + keys.length * (words.reduce(math.max) * requested + 36));
+            : box.constrainWidth(
+                8 + keys.length * (words.reduce(math.max) * requested + 36),
+              );
         final (size, widths) = _layout(width - 8, words, requested);
         return DecoratedBox(
-          decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
+          decoration: ShapeDecoration(
+            color: color,
+            shape: const StadiumBorder(),
+          ),
           child: Stack(
             children: [
               AnimatedPositionedDirectional(
-                duration: still ? Duration.zero : const Duration(milliseconds: 420),
+                duration: still
+                    ? Duration.zero
+                    : const Duration(milliseconds: 420),
                 curve: AuraCurves.spring,
                 start: widths.take(at).fold<double>(4, (x, w) => x + w),
                 width: widths[at],

@@ -322,7 +322,9 @@ void main() {
       });
     });
 
-    testWidgets('changing a set clears the failed save message', (tester) async {
+    testWidgets('changing a set clears the failed save message', (
+      tester,
+    ) async {
       await start(tester, () async {
         await begin(tester);
         await tick(tester, 1);

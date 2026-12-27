@@ -3,7 +3,8 @@ import 'dart:math' as math;
 import 'package:aurafit/buddies/shape.dart';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
-import 'package:aurafit/features/nutrition/log_meal_screen.dart' show LogMealMode;
+import 'package:aurafit/features/nutrition/log_meal_screen.dart'
+    show LogMealMode;
 import 'package:aurafit/features/shell/app_shell.dart';
 import 'package:aurafit/features/shell/diary.dart';
 import 'package:aurafit/models/options.dart' show Meal;
@@ -103,14 +104,22 @@ void _checkChoices<T>(WidgetTester tester, Size size, double scale) {
     of: control,
     matching: find.byType(AnimatedPositionedDirectional),
   );
-  final child = tester.widget<AnimatedPositionedDirectional>(pill).child as DecoratedBox;
+  final child =
+      tester.widget<AnimatedPositionedDirectional>(pill).child as DecoratedBox;
   _insidePill(tester, labels.last, pill, child);
 }
 
-void _insidePill(WidgetTester tester, Finder text, Finder pill, DecoratedBox child) {
+void _insidePill(
+  WidgetTester tester,
+  Finder text,
+  Finder pill,
+  DecoratedBox child,
+) {
   final bounds = tester.getRect(pill);
   final label = tester.getRect(text);
-  final shape = (child.decoration as ShapeDecoration).shape.getOuterPath(bounds);
+  final shape = (child.decoration as ShapeDecoration).shape.getOuterPath(
+    bounds,
+  );
   expect(label.center.dx, closeTo(bounds.center.dx, 0.01));
   for (final corner in [
     label.topLeft,
@@ -122,7 +131,11 @@ void _insidePill(WidgetTester tester, Finder text, Finder pill, DecoratedBox chi
   }
 }
 
-Future<void> _tabs(WidgetTester tester, double scale, {bool readPages = true}) async {
+Future<void> _tabs(
+  WidgetTester tester,
+  double scale, {
+  bool readPages = true,
+}) async {
   final bar = find.byType(AuraTabBar);
   final labels = <double>{};
   for (final tab in AppTab.values) {
@@ -173,7 +186,9 @@ Future<void> _tabs(WidgetTester tester, double scale, {bool readPages = true}) a
 void main() {
   for (final width in [320.0, 360.0]) {
     for (final scale in [1.0, 2.0]) {
-      testWidgets('Dinner stays in view at $width and $scale text', (tester) async {
+      testWidgets('Dinner stays in view at $width and $scale text', (
+        tester,
+      ) async {
         final size = Size(width, 640);
         tester.view
           ..devicePixelRatio = 1
@@ -182,14 +197,19 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: MediaQuery(
-              data: MediaQueryData(size: size, textScaler: TextScaler.linear(scale)),
+              data: MediaQueryData(
+                size: size,
+                textScaler: TextScaler.linear(scale),
+              ),
               child: Center(
                 child: Padding(
                   // The same inset as the meal editor's sheet.
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: AuraSeg<Meal>(
                     expand: true,
-                    options: {for (final meal in Meal.inDayOrder) meal: meal.label},
+                    options: {
+                      for (final meal in Meal.inDayOrder) meal: meal.label,
+                    },
                     selected: Meal.dinner,
                     onSelect: (_) {},
                   ),
@@ -206,10 +226,20 @@ void main() {
 
   // The full page tests below cover 100%, 150% and 200% at 320, 360 and 412.
   for (final width in [320.0, 360.0, 411.0]) {
-    for (final scale in [1.15, 1.3, if (width == 411) ...[1.0, 1.5, 2.0]]) {
+    for (final scale in [
+      1.15,
+      1.3,
+      if (width == 411) ...[1.0, 1.5, 2.0],
+    ]) {
       testWidgets('tab labels at $width and $scale text', (tester) async {
         await withClock(Clock.fixed(workoutDay), () async {
-          await openScreen(tester, Routes.today, Size(width, 740), scale: scale, still: true);
+          await openScreen(
+            tester,
+            Routes.today,
+            Size(width, 740),
+            scale: scale,
+            still: true,
+          );
           await _tabs(tester, scale, readPages: false);
         });
       });
@@ -223,7 +253,9 @@ void main() {
       (Routes.signIn, 1.0),
       (Routes.signIn, 2.0),
     ]) {
-      testWidgets('$route speech clears controls at $scale text (Jeet $jeet)', (tester) async {
+      testWidgets('$route speech clears controls at $scale text (Jeet $jeet)', (
+        tester,
+      ) async {
         await withClock(Clock.fixed(workoutDay), () async {
           const size = Size(320, 640);
           await openScreen(
@@ -237,7 +269,10 @@ void main() {
           );
           final bubble = find.byType(SaysBubble);
           expect(bubble, findsOneWidget);
-          await Scrollable.ensureVisible(tester.element(bubble), alignment: 0.5);
+          await Scrollable.ensureVisible(
+            tester.element(bubble),
+            alignment: 0.5,
+          );
           await tester.pumpAndSettle();
           final rect = tester.getRect(bubble);
           expect(rect.intersect(Offset.zero & size), rect);
