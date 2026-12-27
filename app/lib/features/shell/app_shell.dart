@@ -283,12 +283,12 @@ class _AuraTabBarState extends State<AuraTabBar> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final width = constraints.maxWidth / AppTab.values.length;
-                // Progress is the widest label. Leave room for the curve
-                // of the pill, then use the same size for all four names.
+                // A tighter corner leaves more space for Progress on narrow tabs.
+                final narrow = width < 80;
                 final labelSize = AuraType.fit(
                   AppTab.progress.label,
                   (s) => AuraType.body(s, weight: FontWeight.w500, height: 1.2),
-                  width: math.max(1.0, width - 18),
+                  width: math.max(1.0, width - (narrow ? 9 : 18)),
                   max: MediaQuery.textScalerOf(context).scale(12.5),
                 );
                 final dragX = _dragX;
@@ -343,10 +343,10 @@ class _AuraTabBarState extends State<AuraTabBar> {
                           child: DecoratedBox(
                             decoration: ShapeDecoration(
                               color: AuraColors.volt,
-                              shape: labelSize > 12.5 || width < 76
-                                  ? const RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.all(
-                                        Radius.circular(22),
+                              shape: narrow || labelSize > 12.5
+                                  ? RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        narrow ? 14 : 22,
                                       ),
                                     )
                                   : const StadiumBorder(),

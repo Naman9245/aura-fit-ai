@@ -298,7 +298,8 @@ class AuraRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final stack =
-        trailing.isNotEmpty && MediaQuery.textScalerOf(context).scale(16) > 20;
+        MediaQuery.textScalerOf(context).scale(16) > 20 &&
+        trailing.any((end) => end is! AuraIcon && end is! Icon);
     final line = Row(
       children: [
         if (leading != null) ...[leading!, const SizedBox(width: 12)],
@@ -533,12 +534,6 @@ class TabTop extends StatelessWidget {
       children: [
         Text(
           date,
-          // On a narrow Today the date shares its row with two buttons.
-          // Keep both dates to two lines so his words clear the tab bar.
-          textScaler:
-              alternate != null && MediaQuery.sizeOf(context).width < 360
-              ? MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5)
-              : null,
           style: AuraType.body(14, height: 1.2, color: AuraColors.soft),
         ),
         Semantics(

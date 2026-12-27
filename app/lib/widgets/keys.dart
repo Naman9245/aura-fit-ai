@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
@@ -309,100 +311,125 @@ class AuraSeg<T> extends StatelessWidget {
   final bool expand;
   final Color color;
 
+  // Widths in font-size units let us measure each word just once. Keep equal
+  // slots where possible, otherwise give each word the same padding.
+  (double, List<double>) _layout(
+    double room,
+    List<double> words,
+    double requested,
+  ) {
+    const padding = 14.0;
+    final equal = room / words.length;
+    if (words.every((word) => word * requested + padding <= equal)) {
+      return (requested, List<double>.filled(words.length, equal));
+    }
+
+    // Reserve 48 for any short labels (like AI) before sharing what is left.
+    var total = words.reduce((a, b) => a + b);
+    var count = words.length;
+    var size = requested;
+    var extra = padding;
+    for (final word in words.toList()..sort()) {
+      size = ((room - count * padding) / total).clamp(_base, requested);
+      extra = (room - size * total) / count;
+      if (word * size + extra >= 48) break;
+      total -= word;
+      room -= 48;
+      count--;
+    }
+    return (size, [for (final word in words) math.max(48.0, word * size + extra)]);
+  }
+
+  static const _base = 14.5;
+
   @override
   Widget build(BuildContext context) {
     final still = motionOff(context);
     final keys = options.keys.toList();
     final at = keys.indexOf(selected);
-    const base = 14.5;
-    final requested = MediaQuery.textScalerOf(context).scale(base);
-    final style = AuraType.body(base, weight: FontWeight.w600, height: 1.25);
-    final widest = options.values
-        .map(
-          (label) => TextPainter.computeWidth(
-            text: TextSpan(text: label, style: style),
-            textDirection: Directionality.of(context),
-          ),
-        )
-        .reduce((a, b) => a > b ? a : b);
+    final requested = math.max(_base, MediaQuery.textScalerOf(context).scale(_base));
+    final style = AuraType.body(_base, weight: FontWeight.w600, height: 1.25);
+    final words = [
+      for (final label in options.values)
+        TextPainter.computeWidth(
+          text: TextSpan(text: label, style: style),
+          textDirection: Directionality.of(context),
+        ) / _base,
+    ];
 
     return LayoutBuilder(
       builder: (context, box) {
-        // Keep all choices the same size. If even the normal letters won't
-        // fit, let the whole control scroll instead of shrinking one label.
-        final padding = expand ? 16.0 : 40.0;
-        final room = box.maxWidth / keys.length - padding;
-        final fits = base * (room - 1) / widest;
-        final size = requested <= base
-            ? requested
-            : fits.clamp(base, requested).toDouble();
-        final scroll = room < widest * size / base;
-        final stack = Stack(
-          children: [
-            Positioned.fill(
-              left: 4,
-              top: 4,
-              right: 4,
-              bottom: 4,
-              child: AnimatedAlign(
-                duration: still
-                    ? Duration.zero
-                    : const Duration(milliseconds: 420),
+        // The compact day switch keeps 18 points on either side of its words.
+        final width = expand && box.hasBoundedWidth
+            ? box.maxWidth
+            : box.constrainWidth(8 + keys.length * (words.reduce(math.max) * requested + 36));
+        final (size, widths) = _layout(width - 8, words, requested);
+        return DecoratedBox(
+          decoration: ShapeDecoration(color: color, shape: const StadiumBorder()),
+          child: Stack(
+            children: [
+              AnimatedPositionedDirectional(
+                duration: still ? Duration.zero : const Duration(milliseconds: 420),
                 curve: AuraCurves.spring,
-                alignment: Alignment(
-                  keys.length < 2 ? 0 : -1 + 2 * at / (keys.length - 1),
-                  0,
-                ),
-                child: FractionallySizedBox(
-                  widthFactor: 1 / keys.length,
-                  heightFactor: 1,
-                  child: const DecoratedBox(
-                    decoration: ShapeDecoration(
-                      color: AuraColors.volt,
-                      shape: StadiumBorder(),
-                    ),
+                start: widths.take(at).fold<double>(4, (x, w) => x + w),
+                width: widths[at],
+                top: 4,
+                bottom: 4,
+                child: const DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: AuraColors.volt,
+                    shape: StadiumBorder(),
                   ),
                 ),
               ),
-            ),
-            Row(
-              children: [
-                for (final key in keys)
-                  Expanded(
-                    child: Semantics(
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (index, key) in keys.indexed)
+                    Semantics(
                       button: true,
                       selected: key == selected,
                       inMutuallyExclusiveGroup: true,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: () => onSelect(key),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              (expand ? 6.0 : 18.0) +
-                                  (key == keys.first ? 4.0 : 0),
-                              4,
-                              (expand ? 6.0 : 18.0) +
-                                  (key == keys.last ? 4.0 : 0),
-                              4,
+                        // Let taps reach the outer edges without shifting the
+                        // words away from the centre of their painted slots.
+                        child: Padding(
+                          padding: EdgeInsetsDirectional.fromSTEB(
+                            index == 0 ? 4 : 0,
+                            0,
+                            index == keys.length - 1 ? 4 : 0,
+                            0,
+                          ),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minWidth: widths[index],
+                              maxWidth: widths[index],
+                              minHeight: 48,
                             ),
-                            child: Center(
-                              widthFactor: 1,
-                              child: AnimatedDefaultTextStyle(
-                                duration: still
-                                    ? Duration.zero
-                                    : const Duration(milliseconds: 200),
-                                style: style.copyWith(
-                                  fontSize: size,
-                                  color: key == selected
-                                      ? AuraColors.white
-                                      : AuraColors.soft,
-                                ),
-                                child: Text(
-                                  options[key]!,
-                                  maxLines: 1,
-                                  textScaler: TextScaler.noScaling,
+                            // Leave enough height for large words to clear
+                            // the rounded ends of the selected pill.
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              child: Center(
+                                widthFactor: 1,
+                                heightFactor: 1,
+                                child: AnimatedDefaultTextStyle(
+                                  duration: still
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 200),
+                                  style: style.copyWith(
+                                    fontSize: size,
+                                    color: key == selected
+                                        ? AuraColors.white
+                                        : AuraColors.soft,
+                                  ),
+                                  child: Text(
+                                    options[key]!,
+                                    maxLines: 1,
+                                    textScaler: TextScaler.noScaling,
+                                  ),
                                 ),
                               ),
                             ),
@@ -410,22 +437,10 @@ class AuraSeg<T> extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-          ],
-        );
-        final control = DecoratedBox(
-          decoration: ShapeDecoration(
-            color: color,
-            shape: const StadiumBorder(),
+                ],
+              ),
+            ],
           ),
-          child: expand && !scroll ? stack : IntrinsicWidth(child: stack),
-        );
-        if (!scroll) return control;
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: control,
         );
       },
     );
