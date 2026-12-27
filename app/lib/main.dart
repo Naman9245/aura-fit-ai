@@ -116,7 +116,11 @@ Future<(String, Object?)> _firstScreen(ProviderContainer container) async {
   return (
     Routes.signIn,
     SignInArgs(
-      reason: owner == null ? SignInReason.savePlan : SignInReason.expired,
+      reason: owner == null
+          ? SignInReason.savePlan
+          : await container.read(accountDataProvider).deletionAsked()
+          ? SignInReason.deleting
+          : SignInReason.expired,
       email: owner?.email,
     ),
   );

@@ -56,6 +56,12 @@ final phoneOwnerProvider = StreamProvider<SyncAccountRow?>(
   (ref) => ref.watch(accountDataProvider).watchOwner(),
 );
 
+/// Whether the account was asked to be deleted, and nobody knows yet if it
+/// was.
+final deletionAskedProvider = StreamProvider<bool>(
+  (ref) => ref.watch(accountDataProvider).watchDeletionAsked(),
+);
+
 /// Whether the account's plan is on this phone yet.
 final accountPlanProvider = StreamProvider<AccountPlan>(
   (ref) => ref.watch(accountDataProvider).watchPlan(),
@@ -125,10 +131,19 @@ final mealDaysProvider = StreamProvider<Set<DateTime>>(
 );
 
 /// Every day with a meal or a workout logged, for the Progress calendar.
+/// Known once both are: a day with only one of them would look empty.
 final loggedDaysProvider = Provider<AsyncValue<Set<DateTime>>>((ref) {
-  final meals = ref.watch(mealDaysProvider).value;
-  final workouts = ref.watch(workoutDaysProvider).value;
-  return AsyncData({...?meals, ...?workouts});
+  final meals = ref.watch(mealDaysProvider);
+  final workouts = ref.watch(workoutDaysProvider);
+  if ((meals.value, workouts.value) case (final meals?, final workouts?)) {
+    return AsyncData({...meals, ...workouts});
+  }
+  for (final read in [meals, workouts]) {
+    if (read case AsyncValue(hasValue: false, :final error?)) {
+      return AsyncError(error, read.stackTrace ?? StackTrace.empty);
+    }
+  }
+  return const AsyncLoading();
 });
 
 /// What every day has of what the streak needs: water, steps and weight.

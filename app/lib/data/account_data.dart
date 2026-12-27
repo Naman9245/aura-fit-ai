@@ -73,6 +73,32 @@ class AccountData {
         mode: InsertMode.insertOrIgnore,
       );
 
+  /// The cursor that says the server was asked to delete the account, and its
+  /// answer hasn't come: it goes in before asking, so an app closed halfway
+  /// still knows. Until it's settled nothing goes up. It goes with the data.
+  static const _deletionKind = 'deletion';
+
+  SimpleSelectStatement<$SyncCursorsTable, SyncCursorRow> get _deletion =>
+      _db.select(_db.syncCursors)..where((c) => c.kind.equals(_deletionKind));
+
+  Future<bool> deletionAsked() async =>
+      await _deletion.getSingleOrNull() != null;
+
+  Stream<bool> watchDeletionAsked() =>
+      _deletion.watchSingleOrNull().map((row) => row != null);
+
+  Future<void> askingToDelete() => _db
+      .into(_db.syncCursors)
+      .insert(
+        SyncCursorsCompanion.insert(kind: _deletionKind, seq: 1),
+        mode: InsertMode.insertOrIgnore,
+      );
+
+  /// The account is still there: everything goes on as before.
+  Future<void> notDeleted() => (_db.delete(
+    _db.syncCursors,
+  )..where((c) => c.kind.equals(_deletionKind))).go();
+
   /// Removes everything of the account's from this phone: its rows, how far
   /// sync got, and whose they were. The account's copy keeps them all.
   ///

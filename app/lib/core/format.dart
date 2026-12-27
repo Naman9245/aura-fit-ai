@@ -63,6 +63,14 @@ String weekdayName(DateTime date) => _weekdays[date.weekday - 1];
 String formatDay(DateTime date) =>
     '${weekdayName(date)}, ${formatDayMonth(date)}';
 
+/// A time of day: "9:05 am".
+String formatTime(DateTime at) {
+  final local = at.toLocal();
+  final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+  return '$hour:${local.minute.toString().padLeft(2, '0')} '
+      '${local.hour < 12 ? 'am' : 'pm'}';
+}
+
 /// A month's name: "March".
 String monthName(int month) => _months[month - 1];
 

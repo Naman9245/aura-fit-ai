@@ -2,6 +2,7 @@ import 'package:aurafit/core/error_reporter.dart';
 import 'package:aurafit/core/links.dart';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/data/account.dart';
+import 'package:aurafit/data/account_data.dart';
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/data/providers.dart';
@@ -455,6 +456,103 @@ void main() {
       });
     });
 
+    testWidgets('an answer that got lost: it says nobody knows, sends nothing '
+        'more, and clears the phone once it turns out deleted', (tester) async {
+      await withClock(Clock.fixed(testNow), () async {
+        final db = await openSheet(tester);
+        remote.sent.clear();
+        accounts.loseAnswers = true;
+        await _tap(tester, 'Delete everything');
+
+        expect(find.text('We don’t know yet'), findsOneWidget);
+        expect(find.textContaining('nothing was'), findsNothing);
+        expect(find.textContaining('still there, with'), findsNothing);
+        await _tap(tester, 'OK');
+        expect(
+          find.textContaining('We don’t know yet whether your account'),
+          findsOneWidget,
+        );
+        expect(remote.sent, isEmpty);
+        expect(
+          await tester.runAsync(() => db.select(db.goals).get()),
+          hasLength(1),
+        );
+
+        accounts.loseAnswers = false;
+        await _tap(tester, 'Check again');
+        await tester.pumpAndSettle();
+        expect(find.text('Let’s go'), findsOneWidget);
+        expect(
+          find.text('Your account and everything in it are deleted.'),
+          findsOneWidget,
+        );
+        expect(accounts.current, isNull);
+        expect(remote.sent, isEmpty);
+        expect(await tester.runAsync(() => db.select(db.goals).get()), isEmpty);
+      });
+    });
+
+    testWidgets('a request that got lost: it says the account is still there '
+        'as soon as it knows', (tester) async {
+      await withClock(Clock.fixed(testNow), () async {
+        await openSheet(tester);
+        accounts
+          ..loseAnswers = true
+          ..arrives = false;
+        await _tap(tester, 'Delete everything');
+        await _tap(tester, 'OK');
+
+        accounts.loseAnswers = false;
+        await _tap(tester, 'Check again');
+        await tester.pumpAndSettle();
+        expect(find.textContaining('wasn’t deleted'), findsOneWidget);
+        expect(find.text('Sync now'), findsOneWidget);
+        expect(find.text('priya@example.com'), findsOneWidget);
+      });
+    });
+
+    testWidgets('trying again offline doesn’t settle the first try', (
+      tester,
+    ) async {
+      await withClock(Clock.fixed(testNow), () async {
+        final db = await openSheet(tester);
+        accounts.loseAnswers = true;
+        await _tap(tester, 'Delete everything');
+        await _tap(tester, 'OK');
+
+        accounts.offline = true;
+        await _tap(tester, 'Delete account');
+        await _tap(tester, 'Delete everything');
+        expect(find.textContaining('nothing was deleted'), findsNothing);
+        expect(find.text('We don’t know yet'), findsOneWidget);
+        expect(
+          await tester.runAsync(() => AccountData(db).deletionAsked()),
+          isTrue,
+        );
+      });
+    });
+
+    testWidgets('once signed out with no answer, it can be checked or the '
+        'phone cleared', (tester) async {
+      await withClock(Clock.fixed(testNow), () async {
+        final db = await openSheet(tester);
+        accounts.loseAnswers = true;
+        await _tap(tester, 'Delete everything');
+        await _tap(tester, 'OK');
+        accounts.expire();
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('It’s probably gone'), findsOneWidget);
+        await _tap(tester, 'Sign in to check');
+        expect(find.text('Is your account gone?'), findsOneWidget);
+        await _tap(tester, 'Clear this phone');
+        await _tap(tester, 'Clear it');
+        await tester.pumpAndSettle();
+        expect(find.text('Let’s go'), findsOneWidget);
+        expect(await tester.runAsync(() => db.select(db.goals).get()), isEmpty);
+      });
+    });
+
     testWidgets('Cancel leaves everything as it was', (tester) async {
       await withClock(Clock.fixed(testNow), () async {
         await openSheet(tester);
@@ -661,6 +759,16 @@ void main() {
       final args = extra! as SignInArgs;
       expect(args.reason, SignInReason.expired);
       expect(args.email, 'priya@example.com');
+    });
+
+    test('asks whether the account is gone when it might be', () async {
+      const priya = Account(id: 'email-1', email: 'priya@example.com');
+      await _onboarded(ProfileRepository(db));
+      await belongsTo(db, priya);
+      await AccountData(db).askingToDelete();
+      final (location, extra) = await startFor();
+      expect(location, Routes.signIn);
+      expect((extra! as SignInArgs).reason, SignInReason.deleting);
     });
 
     test('is Today when signed in', () async {

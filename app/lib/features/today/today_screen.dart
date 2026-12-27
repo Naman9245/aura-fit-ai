@@ -27,6 +27,7 @@ import 'package:aurafit/services/streak.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:aurafit/widgets/buddy_host.dart';
 import 'package:aurafit/widgets/cards.dart';
+import 'package:aurafit/widgets/diary_state.dart';
 import 'package:aurafit/widgets/keys.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:clock/clock.dart';
@@ -47,7 +48,8 @@ class TodayScreen extends ConsumerWidget {
     final yesterday = ref.watch(viewingYesterdayProvider);
     final day = ref.watch(viewedDayProvider);
     return switch (ref.watch(explainedGoalProvider)) {
-      AsyncData(value: _?) => _TodayBody(
+      // Even when it can't be read again: the plan that was read still holds.
+      AsyncValue(value: _?) => _TodayBody(
         goal: ref.watch(dayTargetsProvider(day))!,
         maintenanceKcal: ref.watch(maintenanceProvider(day)),
         day: day,
@@ -69,10 +71,17 @@ class TodayScreen extends ConsumerWidget {
           ),
         ),
       ),
-      AsyncError() => const Center(
-        child: Text('Your diary couldn’t be loaded.'),
+      AsyncValue(:final hasError) => SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: DiaryMissing(
+              failed: hasError,
+              onRetry: () => ref.invalidate(explainedGoalProvider),
+            ),
+          ),
+        ),
       ),
-      _ => const Center(child: CircularProgressIndicator()),
     };
   }
 }
@@ -93,54 +102,13 @@ class _TodayBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final now = clock.now();
-    final profile = ref.watch(profileProvider).value;
-    final summary =
-        ref.watch(daySummaryProvider(day)).value ??
-        DaySummary(
-          day: day,
-          entries: const [],
-          waterSamples: const [],
-          stepsSamples: const [],
-          weightLog: null,
-        );
-    final sevenDay =
-        ref.watch(sevenDayAverageProvider(day)).value ??
-        const SevenDayAverage(avgKcal: 0, avgProteinG: 0, daysLogged: 0);
-    final feedback = evaluateDayFeedback(
-      eatenKcal: summary.totalKcal,
-      targetKcal: goal.caloriesKcal,
-      maintenanceKcal: maintenanceKcal,
-      sex: profile?.sex,
-      isToday: isToday,
-      currentHour: now.hour,
-      mealCount: summary.entries.length,
-    );
-    final trained =
-        ref
-            .watch(weekWorkoutsProvider(day))
-            .value
-            ?.any((session) => session.day == day) ??
-        false;
-    final goals = dailyGoals(
-      summary: summary,
-      goal: goal,
-      sex: profile?.sex,
-      planDay: ref.watch(trainingPlanProvider)?.dayOf(day.weekday),
-      trained: trained,
-    );
-    final nextMealPlan = isToday
-        ? _planNextMeal(
-            ref,
-            day: day,
-            hour: now.hour,
-            summary: summary,
-            goal: goal,
-            diet: profile?.dietType,
-          )
-        : null;
-    final undo = undoBar(context);
-    final log = ref.read(logRepositoryProvider);
+    final read = ref.watch(daySummaryProvider(day));
+    final summary = read.value;
+    // All of it at once: a day without its workout, or advice for someone
+    // whose diet isn't known yet, would be wrong until the rest came.
+    final settled =
+        ref.watch(weekWorkoutsProvider(day)).isSettled &&
+        ref.watch(profileProvider).isSettled;
 
     return SafeArea(
       bottom: false,
@@ -171,104 +139,212 @@ class _TodayBody extends ConsumerWidget {
             show: isToday,
             padding: const EdgeInsets.fromLTRB(11, 16, 11, 0),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(11, 16, 11, 0),
-            child: CaloriesStage(
-              summary: summary,
-              goal: goal,
-              // A day that needs a second look says so calmly (PRD D4).
-              note: feedback.isAmber ? feedback.message : null,
-              says: buddyLine(
-                who: ref.watch(whoProvider),
-                goals: goals,
-                feedback: feedback,
-                isToday: isToday,
-                hour: now.hour,
-                meals: summary.entries.length,
-                left:
-                    ref.watch(streakDiaryProvider).value?.missing(day) ??
-                    const [],
+          if (summary == null || !settled)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(11, 16, 11, 0),
+              child: DiaryMissing(
+                failed: summary == null && read.hasError,
+                onRetry: () => _readAgain(ref),
               ),
-              onLog: () => openMealLogger(
-                context,
-                LogMealArgs(day: day, meal: defaultMealForHour(now.hour)),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: staggered(gap: 22, [
-                GoalsRow(goals: goals, isToday: isToday),
-                Column(
-                  children: [
-                    _Pair(
-                      height: 196,
-                      left: WaterTile(
-                        ml: summary.waterMl,
-                        goalMl: goal.waterMl,
-                        onAdd: (from) async {
-                          StageHand.feed(context, from: from, drop: true);
-                          undo(await log.addWater(day: day));
-                        },
-                        onOpen: () => showWaterSheet(
-                          context,
-                          ref,
-                          day: day,
-                          samples: summary.waterSamples,
-                          goalMl: goal.waterMl,
-                          onUndo: undo,
-                        ),
-                      ),
-                      right: _StepsTile(
-                        steps: summary.steps,
-                        goal: goal.steps,
-                        by: summary.stepsBy,
-                        counting:
-                            ref.watch(stepStatusProvider).value?.counting ??
-                            false,
-                        onTap: () => showStepsSheet(
-                          context,
-                          ref,
-                          day: day,
-                          summary: summary,
-                          goal: goal.steps,
-                          onUndo: undo,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    _Pair(
-                      height: 168,
-                      left: _ProteinTile(
-                        eatenG: summary.totalProteinG,
-                        targetG: goal.proteinG,
-                      ),
-                      right: _WeightTile(
-                        today: summary.weightLog,
-                        trend: ref.watch(weighInsProvider).value ?? const [],
-                        startKg: goal.basisWeightKg,
-                        onTap: () => showWeightSheet(
-                          context,
-                          ref,
-                          day: day,
-                          existing: summary.weightLog,
-                          startKg: goal.basisWeightKg,
-                          onUndo: undo,
-                        ),
-                      ),
-                    ),
-                  ],
+            )
+          else ...[
+            if (read.hasError)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                child: DiaryStale(
+                  readAt: summary.readAt,
+                  onRetry: () => _readAgain(ref),
                 ),
-                if (nextMealPlan != null)
-                  NextMealCard(plan: nextMealPlan, day: day),
-                _SevenDayRow(average: sevenDay),
-              ]),
+              ),
+            _DayNumbers(
+              goal: goal,
+              maintenanceKcal: maintenanceKcal,
+              summary: summary,
+              fresh: !read.hasError,
+              day: day,
+              isToday: isToday,
             ),
-          ),
+          ],
         ],
       ),
+    );
+  }
+
+  void _readAgain(WidgetRef ref) => ref
+    ..invalidate(daySummaryProvider(day))
+    ..invalidate(sevenDayAverageProvider(day))
+    ..invalidate(weekWorkoutsProvider(day))
+    ..invalidate(weighInsProvider)
+    ..invalidate(streakDiaryProvider);
+}
+
+extension<T> on AsyncValue<T> {
+  /// Whether it's done reading, for better or worse.
+  bool get isSettled => hasValue || hasError;
+}
+
+/// The day's numbers and what follows from them, once they've been read.
+class _DayNumbers extends ConsumerWidget {
+  const _DayNumbers({
+    required this.goal,
+    required this.maintenanceKcal,
+    required this.summary,
+    required this.fresh,
+    required this.day,
+    required this.isToday,
+  });
+
+  final DayTargets goal;
+  final double? maintenanceKcal;
+  final DaySummary summary;
+
+  /// Whether they're the newest. If not, there may be more logged than they
+  /// say, so nobody is given advice on them.
+  final bool fresh;
+  final DateTime day;
+  final bool isToday;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = clock.now();
+    final person = ref.watch(profileProvider);
+    final profile = person.value;
+    final advises = fresh && person.hasValue;
+    final workouts = ref.watch(weekWorkoutsProvider(day)).value;
+    final feedback = evaluateDayFeedback(
+      eatenKcal: summary.totalKcal,
+      targetKcal: goal.caloriesKcal,
+      maintenanceKcal: maintenanceKcal,
+      sex: profile?.sex,
+      isToday: isToday,
+      currentHour: now.hour,
+      mealCount: summary.entries.length,
+    );
+    final goals = dailyGoals(
+      summary: summary,
+      goal: goal,
+      sex: profile?.sex,
+      // With no word on the workouts, "not done" would be a guess.
+      planDay: workouts == null
+          ? null
+          : ref.watch(trainingPlanProvider)?.dayOf(day.weekday),
+      trained: workouts?.any((session) => session.day == day) ?? false,
+    );
+    final nextMealPlan = isToday && advises
+        ? _planNextMeal(
+            ref,
+            day: day,
+            hour: now.hour,
+            summary: summary,
+            goal: goal,
+            diet: profile?.dietType,
+          )
+        : null;
+    final undo = undoBar(context);
+    final log = ref.read(logRepositoryProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(11, 16, 11, 0),
+          child: CaloriesStage(
+            summary: summary,
+            goal: goal,
+            // A day that needs a second look says so calmly (PRD D4).
+            note: advises && feedback.isAmber ? feedback.message : null,
+            says: !advises
+                ? 'Let me look again!'
+                : buddyLine(
+                    who: ref.watch(whoProvider),
+                    goals: goals,
+                    feedback: feedback,
+                    isToday: isToday,
+                    hour: now.hour,
+                    meals: summary.entries.length,
+                    left:
+                        ref.watch(streakDiaryProvider).value?.missing(day) ??
+                        const [],
+                  ),
+            onLog: () => openMealLogger(
+              context,
+              LogMealArgs(day: day, meal: defaultMealForHour(now.hour)),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: staggered(gap: 22, [
+              GoalsRow(goals: goals, isToday: isToday),
+              Column(
+                children: [
+                  _Pair(
+                    height: 196,
+                    left: WaterTile(
+                      ml: summary.waterMl,
+                      goalMl: goal.waterMl,
+                      onAdd: (from) async {
+                        StageHand.feed(context, from: from, drop: true);
+                        undo(await log.addWater(day: day));
+                      },
+                      onOpen: () => showWaterSheet(
+                        context,
+                        ref,
+                        day: day,
+                        samples: summary.waterSamples,
+                        goalMl: goal.waterMl,
+                        onUndo: undo,
+                      ),
+                    ),
+                    right: _StepsTile(
+                      steps: summary.steps,
+                      goal: goal.steps,
+                      by: summary.stepsBy,
+                      counting:
+                          ref.watch(stepStatusProvider).value?.counting ??
+                          false,
+                      onTap: () => showStepsSheet(
+                        context,
+                        ref,
+                        day: day,
+                        summary: summary,
+                        goal: goal.steps,
+                        onUndo: undo,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _Pair(
+                    height: 168,
+                    left: _ProteinTile(
+                      eatenG: summary.totalProteinG,
+                      targetG: goal.proteinG,
+                    ),
+                    right: _WeightTile(
+                      today: summary.weightLog,
+                      trend: ref.watch(weighInsProvider),
+                      startKg: goal.basisWeightKg,
+                      onTap: () => showWeightSheet(
+                        context,
+                        ref,
+                        day: day,
+                        existing: summary.weightLog,
+                        startKg: goal.basisWeightKg,
+                        onUndo: undo,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (nextMealPlan != null)
+                NextMealCard(plan: nextMealPlan, day: day),
+              _SevenDayRow(average: ref.watch(sevenDayAverageProvider(day))),
+            ]),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -340,6 +416,7 @@ class _StreakChip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final known = ref.watch(streakDiaryProvider).hasValue;
     final days = ref.watch(streakProvider);
     final lit = ref.watch(todayCountsProvider) ?? false;
     ref.listen(todayCountsProvider, (before, now) {
@@ -355,9 +432,10 @@ class _StreakChip extends ConsumerWidget {
         // Its own stop for a screen reader, not the end of the title.
         container: true,
         button: true,
-        label:
-            '$days-day streak, '
-            '${lit ? 'today counts' : 'today doesn’t count yet'}',
+        label: known
+            ? '$days-day streak, '
+                  '${lit ? 'today counts' : 'today doesn’t count yet'}'
+            : 'Your streak, not known just now',
         onTap: open,
         excludeSemantics: true,
         child: Material(
@@ -388,7 +466,7 @@ class _StreakChip extends ConsumerWidget {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    '$days',
+                    known ? '$days' : '–',
                     style: AuraType.tall(
                       22,
                       color: lit ? AuraColors.volt : AuraColors.soft,
@@ -1092,14 +1170,20 @@ class _WeightTile extends StatelessWidget {
   final WeightLogRow? today;
 
   /// The last weeks' weigh-ins, oldest first.
-  final List<WeightLogRow> trend;
+  final AsyncValue<List<WeightLogRow>> trend;
   final double startKg;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final trend = this.trend.value ?? const <WeightLogRow>[];
+    // The plan's weight stands in for one that was never logged, not for one
+    // that couldn't be read.
+    final unknown = today == null && !this.trend.hasValue;
     final last = today ?? trend.lastOrNull;
     final line = switch ((today, last)) {
+      _ when unknown =>
+        this.trend.hasError ? 'Couldn’t be read. Tap to weigh in' : '',
       (null, null) => 'Tap to weigh in',
       (null, final last?) => 'On ${formatDayMonth(last.day)}. Tap to weigh in',
       _ when trend.length > 1 => weightChangeLine(trend),
@@ -1114,7 +1198,7 @@ class _WeightTile extends StatelessWidget {
           const _TileHead('Weight', icon: AuraIcons.scale, iconLast: true),
           const Spacer(),
           BigNumber(
-            (last?.weightKg ?? startKg).toStringAsFixed(1),
+            unknown ? '–' : (last?.weightKg ?? startKg).toStringAsFixed(1),
             unit: 'kg',
             color: AuraColors.ink,
           ),
@@ -1135,10 +1219,21 @@ class _WeightTile extends StatelessWidget {
 class _SevenDayRow extends StatelessWidget {
   const _SevenDayRow({required this.average});
 
-  final SevenDayAverage average;
+  final AsyncValue<SevenDayAverage> average;
 
   @override
   Widget build(BuildContext context) {
+    final average = this.average.value;
+    if (average == null) {
+      return AuraRow(
+        minHeight: 48,
+        leading: const IconSquare(AuraIcons.bars),
+        title: 'Your 7-day average',
+        subtitle: this.average.hasError
+            ? 'Couldn’t be read just now'
+            : 'Adding it up…',
+      );
+    }
     final days = average.daysLogged;
     return AuraRow(
       minHeight: 48,

@@ -20,6 +20,7 @@ import 'package:aurafit/services/goals.dart';
 import 'package:aurafit/services/streak.dart';
 import 'package:aurafit/services/today.dart';
 import 'package:aurafit/widgets/cards.dart';
+import 'package:aurafit/widgets/diary_state.dart';
 import 'package:aurafit/widgets/keys.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:aurafit/widgets/sheet.dart';
@@ -81,8 +82,11 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
   @override
   Widget build(BuildContext context) {
     final today = ref.watch(todayProvider);
-    final logged = ref.watch(loggedDaysProvider).value ?? const <DateTime>{};
-    final diary = ref.watch(streakDiaryProvider).value ?? StreakDiary.empty;
+    final readDays = ref.watch(loggedDaysProvider);
+    final readStreak = ref.watch(streakDiaryProvider);
+    final known = readDays.hasValue && readStreak.hasValue;
+    final logged = readDays.value ?? const <DateTime>{};
+    final diary = readStreak.value ?? StreakDiary.empty;
     final profile = ref.watch(profileProvider).value;
     // Ready for when one of the three is tapped.
     ref
@@ -116,32 +120,46 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: staggered(gap: 14, [
-                RoadCard(
-                  who: ref.watch(whoProvider),
-                  diary: diary,
-                  today: today,
-                  onNeed: (need) => _log(need, today),
-                ),
-                MonthCalendar(
-                  month: _month,
-                  today: today,
-                  start: start,
-                  diary: diary,
-                  logged: logged,
-                  onPick: (day) => showDaySheet(context, day),
-                  onPrevious: _month.isAfter(firstMonth)
-                      ? () => setState(
-                          () =>
-                              _month = DateTime(_month.year, _month.month - 1),
-                        )
-                      : null,
-                  onNext: _month.isBefore(thisMonth)
-                      ? () => setState(
-                          () =>
-                              _month = DateTime(_month.year, _month.month + 1),
-                        )
-                      : null,
-                ),
+                if (!known)
+                  DiaryMissing(
+                    failed: readDays.hasError || readStreak.hasError,
+                    onRetry: () => ref
+                      ..invalidate(mealDaysProvider)
+                      ..invalidate(workoutDaysProvider)
+                      ..invalidate(streakDiaryProvider),
+                  )
+                else ...[
+                  RoadCard(
+                    who: ref.watch(whoProvider),
+                    diary: diary,
+                    today: today,
+                    onNeed: (need) => _log(need, today),
+                  ),
+                  MonthCalendar(
+                    month: _month,
+                    today: today,
+                    start: start,
+                    diary: diary,
+                    logged: logged,
+                    onPick: (day) => showDaySheet(context, day),
+                    onPrevious: _month.isAfter(firstMonth)
+                        ? () => setState(
+                            () => _month = DateTime(
+                              _month.year,
+                              _month.month - 1,
+                            ),
+                          )
+                        : null,
+                    onNext: _month.isBefore(thisMonth)
+                        ? () => setState(
+                            () => _month = DateTime(
+                              _month.year,
+                              _month.month + 1,
+                            ),
+                          )
+                        : null,
+                  ),
+                ],
                 const _WeightCard(),
               ]),
             ),
@@ -157,7 +175,8 @@ class _WeightCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final weighIns = ref.watch(weighInsProvider).value ?? const [];
+    final read = ref.watch(weighInsProvider);
+    final weighIns = read.value ?? const [];
     final today = ref.watch(todayProvider);
     final todays = ref.watch(daySummaryProvider(today)).value?.weightLog;
     final basis = ref.watch(explainedGoalProvider).value?.goal.basisWeightKg;
@@ -182,7 +201,12 @@ class _WeightCard extends ConsumerWidget {
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(height: 10),
-          if (weighIns.isEmpty)
+          if (!read.hasValue)
+            DiaryMissing(
+              failed: read.hasError,
+              onRetry: () => ref.invalidate(weighInsProvider),
+            )
+          else if (weighIns.isEmpty)
             Text(
               'Weigh in every day, at the same time of day, and your trend '
               'grows here.',
@@ -375,27 +399,28 @@ class _DaySheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isToday = day == ref.watch(todayProvider);
-    final summary = ref.watch(daySummaryProvider(day)).value;
+    final read = ref.watch(daySummaryProvider(day));
+    final summary = read.value;
     final goal = ref.watch(dayTargetsProvider(day));
+    final workouts = ref.watch(weekWorkoutsProvider(day));
     final trained =
-        ref
-            .watch(weekWorkoutsProvider(day))
-            .value
-            ?.any((session) => session.day == day) ??
-        false;
+        workouts.value?.any((session) => session.day == day) ?? false;
     final goals = summary == null || goal == null
         ? const <DailyGoal>[]
         : dailyGoals(
             summary: summary,
             goal: goal,
             sex: ref.watch(profileProvider).value?.sex,
-            planDay: ref.watch(trainingPlanProvider)?.dayOf(day.weekday),
+            planDay: workouts.hasValue
+                ? ref.watch(trainingPlanProvider)?.dayOf(day.weekday)
+                : null,
             trained: trained,
           );
     // Today can still get something.
     final nothing =
         !isToday &&
         summary != null &&
+        workouts.hasValue &&
         summary.entries.isEmpty &&
         summary.waterMl == 0 &&
         summary.steps == 0 &&
@@ -423,6 +448,11 @@ class _DaySheet extends ConsumerWidget {
             style: AuraType.body(16, color: AuraColors.soft),
           ),
         ),
+        if (summary == null)
+          DiaryMissing(
+            failed: read.hasError,
+            onRetry: () => ref.invalidate(daySummaryProvider(day)),
+          ),
         if (summary != null && !nothing) ...[
           const SizedBox(height: 14),
           NeedsRow(has: has),

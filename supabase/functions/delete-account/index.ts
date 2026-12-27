@@ -17,7 +17,7 @@ Deno.serve(
       deleteUser: async (id) => {
         const { error } = await admin.auth.admin.deleteUser(id);
         if (error) log({ event: "auth_error", message: messageOf(error) });
-        return error == null;
+        return error == null ? null : error.code ?? "unknown";
       },
       log,
     });

@@ -155,13 +155,36 @@ class FakeAccountService implements AccountService {
   /// Accounts deleted, by id, in order.
   final deleted = <String>[];
 
+  /// When true, the next deletion's answer never reaches the phone, and
+  /// neither does the next look, until this is set back to false.
+  bool loseAnswers = false;
+
+  /// Whether a deletion whose answer is lost got through.
+  bool arrives = true;
+
   @override
   Future<void> deleteAccount() async {
     _check();
     final account = _current;
     if (account == null) throw const AccountException(AccountFailure.failed);
-    deleted.add(account.id);
-    _accounts.removeWhere((_, a) => a.id == account.id);
+    if (!loseAnswers || arrives) {
+      deleted.add(account.id);
+      _accounts.removeWhere((_, a) => a.id == account.id);
+    }
+    if (loseAnswers) throw const AccountException(AccountFailure.unconfirmed);
+  }
+
+  /// How many times the server was asked whether the account is there.
+  var looks = 0;
+
+  @override
+  Future<AccountFound> look() async {
+    looks++;
+    final account = _current;
+    if (offline || loseAnswers || account == null) return AccountFound.unknown;
+    return deleted.contains(account.id)
+        ? AccountFound.gone
+        : AccountFound.there;
   }
 
   Account _signInAs(String id, String email) {

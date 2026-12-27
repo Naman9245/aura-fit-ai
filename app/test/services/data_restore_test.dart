@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:aurafit/data/db/app_database.dart';
 import 'package:aurafit/data/log_repository.dart';
@@ -273,7 +274,7 @@ void main() {
         Clock.fixed(_now),
         () => DataRestorer(db).restore(jsonEncode(json)),
       );
-      expect(report.alreadyHere, 0);
+      expect(report.count(RestoreOutcome.alreadyHere), 0);
       expect(
         (await ProfileRepository(db).activeGoal())!.weekdayCutKcal,
         isNull,
@@ -357,7 +358,8 @@ void main() {
       () => restorer.restore(jsonEncode(json)),
     );
     expect(report.meals, 5);
-    expect(report.alreadyHere, greaterThanOrEqualTo(1));
+    expect(report.count(RestoreOutcome.damaged, RestoreKind.meal), 1);
+    expect(report.count(RestoreOutcome.alreadyHere), 0);
   });
 
   test(
@@ -400,8 +402,14 @@ void main() {
       );
 
       final report = await restore();
-      expect((report.workouts, report.unreadableWorkouts), (1, 8));
-      expect(report.alreadyHere, 0, reason: 'none of them was here');
+      int damagedOnes(RestoreReport report) =>
+          report.count(RestoreOutcome.damaged, RestoreKind.workout);
+      expect((report.workouts, damagedOnes(report)), (1, 8));
+      expect(
+        report.count(RestoreOutcome.alreadyHere),
+        0,
+        reason: 'none of them was here',
+      );
       expect(
         report.summary,
         endsWith('8 workouts in the file are damaged, so they were left out.'),
@@ -412,8 +420,172 @@ void main() {
 
       // The same file again adds nothing.
       final again = await restore();
-      expect((again.added, again.unreadableWorkouts), (0, 8));
+      expect((again.added, damagedOnes(again)), (0, 8));
       expect(await db.select(db.workoutSessions).get(), hasLength(1));
     },
   );
+
+  group('each thing in the file is reported for what became of it', () {
+    const base = {
+      'app': 'AURA FIT AI',
+      'exported_at': '2026-11-29T10:00:00.000Z',
+    };
+    Map<String, Object?> weighIn(String id, String day, [Object? kg = 70]) => {
+      'id': id,
+      'day': day,
+      'weight_kg': kg,
+    };
+    Map<String, Object?> water(String id, {String metric = 'water_ml'}) => {
+      'id': id,
+      'day': '2026-11-20',
+      'metric': metric,
+      'value': 250,
+      'source': 'manual',
+      'measured_at': '2026-11-20T10:00:00.000Z',
+    };
+
+    test('here, removed here, clashing, newer and damaged', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final restorer = DataRestorer(db);
+      await restorer.restore(
+        jsonEncode({
+          ...base,
+          'weight_logs': [
+            weighIn('here', '2026-11-20'),
+            weighIn('removed', '2026-11-21'),
+          ],
+        }),
+      );
+      await (db.update(db.weightLogs)..where((w) => w.id.equals('removed')))
+          .write(WeightLogsCompanion(deletedAt: Value(_now)));
+
+      final report = await restorer.restore(
+        jsonEncode({
+          ...base,
+          'weight_logs': [
+            weighIn('here', '2026-11-20'),
+            weighIn('removed', '2026-11-21'),
+            weighIn('same day', '2026-11-20'),
+            weighIn('new', '2026-11-22'),
+            weighIn('heavy', '2026-11-23', 5000),
+            weighIn('no such day', 'Tuesday'),
+            weighIn('no weight', '2026-11-24', null),
+            {'day': '2026-11-25', 'weight_kg': 70},
+            7,
+          ],
+          'health_samples': [water('w1'), water('w2', metric: 'heartbeats')],
+          'goals': 'none',
+        }),
+      );
+
+      int of(RestoreOutcome outcome, RestoreKind kind) =>
+          report.count(outcome, kind);
+      expect(of(RestoreOutcome.added, RestoreKind.weighIn), 1);
+      expect(of(RestoreOutcome.alreadyHere, RestoreKind.weighIn), 1);
+      expect(of(RestoreOutcome.removedHere, RestoreKind.weighIn), 1);
+      expect(of(RestoreOutcome.clash, RestoreKind.weighIn), 1);
+      expect(of(RestoreOutcome.damaged, RestoreKind.weighIn), 5);
+      expect(of(RestoreOutcome.added, RestoreKind.other), 1);
+      expect(of(RestoreOutcome.newer, RestoreKind.other), 1);
+      expect(of(RestoreOutcome.damaged, RestoreKind.other), 1);
+      expect(report.title, 'Partly restored');
+      expect(
+        report.summary,
+        'Added 1 weigh-in and 1 other entry. '
+        '1 entry was already on this phone. '
+        '1 entry you removed on this phone stays removed. '
+        '1 entry was left out because this phone has its own for that day or '
+        'goal. '
+        '1 other entry came from a newer version of the app and was left out. '
+        'Update the app, then restore again. '
+        '5 weigh-ins and 1 other entry in the file are damaged, so they were '
+        'left out.',
+      );
+      expect(
+        (await db.select(db.weightLogs).get()).map((w) => w.id),
+        unorderedEquals(['here', 'removed', 'new']),
+      );
+    });
+
+    test('a saved meal with one bad food stays out whole', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final json = jsonDecode(backup) as Map<String, Object?>;
+      final meal =
+          (json['saved_meals']! as List<Object?>).single!
+              as Map<String, Object?>;
+      final item =
+          (meal['items']! as List<Object?>).single! as Map<String, Object?>;
+      final report = await DataRestorer(db).restore(
+        jsonEncode({
+          ...base,
+          'saved_meals': [
+            {
+              ...meal,
+              'items': [
+                item,
+                {...item, 'id': 'other', 'kcal': -1},
+              ],
+            },
+          ],
+        }),
+      );
+      expect(report.count(RestoreOutcome.damaged, RestoreKind.savedMeal), 1);
+      expect(report.title, 'Nothing added');
+      expect(await db.select(db.savedMeals).get(), isEmpty);
+      expect(await db.select(db.savedMealItems).get(), isEmpty);
+    });
+
+    // The app's own database runs beside the screens and wraps its errors, so
+    // both ways of opening one.
+    for (final (how, open) in [
+      ('in memory', (File _) => NativeDatabase.memory()),
+      ('as the app opens it', NativeDatabase.createInBackground),
+    ]) {
+      test('a phone with no space left adds nothing at all, $how', () async {
+        final folder = await Directory.systemTemp.createTemp('aura-restore');
+        final db = AppDatabase(open(File('${folder.path}/diary.sqlite')));
+        addTearDown(() async {
+          await db.close();
+          await folder.delete(recursive: true);
+        });
+        final restorer = DataRestorer(db);
+        await restorer.restore(
+          jsonEncode({
+            ...base,
+            'weight_logs': [weighIn('mine', '2026-11-01')],
+          }),
+        );
+        final file = jsonEncode({
+          ...base,
+          'weight_logs': [
+            weighIn('mine', '2026-11-01'),
+            weighIn('bad', '2026-11-02', 5000),
+            for (var i = 0; i < 2000; i++)
+              weighIn(
+                'n$i',
+                DateTime.utc(2010, 1, i + 1).toIso8601String().substring(0, 10),
+              ),
+          ],
+        });
+        final pages = await db.customSelect('PRAGMA page_count').getSingle();
+        final full = pages.data.values.single! as int;
+        await db.customSelect('PRAGMA max_page_count = ${full + 4}').get();
+
+        await expectLater(restorer.restore(file), throwsA(isA<Exception>()));
+        expect((await db.select(db.weightLogs).get()).map((w) => w.id), [
+          'mine',
+        ]);
+
+        // With space again, the same file goes in, and the row that breaks a
+        // rule is only that row.
+        await db.customSelect('PRAGMA max_page_count = 100000').get();
+        final report = await restorer.restore(file);
+        expect(report.weighIns, 2000);
+        expect(report.count(RestoreOutcome.damaged), 1);
+        expect(report.count(RestoreOutcome.alreadyHere), 1);
+      });
+    }
+  });
 }

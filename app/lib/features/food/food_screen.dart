@@ -16,6 +16,7 @@ import 'package:aurafit/services/meal_text_parser.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:aurafit/widgets/buddy_host.dart';
 import 'package:aurafit/widgets/cards.dart';
+import 'package:aurafit/widgets/diary_state.dart';
 import 'package:aurafit/widgets/keys.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:aurafit/widgets/portion_wheel_picker.dart';
@@ -98,7 +99,9 @@ class _FoodScreenState extends ConsumerState<FoodScreen> {
   Widget build(BuildContext context) {
     final yesterday = ref.watch(viewingYesterdayProvider);
     final day = ref.watch(viewedDayProvider);
-    final summary = ref.watch(daySummaryProvider(day)).value;
+    final read = ref.watch(daySummaryProvider(day));
+    final summary = read.value;
+    void readAgain() => ref.invalidate(daySummaryProvider(day));
     final entries = summary?.entries ?? const <MealEntryRow>[];
     final recents = ref.watch(recentFoodsProvider).value ?? const [];
     final foods = ref.watch(foodsByIdProvider).value?.length;
@@ -210,41 +213,49 @@ class _FoodScreenState extends ConsumerState<FoodScreen> {
                   children: [
                     SectionHead(
                       yesterday ? 'Eaten yesterday' : 'Eaten today',
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          CountUp(
-                            value: entries.fold<double>(
-                              0,
-                              (s, e) => s + e.kcal,
+                      trailing: summary == null
+                          ? null
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                CountUp(
+                                  value: entries.fold<double>(
+                                    0,
+                                    (s, e) => s + e.kcal,
+                                  ),
+                                  fromZero: false,
+                                  format: (v) => formatWhole(v.round()),
+                                  style: AuraType.tall(
+                                    32,
+                                    color: AuraColors.volt,
+                                    height: 1,
+                                  ),
+                                ),
+                                const Text(' kcal'),
+                              ],
                             ),
-                            fromZero: false,
-                            format: (v) => formatWhole(v.round()),
-                            style: AuraType.tall(
-                              32,
-                              color: AuraColors.volt,
-                              height: 1,
-                            ),
-                          ),
-                          const Text(' kcal'),
-                        ],
-                      ),
                     ),
                     const SizedBox(height: 2),
-                    for (final meal in Meal.inDayOrder) ...[
+                    if (summary == null) ...[
                       const SizedBox(height: 8),
-                      _MealSectionCard(
-                        meal: meal,
-                        day: day,
-                        entries: summary?.entriesFor(meal) ?? const [],
-                        onAdd: () => openMealLogger(
-                          context,
-                          LogMealArgs(day: day, meal: meal),
+                      DiaryMissing(failed: read.hasError, onRetry: readAgain),
+                    ] else if (read.hasError)
+                      DiaryStale(readAt: summary.readAt, onRetry: readAgain),
+                    if (summary != null)
+                      for (final meal in Meal.inDayOrder) ...[
+                        const SizedBox(height: 8),
+                        _MealSectionCard(
+                          meal: meal,
+                          day: day,
+                          entries: summary.entriesFor(meal),
+                          onAdd: () => openMealLogger(
+                            context,
+                            LogMealArgs(day: day, meal: meal),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
                   ],
                 ),
               ]),

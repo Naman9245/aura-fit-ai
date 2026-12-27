@@ -26,16 +26,31 @@ enum SyncPhase {
 
   /// The phone holds another account's data, which never goes to this one.
   otherAccount,
+
+  /// The account was asked to be deleted and the answer got lost. Nothing goes
+  /// up until the server says whether it's there; it's asked again soon.
+  deletionUnknown,
+
+  /// It is deleted. The app takes this phone's copy off next.
+  deleted,
 }
 
 @immutable
 class SyncStatus {
-  const SyncStatus(this.phase, {this.lastSynced, this.refused = 0});
+  const SyncStatus(
+    this.phase, {
+    this.lastSynced,
+    this.refused = 0,
+    this.stillThere = false,
+  });
 
   final SyncPhase phase;
 
   /// When the last sync finished, while the app has been open.
   final DateTime? lastSynced;
+
+  /// An account that was asked to be deleted turned out not to be.
+  final bool stillThere;
 
   /// How many rows the last sync left here because the server won't take
   /// them as they are. They go once they change.
@@ -83,8 +98,16 @@ class SyncController extends Notifier<SyncStatus> {
   var _stopped = false;
   DateTime? _last;
 
-  /// Rows the server refused, kept out of later syncs while the app runs.
-  final _refused = <RefusedRow>{};
+  /// Rows the server refused, and its code for why. They're kept out of later
+  /// syncs while the app runs, unless they change or [tryAgain] is asked for.
+  /// Each start of the app tries them once more.
+  final _refused = <RefusedRow, String?>{};
+
+  /// The ones being tried again just now: refused until the server says
+  /// otherwise.
+  final _trying = <RefusedRow, String?>{};
+
+  Map<RefusedRow, String?> get refused => {..._trying, ..._refused};
 
   @override
   SyncStatus build() {
@@ -99,7 +122,8 @@ class SyncController extends Notifier<SyncStatus> {
     final waiting = SyncEngine.watchWaiting(ref.watch(appDatabaseProvider))
         .listen((count) {
           if (count == 0) {
-            _soon?.cancel();
+            // Nothing to send, but still something to find out.
+            if (state.phase != SyncPhase.deletionUnknown) _soon?.cancel();
           } else if (_running != null) {
             _more = true;
           } else {
@@ -168,6 +192,20 @@ class SyncController extends Notifier<SyncStatus> {
   SyncEngine _engine(SyncRemote remote) =>
       SyncEngine(ref.read(appDatabaseProvider), remote, refused: _refused);
 
+  /// Sends [row] again as it is. Returns whether the account took it, or null
+  /// when it couldn't be asked.
+  Future<bool?> tryAgain(RefusedRow row) async {
+    // One under way may be past its table already.
+    await _running;
+    final code = _trying[row] = _refused.remove(row);
+    final status = await syncNow();
+    _trying.remove(row);
+    if (status.phase == SyncPhase.synced) return !_refused.containsKey(row);
+    // Nobody looked at it: it stays what it was.
+    _refused.putIfAbsent(row, () => code);
+    return null;
+  }
+
   /// Waits for any sync under way, and starts no more until the account
   /// changes: signing out takes the data off the phone next.
   Future<void> stop() async {
@@ -176,8 +214,49 @@ class SyncController extends Notifier<SyncStatus> {
     await _running;
   }
 
+  /// Goes on after a [stop] that came to nothing.
+  Future<SyncStatus> resume() {
+    _stopped = false;
+    return syncNow();
+  }
+
   SyncStatus get _stateOrOff =>
       ref.mounted ? state : const SyncStatus(SyncPhase.off);
+
+  /// Finds out what became of an [account] that was asked to be deleted.
+  /// Returns null when there's nothing in the way of a sync.
+  Future<SyncStatus?> _settleDeletion(Account account) async {
+    final data = ref.read(accountDataProvider);
+    final service = ref.read(accountServiceProvider);
+    if (!await data.deletionAsked()) return null;
+    // Someone else has signed in: the sync itself sees to that.
+    final owner = await data.owner();
+    if (owner != null && owner.accountId != account.id) return null;
+    if (!ref.mounted) return _stateOrOff;
+    state = SyncStatus(SyncPhase.deletionUnknown, lastSynced: _last);
+    final found = await service.look();
+    if (found == AccountFound.there) await data.notDeleted();
+    if (!ref.mounted) return _stateOrOff;
+    switch (found) {
+      case AccountFound.there:
+        state = SyncStatus(
+          SyncPhase.syncing,
+          lastSynced: _last,
+          stillThere: true,
+        );
+        return null;
+      case AccountFound.gone:
+        // Once is enough: the app clears the phone when it hears this.
+        _stopped = true;
+        return state = const SyncStatus(SyncPhase.deleted);
+      case AccountFound.unknown:
+        if (!_stopped) {
+          _soon?.cancel();
+          _soon = Timer(ref.read(syncRetryProvider), syncNow);
+        }
+        return state;
+    }
+  }
 
   Future<SyncStatus> _run(Account? as, {required bool agreed}) async {
     _soon?.cancel();
@@ -186,7 +265,11 @@ class SyncController extends Notifier<SyncStatus> {
     if (account == null || remote == null) {
       return const SyncStatus(SyncPhase.off);
     }
-    state = SyncStatus(SyncPhase.syncing, lastSynced: _last);
+    if (state.phase != SyncPhase.deletionUnknown) {
+      state = SyncStatus(SyncPhase.syncing, lastSynced: _last);
+    }
+    if (await _settleDeletion(account) case final status?) return status;
+    if (!ref.mounted) return _stateOrOff;
     final engine = _engine(remote);
     var phase = SyncPhase.synced;
     var refused = 0;

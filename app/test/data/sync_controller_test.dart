@@ -223,6 +223,98 @@ void main() {
     expect((await second).phase, SyncPhase.synced);
   });
 
+  group('an account asked to be deleted, with the answer lost', () {
+    late FakeAccountService accounts;
+
+    ProviderContainer open() {
+      final container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          accountServiceProvider.overrideWithValue(accounts),
+          syncRemoteProvider.overrideWithValue(remote),
+          syncSettleProvider.overrideWithValue(
+            const Duration(milliseconds: 20),
+          ),
+          syncRetryProvider.overrideWithValue(const Duration(milliseconds: 60)),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(syncControllerProvider, (_, _) {});
+      return container;
+    }
+
+    setUp(() async {
+      accounts = FakeAccountService(signedIn: me)..loseAnswers = true;
+      await onboard();
+      await belongsTo(db, me);
+      await AccountData(db).askingToDelete();
+    });
+
+    test('gets nothing while nobody knows, and is asked about again', () async {
+      final container = open();
+      await until(container, SyncPhase.deletionUnknown);
+      // Something logged meanwhile doesn't go up either.
+      await ProfileRepository(db).saveRoutine(null);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+
+      expect(remote.sent, isEmpty);
+      expect(accounts.looks, greaterThan(2));
+      expect(
+        container.read(syncControllerProvider).phase,
+        SyncPhase.deletionUnknown,
+      );
+    });
+
+    test('still gets nothing after the app was closed', () async {
+      final first = open();
+      await until(first, SyncPhase.deletionUnknown);
+      first.dispose();
+
+      await until(open(), SyncPhase.deletionUnknown);
+      expect(remote.sent, isEmpty);
+    });
+
+    test('is found gone, once, and gets nothing ever again', () async {
+      await accounts.deleteAccount().catchError((Object _) {});
+      final container = open();
+      await until(container, SyncPhase.deletionUnknown);
+      accounts.loseAnswers = false;
+      await until(container, SyncPhase.deleted);
+
+      final looks = accounts.looks;
+      await container.read(syncControllerProvider.notifier).syncNow();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(accounts.looks, looks);
+      expect(remote.sent, isEmpty);
+    });
+
+    test('is found there, and saving goes on', () async {
+      final container = open();
+      final said = <bool>[];
+      container.listen(
+        syncControllerProvider,
+        (_, now) => said.add(now.stillThere),
+      );
+      await until(container, SyncPhase.deletionUnknown);
+      accounts.loseAnswers = false;
+      await until(container, SyncPhase.synced);
+
+      expect(said.where((it) => it), hasLength(1));
+      expect(await AccountData(db).deletionAsked(), isFalse);
+      expect(remote.rows('profiles'), hasLength(1));
+    });
+
+    test('is asked about even with nothing to send', () async {
+      await db.customStatement('UPDATE profiles SET dirty = 0');
+      await db.customStatement('UPDATE goals SET dirty = 0');
+      await db.customStatement('UPDATE weight_logs SET dirty = 0');
+      final container = open();
+      await until(container, SyncPhase.deletionUnknown);
+      accounts.loseAnswers = false;
+      await until(container, SyncPhase.synced);
+    });
+  });
+
   test("another account's data: it stops, and says so", () async {
     await onboard();
     await belongsTo(db, me);
