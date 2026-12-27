@@ -1106,7 +1106,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
             labelText: 'Calories',
             floatingLabelBehavior: FloatingLabelBehavior.always,
             hintText: '0',
-            hintStyle: AuraType.tall(54, color: AuraColors.mist, height: 1),
+            hintStyle: AuraType.tall(54, color: AuraColors.hint, height: 1),
             suffixText: 'kcal',
             contentPadding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
           ),

@@ -376,7 +376,7 @@ class _DayCell extends StatelessWidget {
               .clamp(maxScaleFactor: 1.3),
           style: AuraType.body(
             14,
-            weight: FontWeight.w600,
+            weight: onTap == null ? FontWeight.w400 : FontWeight.w600,
             height: 1.2,
             color: switch (kind) {
               _DayKind.counts => AuraColors.white,

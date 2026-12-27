@@ -4,10 +4,9 @@ import 'package:flutter/painting.dart';
 /// picked and the numbers that matter, and pale ice for the cards. Josh and
 /// Jeet are the only other blue things on a screen.
 ///
-/// Text passes WCAG AA wherever it's used: [ink] is 19:1 on [white] and 16:1
-/// on [ice], [volt] 7.7:1 and 6.6:1, [soft] 7.4:1 and 6.3:1, and [onVolt] is
-/// 5.2:1 on [volt]. [hint] (3.6:1) is only for placeholders and for things
-/// that aren't on yet.
+/// Contrast on [white] and [ice] respectively: [ink] 19.1:1 and 16.4:1,
+/// [volt] 7.7:1 and 6.6:1, [soft] 7.4:1 and 6.3:1, [hint] 5.4:1 and 4.6:1.
+/// [onVolt] is 5.2:1 on [volt].
 abstract final class AuraColors {
   /// Every screen's background.
   static const white = Color(0xFFFFFFFF);
@@ -31,7 +30,7 @@ abstract final class AuraColors {
   static const soft = Color(0xFF4A5285);
 
   /// Placeholders, and days that haven't come yet.
-  static const hint = Color(0xFF7C85B3);
+  static const hint = Color(0xFF5E6798);
 
   /// Quieter text on [volt].
   static const onVolt = Color(0xFFC9D3FF);
