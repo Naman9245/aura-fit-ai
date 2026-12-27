@@ -45,6 +45,27 @@ Future<void> _check(WidgetTester tester, String route, Size size) async {
 }
 
 void main() {
+  for (final width in [360.0, 411.0]) {
+    testWidgets('set controls and Swap line up with the exercise at $width', (tester) async {
+      await withClock(Clock.fixed(workoutDay), () async {
+        await openScreen(tester, Routes.train, Size(width, 740));
+        await tapVisible(tester, find.text('Edit workout'));
+        final title = find.text('Seated Dumbbell Shoulder Press');
+        final sets = find.ancestor(
+          of: find.text('3 sets').first, matching: find.byType(StepKeys),
+        );
+        final swap = find.ancestor(
+          of: find.text('Swap').first,
+          matching: find.byWidgetPredicate((w) => w is TextButton),
+        );
+        expect(tester.getTopLeft(sets).dx, closeTo(tester.getTopLeft(title).dx, 0.1));
+        // 16 outside the card and 10 inside it.
+        expect(tester.getTopRight(swap).dx, closeTo(width - 26, 0.1));
+        expect(tester.getCenter(swap).dy, closeTo(tester.getCenter(sets).dy, 0.1));
+      });
+    });
+  }
+
   for (final size in const [Size(360, 740), Size(320, 640)]) {
     for (final route in [
       ...tabs,

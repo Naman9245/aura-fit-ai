@@ -346,6 +346,7 @@ class _ItemCard extends StatelessWidget {
       child: AuraCard(
         padding: const EdgeInsets.fromLTRB(4, 8, 6, 8),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
@@ -394,7 +395,7 @@ class _ItemCard extends StatelessWidget {
               ],
             ),
             Padding(
-              padding: const EdgeInsets.only(left: 36, right: 4),
+              padding: const EdgeInsets.only(left: 48, right: 4),
               child: Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,

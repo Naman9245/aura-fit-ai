@@ -1119,7 +1119,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
             labelText: 'Calories',
             floatingLabelBehavior: FloatingLabelBehavior.always,
             hintText: '0',
-            hintStyle: AuraType.tall(54, color: AuraColors.hint, height: 1),
+            hintStyle: AuraType.tall(54, color: AuraColors.mist, height: 1),
             suffixText: 'kcal',
             contentPadding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
           ),
@@ -1383,20 +1383,22 @@ class _DraftItemCardState extends State<_DraftItemCard> {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => setState(() => _open = !_open),
-                      child: Container(
+                      child: ConstrainedBox(
                         constraints: const BoxConstraints(
                           minHeight: 48,
                           minWidth: 48,
                         ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          amount,
-                          textAlign: TextAlign.center,
-                          style: AuraType.body(
-                            15,
-                            weight: FontWeight.w600,
-                            height: 1.2,
-                            color: AuraColors.ink,
+                        child: Center(
+                          widthFactor: 1,
+                          child: Text(
+                            amount,
+                            textAlign: TextAlign.center,
+                            style: AuraType.body(
+                              15,
+                              weight: FontWeight.w600,
+                              height: 1.2,
+                              color: AuraColors.ink,
+                            ),
                           ),
                         ),
                       ),

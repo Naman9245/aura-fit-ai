@@ -224,7 +224,7 @@ ThemeData buildAuraTheme({bool tall = false}) {
     switchTheme: SwitchThemeData(
       thumbColor: const WidgetStatePropertyAll(AuraColors.white),
       trackColor: WidgetStateColor.resolveWith(
-        (states) => picked(states, AuraColors.volt, AuraColors.hint),
+        (states) => picked(states, AuraColors.volt, AuraColors.switchOff),
       ),
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       thumbIcon: const WidgetStatePropertyAll(Icon(null)),

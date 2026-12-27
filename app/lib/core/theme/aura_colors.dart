@@ -32,6 +32,9 @@ abstract final class AuraColors {
   /// Placeholders, and days that haven't come yet.
   static const hint = Color(0xFF5E6798);
 
+  /// Off switch track. At least 3:1 against both the knob and the card.
+  static const switchOff = Color(0xFF7C85B3);
+
   /// Quieter text on [volt].
   static const onVolt = Color(0xFFC9D3FF);
 
