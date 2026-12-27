@@ -204,6 +204,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   void _keepWeight(int index) {
     if (_saving || _finished) return;
     setState(() {
+      _saveFailed = false;
       _goUp.remove(index);
       _fill(index, up: false);
     });
@@ -212,7 +213,10 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
 
   void _change(int exercise, int set, LoggedSet next) {
     if (_saving || _finished) return;
-    setState(() => _sets[exercise][set] = next);
+    setState(() {
+      _saveFailed = false;
+      _sets[exercise][set] = next;
+    });
     _keep();
   }
 
@@ -271,6 +275,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     final current = _sets[exercise][set];
     _moveOn?.cancel();
     setState(() {
+      _saveFailed = false;
       _sets[exercise][set] = current.copyWith(done: !current.done);
       _editing = null;
     });

@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/accessibility.dart' show tapVisible;
 import '../helpers/app_harness.dart';
 
 /// Storage that fails when it's told to.
@@ -305,9 +306,10 @@ void main() {
         await tick(tester, 1);
         final finish = find.text('Finish early');
         storage.full = true;
-        await tap(tester, finish);
+        await tapVisible(tester, finish);
         final error = find.textContaining('couldn’t be saved');
         expect(error, findsOne);
+        expect(finish.hitTestable(), findsOne);
         expect(
           tester.getRect(finish).bottom,
           lessThan(tester.getRect(error).top),
@@ -317,6 +319,22 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.bySemanticsLabel('Workout done'), findsOne);
         expect(await saved(tester), hasLength(1));
+      });
+    });
+
+    testWidgets('changing a set clears the failed save message', (tester) async {
+      await start(tester, () async {
+        await begin(tester);
+        await tick(tester, 1);
+        storage.full = true;
+        await tap(tester, find.text('Finish early'));
+        final error = find.textContaining('couldn’t be saved');
+        expect(error, findsOne);
+        await tap(tester, find.byTooltip('More kilos, set 2'));
+        expect(error, findsNothing);
+        storage.full = false;
+        await tapVisible(tester, find.text('Finish early'));
+        expect(find.bySemanticsLabel('Workout done'), findsOne);
       });
     });
 
@@ -332,6 +350,7 @@ void main() {
 
         // Still a workout: it goes on, and leaving still asks.
         await tick(tester, 2);
+        expect(find.textContaining('couldn’t be saved'), findsNothing);
         expect(find.text('2 / $total'), findsOne);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
