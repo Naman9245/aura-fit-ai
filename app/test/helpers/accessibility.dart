@@ -24,6 +24,7 @@ Future<void> openScreen(
   bool signedIn = false,
   bool still = false,
   bool halfEaten = false,
+  Future<void> Function(LogRepository log)? logged,
 }) async {
   tester.platformDispatcher.textScaleFactorTestValue = scale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -59,6 +60,7 @@ Future<void> openScreen(
     },
     seedDb: (db) async {
       if (jeet) await logStreak(db, last: workoutDay, days: 72);
+      await logged?.call(LogRepository(db));
       if (!halfEaten) return;
       // Put him near the middle of the track with 2,600 steps left.
       // This gives the speech bubble the least room on either side.

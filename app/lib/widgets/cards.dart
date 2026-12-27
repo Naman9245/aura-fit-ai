@@ -297,8 +297,11 @@ class AuraRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    // With larger text the name would be left a strip too thin for its longest
+    // word. A small phone has none to spare at all.
+    final roomy = MediaQuery.sizeOf(context).width >= 360;
     final stack =
-        MediaQuery.textScalerOf(context).scale(16) > 20 &&
+        MediaQuery.textScalerOf(context).scale(16) > (roomy ? 20 : 16) &&
         trailing.any((end) => end is! AuraIcon && end is! Icon);
     final line = Row(
       children: [

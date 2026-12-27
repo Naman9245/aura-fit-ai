@@ -2,12 +2,13 @@ import 'dart:math' as math;
 
 import 'package:aurafit/buddies/shape.dart';
 import 'package:aurafit/core/router.dart';
+import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/features/account/sign_in_screen.dart';
 import 'package:aurafit/features/nutrition/log_meal_screen.dart'
     show LogMealMode;
 import 'package:aurafit/features/shell/app_shell.dart';
 import 'package:aurafit/features/shell/diary.dart';
-import 'package:aurafit/models/options.dart' show Meal;
+import 'package:aurafit/models/options.dart' show EntrySource, Meal, OilLevel;
 import 'package:aurafit/widgets/cards.dart';
 import 'package:aurafit/widgets/keys.dart';
 import 'package:aurafit/widgets/says.dart';
@@ -241,6 +242,60 @@ void main() {
             still: true,
           );
           await _tabs(tester, scale, readPages: false);
+        });
+      });
+    }
+  }
+
+  // Up to 130% they stand side by side. "Protein, all in" beside its tick is
+  // the longest thing the protein tile says.
+  for (final width in [320.0, 360.0]) {
+    for (final scale in [1.0, 1.1, 1.15, 1.25, 1.3]) {
+      testWidgets('the tiles on Today hold their words at $width and $scale', (
+        tester,
+      ) async {
+        await withClock(Clock.fixed(workoutDay), () async {
+          await openScreen(
+            tester,
+            Routes.today,
+            Size(width, 740),
+            scale: scale,
+            still: true,
+            logged: (log) async {
+              await log.logEntry(
+                NewMealEntry(
+                  name: 'Lunch',
+                  day: workoutDay,
+                  meal: Meal.lunch,
+                  portionUnit: 'plate',
+                  portionCount: 1,
+                  oilLevel: OilLevel.home,
+                  grams: 450,
+                  kcal: 722,
+                  proteinG: 128,
+                  carbsG: 100,
+                  fatG: 23,
+                  source: EntrySource.search,
+                ),
+              );
+            },
+          );
+          // Too little room anywhere on the way down fails the test by itself.
+          await _readPage(tester);
+          for (final words in ['Protein, all in', 'Tap to add yours']) {
+            await tester.scrollUntilVisible(
+              find.text(words),
+              200,
+              scrollable: find
+                  .byWidgetPredicate(
+                    (w) =>
+                        w is Scrollable &&
+                        w.axisDirection == AxisDirection.down,
+                  )
+                  .first,
+            );
+            expect(find.text(words), findsOneWidget);
+          }
         });
       });
     }

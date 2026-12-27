@@ -791,7 +791,7 @@ extension on DailyGoal {
 bool _stackTiles(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3;
 
-// Paired tiles share a fixed height. Stacked tiles only need a small gap.
+// Tiles in a pair are as tall as each other. Stacked, a small gap is enough.
 Widget _tileGap(BuildContext context, {int flex = 1}) =>
     _stackTiles(context) ? const SizedBox(height: 12) : Spacer(flex: flex);
 
@@ -812,15 +812,20 @@ class _Pair extends StatelessWidget {
         children: [left, const SizedBox(height: 12), right],
       );
     }
-    return SizedBox(
-      height: height * math.max(1, 1 + (scale - 1) * 0.75),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: left),
-          const SizedBox(width: 12),
-          Expanded(child: right),
-        ],
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: height * math.max(1, 1 + (scale - 1) * 0.75),
+      ),
+      // Taller when the words in one of them need another line.
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: left),
+            const SizedBox(width: 12),
+            Expanded(child: right),
+          ],
+        ),
       ),
     );
   }
