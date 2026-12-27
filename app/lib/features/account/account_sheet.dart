@@ -360,7 +360,7 @@ Future<void> signOut(BuildContext context, WidgetRef ref) async {
     context: context,
     builder: (context) => AlertDialog(
       scrollable: true,
-      title: const Text('Sign out?'),
+      title: Text('Sign out?', textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15)),
       content: Text(
         [
           if (deleting)
@@ -476,7 +476,7 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
     builder: (context) => AlertDialog(
       // On a small phone with large text, the end of it would be cut off.
       scrollable: true,
-      title: const Text('Delete your account?'),
+      title: Text('Delete your account?', textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15)),
       content: const Text(deletionText),
       actions: [
         TextButton(
@@ -619,7 +619,7 @@ Future<void> restoreMyData(BuildContext context, WidgetRef ref) async {
     context: context,
     builder: (context) => AlertDialog(
       scrollable: true,
-      title: const Text('Restore from a backup?'),
+      title: Text('Restore from a backup?', textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15)),
       content: const Text(
         'Pick the .json file from "Export my data". Its meals, weigh-ins, '
         'workouts and saved meals are added to this phone. Nothing already '

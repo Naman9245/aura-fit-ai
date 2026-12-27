@@ -288,7 +288,7 @@ class _AuraTabBarState extends State<AuraTabBar> {
                 final labelSize = AuraType.fit(
                   AppTab.progress.label,
                   (s) => AuraType.body(s, weight: FontWeight.w500, height: 1.2),
-                  width: math.max(1.0, width - 8),
+                  width: math.max(1.0, width - 18),
                   max: MediaQuery.textScalerOf(context).scale(12.5),
                 );
                 final dragX = _dragX;
@@ -340,10 +340,14 @@ class _AuraTabBarState extends State<AuraTabBar> {
                         child: AnimatedScale(
                           scale: dragX == null ? 1 : 1.05,
                           duration: const Duration(milliseconds: 150),
-                          child: const DecoratedBox(
+                          child: DecoratedBox(
                             decoration: ShapeDecoration(
                               color: AuraColors.volt,
-                              shape: StadiumBorder(),
+                              shape: labelSize > 12.5 || width < 76
+                                  ? const RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.all(Radius.circular(22)),
+                                    )
+                                  : const StadiumBorder(),
                             ),
                           ),
                         ),

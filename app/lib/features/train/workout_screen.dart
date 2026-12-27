@@ -398,6 +398,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     final choice = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Leave the workout?'),
         content: Text('You’ve done $_done of $_total sets.'),
         actions: [

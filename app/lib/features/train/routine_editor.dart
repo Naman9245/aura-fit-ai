@@ -113,6 +113,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text('Back to $buddy’s plan?'),
         content: Text(
           'Your changes to ${titleCase(plan.joshWorkout(_key).title)} go, '
@@ -142,6 +143,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     final choice = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Save your changes?'),
         actions: [
           TextButton(

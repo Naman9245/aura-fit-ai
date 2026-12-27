@@ -429,6 +429,7 @@ class _AskerState extends State<_Asker> {
             who: widget.who,
             stage: (who) => LedgeStage(who, ppm: who == Who.josh ? 168 : 160),
             at: 0.3,
+            keepSpeechInside: true,
             says: widget.who == Who.josh
                 ? 'I’m all ears!'
                 : 'What was for ${widget.meal.label.toLowerCase()}?',

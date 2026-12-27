@@ -6,6 +6,7 @@ import 'package:aurafit/features/account/sign_in_screen.dart';
 import 'package:aurafit/features/shell/app_shell.dart';
 import 'package:aurafit/features/shell/diary.dart';
 import 'package:aurafit/widgets/cards.dart';
+import 'package:aurafit/widgets/says.dart';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -17,7 +18,18 @@ void _checkWords(WidgetTester tester) {
   for (final paragraph in tester.renderObjectList<RenderParagraph>(
     find.byType(RichText),
   )) {
-    if (paragraph.hasSize && paragraph.maxLines != null) {
+    if (!paragraph.hasSize) continue;
+    final words = paragraph.text.toPlainText();
+    for (final match in RegExp(r'[A-Za-z’]{2,}').allMatches(words)) {
+      final boxes = paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: match.start, extentOffset: match.end),
+      );
+      if (boxes.map((b) => b.top.round()).toSet().length > 1 &&
+          boxes.last.top - boxes.first.top > 5) {
+        fail('Split "${match[0]}" in "$words"');
+      }
+    }
+    if (paragraph.maxLines != null) {
       expect(
         paragraph.didExceedMaxLines,
         isFalse,
@@ -50,6 +62,17 @@ Future<void> _readPage(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+void _checkLabels(WidgetTester tester, Iterable<Finder> labels) {
+  final sizes = <double>{};
+  for (final label in labels) {
+    final paragraph = tester.renderObject<RenderParagraph>(label);
+    sizes.add(paragraph.textScaler.scale(paragraph.text.style!.fontSize!));
+    expect(paragraph.didExceedMaxLines, isFalse);
+  }
+  expect(sizes, hasLength(1));
+  expect(sizes.single, greaterThanOrEqualTo(14.5));
+}
+
 Future<void> _tabs(WidgetTester tester, double scale) async {
   final bar = find.byType(AuraTabBar);
   final labels = <double>{};
@@ -75,6 +98,16 @@ Future<void> _tabs(WidgetTester tester, double scale) async {
     await tester.tap(tabLabel(tab));
     await tester.pumpAndSettle();
     expect(tester.widget<AuraTabBar>(bar).current, tab);
+    final pill = find.descendant(of: bar, matching: find.byType(AnimatedScale));
+    final bounds = tester.getRect(pill);
+    final label = tester.getRect(tabLabel(tab));
+    final child = tester.widget<AnimatedScale>(pill).child! as DecoratedBox;
+    final shape = (child.decoration as ShapeDecoration).shape.getOuterPath(bounds);
+    expect(label.left, greaterThanOrEqualTo(bounds.left + 8));
+    expect(label.right, lessThanOrEqualTo(bounds.right - 8));
+    for (final corner in [label.topLeft, label.topRight, label.bottomLeft, label.bottomRight]) {
+      expect(shape.contains(corner), isTrue, reason: '${tab.label} at $corner');
+    }
     final list = tester.widget<ListView>(find.byType(ListView).first);
     final padding = list.padding!.resolve(TextDirection.ltr);
     expect(padding.bottom, greaterThanOrEqualTo(tester.getSize(bar).height));
@@ -84,6 +117,32 @@ Future<void> _tabs(WidgetTester tester, double scale) async {
 }
 
 void main() {
+  for (final jeet in [false, true]) {
+    for (final route in [Routes.food, Routes.today]) {
+      testWidgets('$route speech clears the controls at 200% (Jeet $jeet)', (tester) async {
+        await withClock(Clock.fixed(workoutDay), () async {
+          const size = Size(320, 640);
+          await openScreen(tester, route, size,
+              scale: 2, jeet: jeet, still: true, halfEaten: route == Routes.today);
+          final bubble = find.byType(SaysBubble);
+          expect(bubble, findsOneWidget);
+          final rect = tester.getRect(bubble);
+          expect(rect.intersect(Offset.zero & size), rect);
+          final taps = find.byWidgetPredicate((w) =>
+              w is GestureDetector && w.onTap != null ||
+              w is InkResponse && w.onTap != null ||
+              w is ButtonStyleButton && w.enabled);
+          for (final target in tester.renderObjectList<RenderBox>(taps)) {
+            if (!target.hasSize) continue;
+            final area = MatrixUtils.transformRect(target.getTransformTo(null), Offset.zero & target.size);
+            expect(rect.deflate(0.01).overlaps(area), isFalse, reason: '$rect over $area');
+          }
+          _checkWords(tester);
+        });
+      });
+    }
+  }
+
   for (final size in const [Size(320, 640), Size(360, 740), Size(412, 914)]) {
     for (final scale in [1.0, 1.5, 2.0]) {
       for (final jeet in [false, true]) {
@@ -99,6 +158,10 @@ void main() {
               still: jeet,
             );
             final day = find.byType(DaySwitch);
+            _checkLabels(tester, [
+              for (final label in ['Yesterday', 'Today'])
+                find.descendant(of: day, matching: find.text(label)),
+            ]);
             expect(
               Titles.of(tester.element(day)),
               jeet ? Who.jeet : Who.josh,
@@ -131,8 +194,14 @@ void main() {
             await tester.pumpAndSettle();
             await tapVisible(tester, find.text('Log food'));
             expect(find.text('Search'), findsOneWidget);
+            _checkLabels(tester, [
+              for (final label in ['Search', 'AI', 'Saved', 'Quick add'])
+                find.text(label).first,
+            ]);
             await _readPage(tester);
             for (final mode in ['Saved', 'Quick add', 'AI']) {
+              await tester.ensureVisible(find.text(mode).first);
+              await tester.pumpAndSettle();
               await tester.tap(find.text(mode).first);
               await tester.pumpAndSettle();
               await _readPage(tester);

@@ -297,35 +297,53 @@ class AuraRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final stack = trailing.isNotEmpty &&
+        MediaQuery.textScalerOf(context).scale(16) > 20;
+    final line = Row(
+      children: [
+      if (leading != null) ...[leading!, const SizedBox(width: 12)],
+      Expanded(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              maxLines: maxTitleLines,
+              overflow: maxTitleLines == null ? null : TextOverflow.ellipsis,
+              style: text.titleMedium,
+            ),
+            if (subtitle != null)
+              Text(
+                subtitle!,
+                style: text.bodyMedium?.copyWith(color: AuraColors.soft),
+              ),
+          ],
+        ),
+      ),
+        if (!stack)
+          for (final end in trailing) ...[const SizedBox(width: 12), end],
+      ],
+    );
     final row = ConstrainedBox(
       constraints: BoxConstraints(minHeight: minHeight),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 12)],
-            Expanded(
-              child: Column(
+        child: stack
+            ? Column(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(
-                    title,
-                    maxLines: maxTitleLines,
-                    overflow: maxTitleLines == null ? null : TextOverflow.ellipsis,
-                    style: text.titleMedium,
+                  line,
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: trailing,
                   ),
-                  if (subtitle != null)
-                    Text(
-                      subtitle!,
-                      style: text.bodyMedium?.copyWith(color: AuraColors.soft),
-                    ),
                 ],
-              ),
-            ),
-            for (final end in trailing) ...[const SizedBox(width: 12), end],
-          ],
-        ),
+              )
+            : line,
       ),
     );
     if (onTap == null) return row;
@@ -402,33 +420,52 @@ class SectionHead extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(
-        child: Semantics(
-          header: true,
-          child: Text(
-            title,
-            // Already big: it grows less than the text under it.
-            textScaler: MediaQuery.textScalerOf(context)
-                .clamp(maxScaleFactor: 1.15),
-            style: headingStyle(context, size),
-          ),
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final style = headingStyle(context, size);
+    Widget heading(TextScaler scale) => Semantics(
+      header: true,
+      child: Text(title, textScaler: scale, style: style),
+    );
+    final scale = scaler.clamp(maxScaleFactor: 1.15);
+    if (trailing == null) return Row(children: [Expanded(child: heading(scale))]);
+    final end = DefaultTextStyle.merge(
+      style: AuraType.body(16, weight: FontWeight.w600, color: AuraColors.volt),
+      child: trailing!,
+    );
+    if (scaler.scale(16) > 20) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          heading(scale),
+          const SizedBox(height: 4),
+          Align(alignment: Alignment.centerRight, child: end),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(
+          child: LayoutBuilder(builder: (context, box) {
+            // Leave the arrows in place even for the longest month name.
+            final longest = title.split(' ').map((word) =>
+              TextPainter.computeWidth(
+                text: TextSpan(text: word, style: style),
+                textDirection: Directionality.of(context),
+                textScaler: scale,
+              ),
+            ).reduce(math.max);
+            if (longest <= box.maxWidth) return heading(scale);
+            final font = style.fontSize!;
+            final ratio = math.max(1.0, box.maxWidth - 1) / longest;
+            return heading(TextScaler.linear(scale.scale(font) * ratio / font));
+          }),
         ),
-      ),
-      if (trailing != null) ...[
         const SizedBox(width: 10),
-        DefaultTextStyle.merge(
-          style: AuraType.body(
-            16,
-            weight: FontWeight.w600,
-            color: AuraColors.volt,
-          ),
-          child: trailing!,
-        ),
+        end,
       ],
-    ],
-  );
+    );
+  }
 }
 
 /// The letters a heading of [size] is in: Josh's wide ones, or tall ones
@@ -487,6 +524,11 @@ class TabTop extends StatelessWidget {
       children: [
         Text(
           date,
+          // On a narrow Today the date shares its row with two buttons.
+          // Keep both dates to two lines so his words clear the tab bar.
+          textScaler: alternate != null && MediaQuery.sizeOf(context).width < 360
+              ? MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5)
+              : null,
           style: AuraType.body(14, height: 1.2, color: AuraColors.soft),
         ),
         Semantics(

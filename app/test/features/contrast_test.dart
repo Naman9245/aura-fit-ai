@@ -33,7 +33,9 @@ Future<void> _checkPaint(WidgetTester tester) async {
     ),
   ))!;
   try {
-    final bytes = (await tester.runAsync(() => image.toByteData()))!;
+    final bytes = (await tester.runAsync(
+      () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
+    ))!;
     var checked = 0;
     for (final element in find.byType(RichText).hitTestable().evaluate()) {
       // Disabled actions such as Continue with Google before consent

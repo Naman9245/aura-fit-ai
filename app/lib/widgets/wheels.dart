@@ -85,6 +85,7 @@ class _ExactDialogState extends State<_ExactDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text('Exact ${widget.unit}'),
     content: TextField(
       controller: _text,

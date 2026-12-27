@@ -686,7 +686,10 @@ class _Macro extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(name, style: soft),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(name, style: soft),
+            ),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
@@ -785,8 +788,14 @@ extension on DailyGoal {
   };
 }
 
-/// Two tiles side by side, as tall as each other. They grow with the
-/// phone's font size.
+bool _stackTiles(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3;
+
+// Paired tiles share a fixed height. Stacked tiles only need a small gap.
+Widget _tileGap(BuildContext context, {int flex = 1}) =>
+    _stackTiles(context) ? const SizedBox(height: 12) : Spacer(flex: flex);
+
+/// Two tiles side by side, or one above the other with larger text.
 class _Pair extends StatelessWidget {
   const _Pair({required this.height, required this.left, required this.right});
 
@@ -797,13 +806,13 @@ class _Pair extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-    if (scale > 1.3) {
+    if (_stackTiles(context)) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(height: height * scale, child: left),
+          left,
           const SizedBox(height: 12),
-          SizedBox(height: height * scale, child: right),
+          right,
         ],
       );
     }
@@ -886,7 +895,7 @@ class WaterTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _TileHead('Water', icon: AuraIcons.drop, color: head),
-          const Spacer(),
+          _tileGap(context),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -919,7 +928,7 @@ class WaterTile extends StatelessWidget {
       onTap: onOpen,
       label: 'Water, ${formatLitres(ml)} of ${formatLitres(goalMl)}',
       child: Stack(
-        fit: StackFit.expand,
+        fit: _stackTiles(context) ? StackFit.passthrough : StackFit.expand,
         children: [
           words(AuraColors.volt, AuraColors.soft, AuraColors.ink),
           ExcludeSemantics(
@@ -1068,7 +1077,7 @@ class _StepsTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const _TileHead('Steps', icon: AuraIcons.shoe),
-        const Spacer(flex: 3),
+        _tileGap(context, flex: 3),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
@@ -1088,7 +1097,7 @@ class _StepsTile extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Track(value: goal > 0 ? steps / goal : 0, height: 10),
-        const Spacer(flex: 2),
+        _tileGap(context, flex: 2),
         Text(
           !counting
               ? 'Tap to add yours'
@@ -1145,7 +1154,7 @@ class _ProteinTileState extends State<_ProteinTile> {
               iconLast: true,
               color: AuraColors.white,
             ),
-            const Spacer(),
+            _tileGap(context),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
@@ -1172,7 +1181,7 @@ class _ProteinTileState extends State<_ProteinTile> {
                 ],
               ),
             ),
-            const Spacer(),
+            _tileGap(context),
             Track(
               value: target > 0 ? widget.eatenG / target : 0,
               height: 10,
@@ -1227,13 +1236,13 @@ class _WeightTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const _TileHead('Weight', icon: AuraIcons.scale, iconLast: true),
-          const Spacer(),
+          _tileGap(context),
           BigNumber(
             unknown ? '–' : (last?.weightKg ?? startKg).toStringAsFixed(1),
             unit: 'kg',
             color: AuraColors.ink,
           ),
-          const Spacer(),
+          _tileGap(context),
           Text(
             line,
             style: AuraType.body(14, height: 1.3, color: AuraColors.soft),

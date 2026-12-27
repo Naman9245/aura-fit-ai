@@ -1,5 +1,6 @@
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/data/account.dart';
+import 'package:aurafit/data/log_repository.dart';
 import 'package:aurafit/data/profile_repository.dart';
 import 'package:aurafit/features/shell/app_shell.dart';
 import 'package:aurafit/models/options.dart';
@@ -22,6 +23,7 @@ Future<void> openScreen(
   bool jeet = false,
   bool signedIn = false,
   bool still = false,
+  bool halfEaten = false,
 }) async {
   tester.platformDispatcher.textScaleFactorTestValue = scale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -55,9 +57,28 @@ Future<void> openScreen(
         experience: Experience.intermediate,
       );
     },
-    seedDb: jeet
-        ? (db) => logStreak(db, last: workoutDay, days: 62)
-        : null,
+    seedDb: (db) async {
+      if (jeet) await logStreak(db, last: workoutDay, days: 72);
+      if (!halfEaten) return;
+      // Put him near the middle of the track with 2,600 steps left.
+      // This gives the speech bubble the least room on either side.
+      final log = LogRepository(db);
+      await log.logEntry(NewMealEntry(
+        name: 'Lunch',
+        day: workoutDay,
+        meal: Meal.lunch,
+        portionUnit: 'plate',
+        portionCount: 1,
+        oilLevel: OilLevel.home,
+        grams: 450,
+        kcal: 722,
+        proteinG: 28,
+        carbsG: 100,
+        fatG: 23,
+        source: EntrySource.search,
+      ));
+      await log.setStepsForDay(day: workoutDay, steps: 6400);
+    },
   );
 }
 

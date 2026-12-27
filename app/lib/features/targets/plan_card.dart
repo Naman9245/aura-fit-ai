@@ -56,7 +56,9 @@ class PlanStage extends StatelessWidget {
           final size = AuraType.fit(
             words,
             AuraType.tall,
-            width: box.maxWidth * 0.66,
+            width: scale > 1 && box.maxWidth < 342
+                ? box.maxWidth - 116
+                : box.maxWidth * 0.66,
             max: height * (short ? 0.40 : 0.53),
           );
           return SizedBox(
@@ -94,14 +96,14 @@ class PlanStage extends StatelessWidget {
                   Positioned(
                     right: 4,
                     bottom: 16,
-                    width: box.maxWidth * 0.52,
+                    width: box.maxWidth * (scale > 1.5 ? 0.44 : 0.52),
                     height: height * 0.52,
                     child: buddy!,
                   ),
                 Positioned(
                   left: 20,
                   bottom: 16,
-                  width: box.maxWidth * 0.44,
+                  width: box.maxWidth * (scale > 1.5 ? 0.48 : 0.44),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -196,12 +198,15 @@ class _Mini extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              name,
-              style: AuraType.body(
-                14,
-                height: 1.25,
-                color: main ? AuraColors.white : soft,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                name,
+                style: AuraType.body(
+                  14,
+                  height: 1.25,
+                  color: main ? AuraColors.white : soft,
+                ),
               ),
             ),
             const SizedBox(height: 7),
