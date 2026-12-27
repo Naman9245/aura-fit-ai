@@ -6,6 +6,7 @@ import 'package:aurafit/core/theme/aura_colors.dart';
 import 'package:aurafit/core/theme/aura_type.dart';
 import 'package:aurafit/data/account.dart';
 import 'package:aurafit/features/account/account_messages.dart';
+import 'package:aurafit/features/account/account_sheet.dart';
 import 'package:aurafit/features/account/code_screen.dart';
 import 'package:aurafit/features/account/finish_sign_in.dart';
 import 'package:aurafit/features/account/ledged_page.dart';
@@ -27,6 +28,9 @@ enum SignInReason {
 
   /// The session ended on a phone whose plan belongs to an account.
   expired,
+
+  /// The same, after the account was asked to be deleted and no answer came.
+  deleting,
 
   /// Signed in, or just tried to, on a phone whose plan belongs to a
   /// different account. There's no way past the page but signing in.
@@ -205,6 +209,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         'Your session ended. Sign in to keep saving to your account.',
         'Just a quick one!',
       ),
+      SignInReason.deleting => (
+        'Is your account gone?',
+        deletionNoAnswer,
+        'Let’s find out!',
+      ),
       SignInReason.otherAccount => (
         'Whose plan is this?',
         'The plan on this phone belongs to another account. Sign in with that '
@@ -331,6 +340,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                   _creating ? 'I already have an account' : 'I’m new here',
                 ),
               ),
+              if (widget.args.reason == SignInReason.deleting)
+                TextButton(
+                  onPressed: idle ? () => clearThisPhone(context, ref) : null,
+                  child: const Text('Clear this phone'),
+                ),
             ],
     );
   }

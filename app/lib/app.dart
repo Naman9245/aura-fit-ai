@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:aurafit/buddies/gaze.dart';
 import 'package:aurafit/buddies/shape.dart';
 import 'package:aurafit/core/router.dart';
 import 'package:aurafit/core/theme/aura_theme.dart';
 import 'package:aurafit/data/sync/sync_controller.dart';
+import 'package:aurafit/features/account/account_sheet.dart';
 import 'package:aurafit/features/opening/opening.dart';
 import 'package:aurafit/features/opening/shutter.dart';
 import 'package:aurafit/features/progress/streak.dart';
@@ -41,13 +44,14 @@ class _AuraAppState extends ConsumerState<AuraApp> {
   );
   late final Shutter? _opening = widget.opening?.shutter();
   late final AppLifecycleListener _lifecycle;
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
 
   @override
   void initState() {
     super.initState();
     // Sync runs for as long as the app does: as it opens, a few seconds
     // after each change, and on its own retries.
-    ref.listenManual(syncControllerProvider, (_, _) {});
+    ref.listenManual(syncControllerProvider, _afterDeletion);
     // The home-screen widget follows the day's numbers.
     ref.listenManual(homeWidgetSyncProvider, (_, _) {});
     // Phones kill apps in the background, so sync never relies on it: it
@@ -56,6 +60,33 @@ class _AuraAppState extends ConsumerState<AuraApp> {
       onResume: () => ref.read(syncControllerProvider.notifier).syncNow(),
     );
   }
+
+  /// The answer to a deletion that got lost, once it's in: the account is
+  /// gone, so this phone's copy goes too, or it's still there.
+  void _afterDeletion(SyncStatus? before, SyncStatus now) {
+    if (now.phase == SyncPhase.deleted) {
+      unawaited(_clearPhone());
+    } else if (now.stillThere && !(before?.stillThere ?? false)) {
+      _say(
+        'Your account wasn’t deleted. It’s still there, and saving goes on. '
+        'You can delete it again from the account page.',
+      );
+    }
+  }
+
+  Future<void> _clearPhone() async {
+    await leaveAccount(ref);
+    if (!mounted) return;
+    _router.go(Routes.onboarding);
+    _say('Your account and everything in it are deleted.');
+  }
+
+  /// Once there's a screen to say it on.
+  void _say(String text) => WidgetsBinding.instance.addPostFrameCallback(
+    (_) => _messenger.currentState?.showSnackBar(
+      SnackBar(content: Text(text), duration: const Duration(seconds: 8)),
+    ),
+  );
 
   @override
   void dispose() {
@@ -71,6 +102,7 @@ class _AuraAppState extends ConsumerState<AuraApp> {
     return MaterialApp.router(
       title: 'AURA FIT AI',
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: _messenger,
       theme: buildAuraTheme(tall: who == Who.jeet),
       // They change once, out of sight: Jeet brings the app down with them on.
       themeAnimationStyle: AnimationStyle.noAnimation,

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { deleteAccount, type Deps } from "./handler.ts";
 
-function deps(deleted = true) {
+function deps(error: string | null = null) {
   const asked: string[] = [];
   const events: Record<string, unknown>[] = [];
   const fake: Deps = {
     deleteUser: (userId) => {
       asked.push(userId);
-      return Promise.resolve(deleted);
+      return Promise.resolve(error);
     },
     log: (event) => events.push(event),
   };
@@ -27,11 +27,19 @@ Deno.test("deletes the signed-in account, and only that one", async () => {
 });
 
 Deno.test("says so when Auth refuses", async () => {
-  const { fake, events } = deps(false);
+  const { fake, events } = deps("unexpected_failure");
   const reply = await deleteAccount(post(), "user-1", fake);
   assert.equal(reply.status, 502);
   assert.deepEqual(await reply.json(), { error: "not_deleted" });
   assert.deepEqual(events, [{ event: "not_deleted" }]);
+});
+
+Deno.test("an account that's already gone counts as deleted", async () => {
+  const { fake, events } = deps("user_not_found");
+  const reply = await deleteAccount(post(), "user-1", fake);
+  assert.equal(reply.status, 200);
+  assert.deepEqual(await reply.json(), { deleted: true });
+  assert.deepEqual(events, [{ event: "already_gone" }]);
 });
 
 Deno.test("only a POST deletes", async () => {

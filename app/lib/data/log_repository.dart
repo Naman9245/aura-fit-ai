@@ -144,9 +144,13 @@ class DaySummary {
     required this.waterSamples,
     required this.stepsSamples,
     required this.weightLog,
+    this.readAt,
   });
 
   final DateTime day;
+
+  /// When it was read from the diary, for when nothing newer can be.
+  final DateTime? readAt;
   final List<MealEntryRow> entries;
   final List<HealthSampleRow> waterSamples;
   final List<HealthSampleRow> stepsSamples;
@@ -243,6 +247,7 @@ class LogRepository {
       waterSamples: water,
       stepsSamples: steps,
       weightLog: weight,
+      readAt: clock.now(),
     );
   }
 

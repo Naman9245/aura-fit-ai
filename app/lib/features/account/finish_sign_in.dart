@@ -77,11 +77,15 @@ Future<void> finishSignIn(
   final status = await _firstSync(controller, data, account);
   if (status.phase == SyncPhase.otherAccount) {
     final owner = await data.owner();
+    final deleting = await data.deletionAsked();
     if (!context.mounted) return;
     final remove = await showDialog<bool>(
       context: context,
-      builder: (context) =>
-          _OtherAccountDialog(owner: owner?.email, signingIn: account.email),
+      builder: (context) => _OtherAccountDialog(
+        owner: owner?.email,
+        signingIn: account.email,
+        deleting: deleting,
+      ),
     );
     if (remove != true) {
       await service.signOut();
@@ -156,10 +160,17 @@ class _ConsentDialog extends StatelessWidget {
 /// This phone holds another account's data: it never goes to the one
 /// signing in, so it has to come off the phone first.
 class _OtherAccountDialog extends StatelessWidget {
-  const _OtherAccountDialog({required this.owner, required this.signingIn});
+  const _OtherAccountDialog({
+    required this.owner,
+    required this.signingIn,
+    required this.deleting,
+  });
 
   final String? owner;
   final String? signingIn;
+
+  /// They asked for the other account to be deleted, and it may be gone.
+  final bool deleting;
 
   @override
   Widget build(BuildContext context) {
@@ -167,10 +178,17 @@ class _OtherAccountDialog extends StatelessWidget {
     final who = signingIn == null ? 'this account' : signingIn!;
     return AlertDialog(
       title: const Text('This phone has another account’s plan'),
+      scrollable: true,
       content: Text(
-        'The plan on this phone belongs to $whose. To use $who here, remove '
-        'it from this phone first. It stays in its own account, apart from '
-        'anything that hasn’t reached that account yet.',
+        deleting
+            ? 'The plan on this phone belongs to the account you asked to '
+                  'delete. We never heard whether it’s gone. To use $who '
+                  'here, remove that plan from this phone first. It can’t be '
+                  'undone.'
+            : 'The plan on this phone belongs to $whose. To use $who here, '
+                  'remove it from this phone first. It stays in its own '
+                  'account, apart from anything that hasn’t reached that '
+                  'account yet.',
       ),
       actions: [
         TextButton(

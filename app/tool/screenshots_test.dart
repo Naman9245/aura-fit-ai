@@ -622,6 +622,99 @@ void main() {
       });
     });
 
+    _look('a deletion with no answer$suffix', (tester) async {
+      await withClock(Clock.fixed(DateTime(2026, 11, 26, 13)), () async {
+        await _still(tester);
+        const priya = Account(id: 'email-1', email: 'priya@example.com');
+        final accounts = FakeAccountService()..signInAs(priya);
+        await _pump(
+          tester,
+          scale,
+          startAt: Routes.targets,
+          seed: (db) async {
+            await _seedPlan(db);
+            await belongsTo(db, priya);
+          },
+          accounts: accounts,
+          remote: FakeSyncRemote(),
+        );
+        accounts.loseAnswers = true;
+        await tester.tap(find.byTooltip('Account').last);
+        await _tap(tester, 'Delete account');
+        await _tap(tester, 'Delete everything');
+        await _shot(tester, '60_deletion_unknown$suffix');
+        await _tap(tester, 'OK');
+        await _shot(tester, '60a_deletion_unknown_account$suffix');
+        accounts.expire();
+        await _shot(tester, '60b_deletion_signed_out$suffix');
+        await _tap(tester, 'Sign in to check');
+        await _shot(tester, '60c_deletion_sign_in$suffix');
+      });
+    });
+
+    _look('what the account won’t take$suffix', (tester) async {
+      await withClock(Clock.fixed(DateTime(2026, 11, 26, 13)), () async {
+        await _still(tester);
+        const priya = Account(id: 'email-1', email: 'priya@example.com');
+        await _pump(
+          tester,
+          scale,
+          startAt: Routes.today,
+          seed: (db) async {
+            await _seedPlan(db);
+            await belongsTo(db, priya);
+            final logs = LogRepository(db);
+            await logs.logEntry(
+              NewMealEntry(
+                name: 'Rajma chawal',
+                meal: Meal.lunch,
+                day: DateTime(2026, 11, 26),
+                grams: 350,
+                kcal: 520,
+                proteinG: 18,
+                carbsG: 80,
+                fatG: 12,
+                source: EntrySource.search,
+              ),
+            );
+            await logs.addWater(day: DateTime(2026, 11, 26));
+          },
+          accounts: FakeAccountService()..signInAs(priya),
+          remote: FakeSyncRemote()
+            ..refuse = (table, _) =>
+                table == 'meal_entries' || table == 'health_samples',
+        );
+        await tester.pump(const Duration(seconds: 6));
+        await _shot(tester, '61_account_dot$suffix');
+        await tester.tap(
+          find.byTooltip('Account: 2 entries aren’t saved in it'),
+        );
+        await _shot(tester, '61a_refused_account$suffix');
+        await _tap(tester, '2 entries aren’t in your account');
+        await _shot(tester, '61b_refused$suffix');
+      });
+    });
+
+    for (final (name, failed) in [
+      ('62_diary_unread', true),
+      ('62a_diary_stale', false),
+    ]) {
+      _look('$name$suffix', (tester) async {
+        final now = DateTime(2026, 11, 26, 13);
+        await withClock(Clock.fixed(now), () async {
+          await _still(tester);
+          await _pump(
+            tester,
+            scale,
+            startAt: Routes.today,
+            seed: _seedPlan,
+            log: (db) => _Unread(db, after: failed ? 0 : 1),
+          );
+          await _shot(tester, '$name$suffix');
+        });
+      });
+    }
+
     for (final offline in [false, true]) {
       final name = offline ? '59e_no_connection' : '59d_looking_for_plan';
       _look('$name$suffix', (tester) async {
@@ -642,6 +735,20 @@ void main() {
         });
       });
     }
+  }
+}
+
+/// A diary whose day can be read [after] times, and then no more.
+class _Unread extends LogRepository {
+  _Unread(super.db, {required this.after});
+
+  final int after;
+
+  @override
+  Stream<DaySummary> watchDay(DateTime day) async* {
+    if (after > 0) yield await getDay(day);
+    // An Error isn't tried again by itself.
+    throw StateError('disk');
   }
 }
 
@@ -918,6 +1025,7 @@ Future<void> _pump(
   FakeAccountService? accounts,
   StepCounter? steps,
   FakeSyncRemote? remote,
+  LogRepository Function(AppDatabase db)? log,
 }) async {
   tester.view
     ..physicalSize = _phone * _sharp
@@ -953,6 +1061,7 @@ Future<void> _pump(
           mealParseRemoteProvider.overrideWithValue(const _Reader()),
           syncRemoteProvider.overrideWithValue(remote ?? FakeSyncRemote()),
           if (steps != null) stepCounterProvider.overrideWithValue(steps),
+          if (log != null) logRepositoryProvider.overrideWithValue(log(db)),
         ],
         child: AuraApp(startAt: startAt, startExtra: startExtra),
       ),

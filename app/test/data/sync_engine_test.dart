@@ -34,7 +34,7 @@ class _Phone {
   final FakeSyncRemote remote;
   DateTime now;
   final db = AppDatabase(NativeDatabase.memory());
-  final refused = <RefusedRow>{};
+  final refused = <RefusedRow, String?>{};
   final logs = <String>[];
 
   /// Runs [action] with the phone's clock at [now].
@@ -472,6 +472,52 @@ void main() {
     await phone.sync();
     expect(remote.rows('meal_entries')[bad]!['name'], 'Rajma');
     expect(await phone.waiting(), 0);
+  });
+
+  group('a refused row that is removed here', () {
+    Future<void> change(String id, String set) => phone.db.customUpdate(
+      'UPDATE meal_entries SET $set, dirty = 1, '
+      'updated_at = updated_at + 300 WHERE id = ?',
+      variables: [Variable(id)],
+    );
+
+    test('is over with when the account never had it', () async {
+      final bad = await phone.addMeal('Broken');
+      remote.refuse = (table, row) => row['name'] == 'Broken';
+      await phone.sync();
+      expect(phone.refused.values, ['23514']);
+
+      await change(bad, 'deleted_at = updated_at + 300');
+      await phone.sync();
+
+      expect(await phone.waiting(), 0);
+      expect(remote.rows('meal_entries'), isEmpty);
+      // Undo still has something to bring back.
+      final row = await phone.db.select(phone.db.mealEntries).getSingle();
+      expect(row.deletedAt, isNotNull);
+    });
+
+    test('takes the older one in the account along', () async {
+      final id = await phone.addMeal('Dal');
+      for (var i = 0; i < SyncEngine.batch; i++) {
+        await phone.addMeal('Roti $i');
+      }
+      await phone.sync();
+      remote.refuse = (table, row) => row['name'] == 'Broken';
+      await change(id, "name = 'Broken'");
+      await phone.sync();
+      expect(remote.rows('meal_entries')[id]!['name'], 'Dal');
+
+      await change(id, 'deleted_at = updated_at + 300');
+      await phone.sync();
+
+      expect(await phone.waiting(), 0);
+      expect(remote.rows('meal_entries')[id]!['deleted_at'], isNotNull);
+      final row = await (phone.db.select(
+        phone.db.mealEntries,
+      )..where((m) => m.id.equals(id))).getSingle();
+      expect((row.name, row.deletedAt != null), ('Dal', true));
+    });
   });
 
   test("another phone's profile becomes this phone's one profile", () async {

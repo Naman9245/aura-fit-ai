@@ -24,18 +24,19 @@ class SyncEngine {
     this._db,
     this._remote, {
     DateTime Function()? clock,
-    Set<RefusedRow>? refused,
+    Map<RefusedRow, String?>? refused,
     void Function(String message)? log,
   }) : _clock = clock ?? DateTime.now,
-       _refused = refused ?? <RefusedRow>{},
+       _refused = refused ?? {},
        _log = log ?? debugPrint;
 
   final AppDatabase _db;
   final SyncRemote _remote;
   final DateTime Function() _clock;
 
-  /// Rows the server refused, by the caller's reckoning across syncs.
-  final Set<RefusedRow> _refused;
+  /// Rows the server refused and its code for why, by the caller's reckoning
+  /// across syncs.
+  final Map<RefusedRow, String?> _refused;
   final void Function(String message) _log;
 
   /// Rows per request, each way.
@@ -212,7 +213,12 @@ class SyncEngine {
             sent.add(row);
           } on SyncException catch (error) {
             if (error.failure != SyncFailure.badRow) rethrow;
-            _refused.add((kind.table, row[kind.key], row['updated_at']));
+            if (row['deleted_at'] != null) {
+              if (await _letGo(kind, row)) settled = true;
+              continue;
+            }
+            _refused[(kind.table, row[kind.key], row['updated_at'])] =
+                error.detail;
             _log(
               'AURA sync: the server refused a ${kind.table} row '
               '(${error.detail})',
@@ -229,6 +235,54 @@ class SyncEngine {
       if (rows.length < batch) return settled;
     }
     return settled;
+  }
+
+  /// Settles a [row] that was removed here, when the server won't even take
+  /// that: it checks the whole row, and something else in it is wrong. An
+  /// account that never had it has nothing to remove, so there's nothing to
+  /// send. One that has an older version gets that one marked as
+  /// removed. Returns whether there's that to send.
+  Future<bool> _letGo(_Kind kind, Map<String, Object?> row) async {
+    final key = row[kind.key];
+    Map<String, Object?>? theirs;
+    for (var after = 0; theirs == null;) {
+      final rows = await _remote.pull(kind.table, after: after, limit: batch);
+      for (final remote in rows) {
+        final local = kind.toLocal(remote);
+        if (local[kind.key] == key) theirs = local;
+      }
+      if (rows.length < batch) break;
+      after = (rows.last['seq']! as num).toInt();
+    }
+    // Not if it changed here meanwhile, like with an Undo.
+    final same = '${kind.key} = ? AND updated_at = ?';
+    final isSame = [Variable<Object>(key), Variable<Object>(row['updated_at'])];
+    if (theirs == null) {
+      await _db.customUpdate(
+        // It stays marked as removed, so its Undo still finds it.
+        'UPDATE ${kind.table} SET dirty = 0 WHERE $same',
+        variables: isSame,
+        updates: {_tableOf(kind)},
+      );
+      return false;
+    }
+    final removed = {
+      ...theirs,
+      'deleted_at': theirs['deleted_at'] ?? row['deleted_at'],
+      'updated_at':
+          math.max(theirs['updated_at']! as int, row['updated_at']! as int) + 1,
+    }..remove(kind.key);
+    await _db.customUpdate(
+      'UPDATE ${kind.table} '
+      'SET ${[for (final column in removed.keys) '$column = ?'].join(', ')}, '
+      'dirty = 1 WHERE $same',
+      variables: [
+        for (final value in removed.values) Variable<Object>(value),
+        ...isSame,
+      ],
+      updates: {_tableOf(kind)},
+    );
+    return true;
   }
 
   /// The next rows of [kind] to send: retired ones first, so a row that
@@ -253,7 +307,7 @@ class SyncEngine {
   /// is to go after it.
   (String, List<Variable<Object>>) _canGo(_Kind kind) {
     final skip = [
-      for (final row in _refused)
+      for (final row in _refused.keys)
         if (row.$1 == kind.table) row,
     ];
     final conditions = [

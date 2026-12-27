@@ -45,6 +45,9 @@ enum AccountFailure {
   /// Too many tries or emails for now.
   tooManyTries,
 
+  /// It was asked for, and no answer came: it may have happened or not.
+  unconfirmed,
+
   /// Anything else.
   failed,
 }
@@ -59,6 +62,18 @@ class AccountException implements Exception {
 
   @override
   String toString() => 'AccountException(${failure.name}, $detail)';
+}
+
+/// What the server says of the signed-in account.
+enum AccountFound {
+  there,
+
+  /// It was there, and has been deleted.
+  gone,
+
+  /// No answer, or none that settles it: there's no network, or the session
+  /// has run out.
+  unknown,
 }
 
 /// Signing in, with Google or an email and password, and out again.
@@ -101,17 +116,34 @@ abstract interface class AccountService {
   /// Deletes the signed-in account on the server, with everything it
   /// synced. The session stays until [signOut], so the phone's own copy
   /// can come off first.
+  ///
+  /// It returns once the account is known to be gone, and throws
+  /// [AccountFailure.offline] when it was never asked for,
+  /// [AccountFailure.failed] when the account is known to be there still, and
+  /// [AccountFailure.unconfirmed] when nobody can say.
   Future<void> deleteAccount();
+
+  /// Asks the server whether the signed-in account is still there.
+  Future<AccountFound> look();
 }
 
 /// [AccountService] over Supabase Auth. Google's own sign-in on the phone
 /// gives an ID token, which signs in to Supabase; email accounts confirm
 /// with a code, so no link has to find its way back into the app.
 class SupabaseAccountService implements AccountService {
-  SupabaseAccountService({this.webClientId = SupabaseConfig.googleWebClientId});
+  SupabaseAccountService({
+    this.webClientId = SupabaseConfig.googleWebClientId,
+    this._connect = startSupabase,
+    this._answerWithin = const Duration(seconds: 20),
+  });
 
   /// Google's id for Supabase's side of sign-in.
   final String webClientId;
+
+  final Future<SupabaseClient> Function() _connect;
+
+  /// How long deleting, or looking whether it's deleted, waits for an answer.
+  final Duration _answerWithin;
 
   /// Google's sign-in, set up once, the first time it's needed.
   Future<void>? _google;
@@ -128,7 +160,7 @@ class SupabaseAccountService implements AccountService {
       yield null;
       return;
     }
-    final client = await startSupabase();
+    final client = await _connect();
     yield _accountOf(client.auth.currentUser);
     yield* client.auth.onAuthStateChange.map(
       (change) => _accountOf(change.session?.user),
@@ -167,7 +199,7 @@ class SupabaseAccountService implements AccountService {
 
   @override
   Future<Account?> createAccount(String email, String password) async {
-    final client = await startSupabase();
+    final client = await _connect();
     final AuthResponse response;
     try {
       response = await client.auth.signUp(email: email, password: password);
@@ -215,7 +247,7 @@ class SupabaseAccountService implements AccountService {
   @override
   Future<void> signOut() async {
     if (!canSignIn) return;
-    final client = await startSupabase();
+    final client = await _connect();
     try {
       await client.auth.signOut();
     } on AuthException {
@@ -233,14 +265,69 @@ class SupabaseAccountService implements AccountService {
 
   @override
   Future<void> deleteAccount() async {
-    final client = await startSupabase();
+    // Without an answer here nothing has been asked for yet, so "nothing was
+    // deleted" is a promise that can be kept. After it, it can't.
+    switch (await look()) {
+      case AccountFound.gone:
+        return;
+      case AccountFound.unknown:
+        throw const AccountException(AccountFailure.offline, 'not asked');
+      case AccountFound.there:
+    }
+    final client = await _connect();
+    String? detail;
+    // Once more if the answer got lost and the account is still there: the
+    // first request may never have arrived. Asking twice deletes it once.
+    for (var tries = 0; tries < 2; tries++) {
+      var refused = false;
+      try {
+        await client.functions
+            .invoke('delete-account', method: HttpMethod.post)
+            .timeout(_answerWithin);
+        return;
+      } on FunctionException catch (error) {
+        detail = '${error.status}';
+        // The function's own no, or one from the door. Any other error can
+        // come after the account went, and 0 is no answer at all.
+        refused =
+            (error.status >= 400 && error.status < 500) ||
+            (error.details is Map &&
+                (error.details as Map)['error'] == 'not_deleted');
+      } on Exception catch (error) {
+        detail = '${error.runtimeType}';
+      }
+      switch (await look()) {
+        case AccountFound.gone:
+          return;
+        case AccountFound.there when refused:
+          throw AccountException(AccountFailure.failed, detail);
+        case AccountFound.there:
+          continue;
+        case AccountFound.unknown:
+          throw AccountException(AccountFailure.unconfirmed, detail);
+      }
+    }
+    throw AccountException(AccountFailure.unconfirmed, detail);
+  }
+
+  /// Auth looks the account up by the session's token, so only its own "no
+  /// such user" counts as gone. A session that's run out proves nothing.
+  @override
+  Future<AccountFound> look() async {
     try {
-      await client.functions.invoke('delete-account', method: HttpMethod.post);
-    } on FunctionException catch (error) {
-      throw AccountException(AccountFailure.failed, '${error.status}');
-    } on Exception catch (error) {
-      // No answer at all: no network, or the server is down.
-      throw AccountException(AccountFailure.offline, '$error');
+      final client = await _connect();
+      return await () async {
+        // Renews the session first if it needs it.
+        await client.auth.getSession();
+        await client.auth.getUser();
+        return AccountFound.there;
+      }().timeout(_answerWithin);
+    } on AuthException catch (error) {
+      return error.code == 'user_not_found'
+          ? AccountFound.gone
+          : AccountFound.unknown;
+    } on Exception {
+      return AccountFound.unknown;
     }
   }
 
@@ -248,7 +335,7 @@ class SupabaseAccountService implements AccountService {
   Future<Account> _signedIn(
     Future<AuthResponse> Function(GoTrueClient auth) call,
   ) async {
-    final client = await startSupabase();
+    final client = await _connect();
     final AuthResponse response;
     try {
       response = await call(client.auth);
@@ -263,7 +350,7 @@ class SupabaseAccountService implements AccountService {
   }
 
   Future<void> _call(Future<Object?> Function(GoTrueClient auth) call) async {
-    final client = await startSupabase();
+    final client = await _connect();
     try {
       await call(client.auth);
     } on AuthException catch (error) {

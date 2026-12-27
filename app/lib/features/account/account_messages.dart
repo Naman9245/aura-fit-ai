@@ -14,7 +14,8 @@ String messageFor(AccountFailure failure) => switch (failure) {
     'Use a password of at least 8 characters that’s hard to guess.',
   AccountFailure.tooManyTries =>
     'Too many tries for now. Wait a few minutes, then try again.',
-  AccountFailure.failed => 'Something went wrong. Please try again.',
+  AccountFailure.failed ||
+  AccountFailure.unconfirmed => 'Something went wrong. Please try again.',
 };
 
 /// The shortest password the server takes.

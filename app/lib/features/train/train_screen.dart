@@ -21,6 +21,7 @@ import 'package:aurafit/services/workouts.dart';
 import 'package:aurafit/widgets/aura_icon.dart';
 import 'package:aurafit/widgets/buddy_host.dart';
 import 'package:aurafit/widgets/cards.dart';
+import 'package:aurafit/widgets/diary_state.dart';
 import 'package:aurafit/widgets/keys.dart';
 import 'package:aurafit/widgets/motion.dart';
 import 'package:aurafit/widgets/sheet.dart';
@@ -46,14 +47,16 @@ class _TrainScreenState extends ConsumerState<TrainScreen> {
   Widget build(BuildContext context) {
     final today = ref.watch(todayProvider);
     final plan = ref.watch(trainingPlanProvider);
-    final profile = ref.watch(profileProvider).value;
+    final readProfile = ref.watch(profileProvider);
+    final profile = readProfile.value;
     final weekday = _picked ?? today.weekday;
     final shown = DateTime(
       today.year,
       today.month,
       today.day + (weekday - today.weekday),
     );
-    final week = ref.watch(weekWorkoutsProvider(today)).value ?? const [];
+    final readWeek = ref.watch(weekWorkoutsProvider(today));
+    final week = readWeek.value ?? const [];
 
     return SafeArea(
       bottom: false,
@@ -79,7 +82,19 @@ class _TrainScreenState extends ConsumerState<TrainScreen> {
             ],
           ),
           const OpenWorkoutCard(padding: EdgeInsets.fromLTRB(11, 16, 11, 0)),
-          if (plan == null)
+          // Without them it would ask for a plan that's there, or show a
+          // workout as not done.
+          if (!readProfile.hasValue || !readWeek.hasValue)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(11, 18, 11, 0),
+              child: DiaryMissing(
+                failed: readProfile.hasError || readWeek.hasError,
+                onRetry: () => ref
+                  ..invalidate(profileProvider)
+                  ..invalidate(weekWorkoutsProvider(today)),
+              ),
+            )
+          else if (plan == null)
             Padding(
               padding: const EdgeInsets.fromLTRB(11, 18, 11, 0),
               child: _SetUpCard(profile: profile),
@@ -708,7 +723,8 @@ class _StepsCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final summary = ref.watch(daySummaryProvider(today)).value;
+    final read = ref.watch(daySummaryProvider(today));
+    final summary = read.value;
     final status = ref.watch(stepStatusProvider).value ?? StepStatus.none;
     final goalSteps = ref.watch(dayTargetsProvider(today))?.steps ?? 0;
     final steps = summary?.steps ?? 0;
@@ -747,8 +763,8 @@ class _StepsCard extends ConsumerWidget {
                           value: steps.toDouble(),
                           fromZero: false,
                           format: (v) =>
-                              '${formatWhole(v.round())} / '
-                              '${formatWhole(goalSteps)}',
+                              '${summary == null ? '–' : formatWhole(v.round())}'
+                              ' / ${formatWhole(goalSteps)}',
                           style: AuraType.tall(
                             17,
                             color: AuraColors.ink,
@@ -769,9 +785,11 @@ class _StepsCard extends ConsumerWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            !status.counting
+            summary == null
+                ? (read.hasError ? 'Your steps couldn’t be read just now.' : '')
+                : !status.counting
                 ? 'Tap to log today’s steps.'
-                : switch (summary?.stepsBy) {
+                : switch (summary.stepsBy) {
                     StepsBy.phone =>
                       'Counted by your phone. Tap to correct it.',
                     StepsBy.hand =>
