@@ -283,6 +283,14 @@ class _AuraTabBarState extends State<AuraTabBar> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final width = constraints.maxWidth / AppTab.values.length;
+                // A tighter corner leaves more space for Progress on narrow tabs.
+                final narrow = width < 80;
+                final labelSize = AuraType.fit(
+                  AppTab.progress.label,
+                  (s) => AuraType.body(s, weight: FontWeight.w500, height: 1.2),
+                  width: math.max(1.0, width - (narrow ? 9 : 18)),
+                  max: MediaQuery.textScalerOf(context).scale(12.5),
+                );
                 final dragX = _dragX;
                 final barWidth = constraints.maxWidth;
                 final left = dragX == null
@@ -332,10 +340,16 @@ class _AuraTabBarState extends State<AuraTabBar> {
                         child: AnimatedScale(
                           scale: dragX == null ? 1 : 1.05,
                           duration: const Duration(milliseconds: 150),
-                          child: const DecoratedBox(
+                          child: DecoratedBox(
                             decoration: ShapeDecoration(
                               color: AuraColors.volt,
-                              shape: StadiumBorder(),
+                              shape: narrow || labelSize > 12.5
+                                  ? RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(
+                                        narrow ? 14 : 22,
+                                      ),
+                                    )
+                                  : const StadiumBorder(),
                             ),
                           ),
                         ),
@@ -346,6 +360,7 @@ class _AuraTabBarState extends State<AuraTabBar> {
                             Expanded(
                               child: _TabButton(
                                 tab: tab,
+                                labelSize: labelSize,
                                 selected: tab == under,
                                 onTap: () => widget.onSelect(tab),
                               ),
@@ -367,11 +382,13 @@ class _AuraTabBarState extends State<AuraTabBar> {
 class _TabButton extends StatelessWidget {
   const _TabButton({
     required this.tab,
+    required this.labelSize,
     required this.selected,
     required this.onTap,
   });
 
   final AppTab tab;
+  final double labelSize;
   final bool selected;
   final VoidCallback onTap;
 
@@ -388,7 +405,9 @@ class _TabButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 60),
+          constraints: BoxConstraints(
+            minHeight: 60 + math.max(0.0, labelSize - 12.5) * 1.2,
+          ),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             // 0 to 1 as the tab opens: the colour turns white and the icon
@@ -414,18 +433,15 @@ class _TabButton extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    MediaQuery.withClampedTextScaling(
-                      maxScaleFactor: 1.3,
-                      child: Text(
-                        tab.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AuraType.body(
-                          12.5,
-                          weight: FontWeight.w500,
-                          height: 1.2,
-                          color: fg,
-                        ),
+                    Text(
+                      tab.label,
+                      maxLines: 1,
+                      textScaler: TextScaler.noScaling,
+                      style: AuraType.body(
+                        labelSize,
+                        weight: FontWeight.w500,
+                        height: 1.2,
+                        color: fg,
                       ),
                     ),
                   ],

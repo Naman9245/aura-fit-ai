@@ -780,7 +780,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
         ],
         heading('Build a plate'),
         SizedBox(
-          height: 52,
+          height: ChipRow.heightOf(context),
           child: OverflowBox(
             maxWidth: MediaQuery.sizeOf(context).width,
             child: ChipRow(
@@ -850,6 +850,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
               style: AuraType.body(17, color: AuraColors.ink),
               decoration: InputDecoration(
                 hintText: '2 toast with butter, 1 bowl of lentils, salad',
+                hintMaxLines: 6,
                 hintStyle: AuraType.body(17, color: AuraColors.hint),
                 counterText: '',
                 contentPadding: const EdgeInsets.fromLTRB(16, 14, 62, 14),
@@ -1020,6 +1021,7 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
                 AuraRow(
                   leading: const IconSquare(AuraIcons.bookmark),
                   title: bundle.meal.name,
+                  maxTitleLines: null,
                   subtitle:
                       '${formatWhole(bundle.totalKcal.round())} kcal · '
                       '${formatDecimal(bundle.totalProteinG, places: 1)} g '
@@ -1079,14 +1081,25 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
       FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,1}')),
     ];
     const number = TextInputType.numberWithOptions(decimal: true);
-    Widget small(TextEditingController controller, String label) => Expanded(
-      child: TextField(
-        controller: controller,
-        keyboardType: number,
-        inputFormatters: digits,
-        decoration: InputDecoration(labelText: label, suffixText: 'g'),
-      ),
+    Widget small(TextEditingController controller, String label) => TextField(
+      controller: controller,
+      keyboardType: number,
+      inputFormatters: digits,
+      decoration: InputDecoration(labelText: label, suffixText: 'g'),
     );
+    Widget pair(Widget left, Widget right) {
+      if (MediaQuery.textScalerOf(context).scale(16) > 20) {
+        return Column(children: [left, const SizedBox(height: 10), right]);
+      }
+      return Row(
+        children: [
+          Expanded(child: left),
+          const SizedBox(width: 8),
+          Expanded(child: right),
+        ],
+      );
+    }
+
     return ListView(
       padding: _pad,
       children: [
@@ -1115,24 +1128,20 @@ class _LogMealScreenState extends ConsumerState<LogMealScreen> {
         TextField(
           controller: _manualNameCtrl,
           textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(labelText: 'Dish name (optional)'),
+          decoration: const InputDecoration(
+            label: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('Dish name (optional)'),
+            ),
+          ),
         ),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            small(_manualProteinCtrl, 'Protein'),
-            const SizedBox(width: 8),
-            small(_manualGramsCtrl, 'Amount'),
-          ],
+        pair(
+          small(_manualProteinCtrl, 'Protein'),
+          small(_manualGramsCtrl, 'Amount'),
         ),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            small(_manualCarbsCtrl, 'Carbs'),
-            const SizedBox(width: 8),
-            small(_manualFatCtrl, 'Fat'),
-          ],
-        ),
+        pair(small(_manualCarbsCtrl, 'Carbs'), small(_manualFatCtrl, 'Fat')),
         const SizedBox(height: 4),
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,
@@ -1371,14 +1380,23 @@ class _DraftItemCardState extends State<_DraftItemCard> {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => setState(() => _open = !_open),
-                      child: Text(
-                        amount,
-                        textAlign: TextAlign.center,
-                        style: AuraType.body(
-                          15,
-                          weight: FontWeight.w600,
-                          height: 1.2,
-                          color: AuraColors.ink,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: 48,
+                          minWidth: 48,
+                        ),
+                        child: Center(
+                          widthFactor: 1,
+                          child: Text(
+                            amount,
+                            textAlign: TextAlign.center,
+                            style: AuraType.body(
+                              15,
+                              weight: FontWeight.w600,
+                              height: 1.2,
+                              color: AuraColors.ink,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -1941,6 +1959,7 @@ class _FoodRow extends StatelessWidget {
             foodIcon(food.name, unit: food.portions.first.unit),
           ),
           title: food.name,
+          maxTitleLines: null,
           subtitle:
               '${portionLabel(start.count, start.unit)} · '
               '${formatDecimal(preview.proteinG, places: 1)} g protein',

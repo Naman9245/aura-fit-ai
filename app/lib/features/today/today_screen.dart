@@ -120,18 +120,17 @@ class _TodayBody extends ConsumerWidget {
           TabTop(
             small: formatDay(day),
             title: isToday ? 'TODAY' : 'YESTERDAY',
+            alternate: (
+              formatDay(
+                DateTime(day.year, day.month, day.day + (isToday ? -1 : 1)),
+              ),
+              isToday ? 'YESTERDAY' : 'TODAY',
+            ),
             actions: const [_StreakChip(), AccountButton()],
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                DaySwitch(isToday: isToday),
-                const SizedBox(width: 8),
-                const Flexible(child: _TargetsKey()),
-              ],
-            ),
+            child: _DayControls(isToday: isToday),
           ),
           // In its place on both days: the numbers under it count from one
           // day to the other, which they can't if the page moves up.
@@ -349,31 +348,53 @@ class _DayNumbers extends ConsumerWidget {
   }
 }
 
-/// The way to the plan: a chip, or only its icon where there's no room for
-/// the word.
-class _TargetsKey extends StatelessWidget {
-  const _TargetsKey();
+/// Keep the compact icon on small phones at normal text size. With larger
+/// letters, give the whole word a line of its own when it needs one.
+class _DayControls extends StatelessWidget {
+  const _DayControls({required this.isToday});
 
-  static const _word = 'Targets';
+  final bool isToday;
 
   @override
   Widget build(BuildContext context) {
+    void open() => context.push(Routes.targets);
+    final day = DaySwitch(isToday: isToday);
+    final targets = AuraChip('Targets', icon: AuraIcons.sliders, onTap: open);
+    final scaler = MediaQuery.textScalerOf(context);
+    if (scaler.scale(14.5) > 14.5) {
+      return Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
+        children: [day, targets],
+      );
+    }
+
     final painter = TextPainter(
       text: TextSpan(
-        text: _word,
+        text: 'Targets',
         style: AuraType.body(14.5, weight: FontWeight.w600),
       ),
       textDirection: TextDirection.ltr,
-      textScaler: MediaQuery.textScalerOf(context),
+      textScaler: scaler,
     )..layout();
     // The icon, and the space either side.
     final needs = painter.width + 62;
     painter.dispose();
-    void open() => context.push(Routes.targets);
-    return LayoutBuilder(
-      builder: (context, box) => box.maxWidth < needs
-          ? RoundKey(AuraIcons.sliders, label: _word, onPressed: open)
-          : AuraChip(_word, icon: AuraIcons.sliders, onTap: open),
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        day,
+        const SizedBox(width: 8),
+        Flexible(
+          child: LayoutBuilder(
+            builder: (context, box) => box.maxWidth < needs
+                ? RoundKey(AuraIcons.sliders, label: 'Targets', onPressed: open)
+                : targets,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -439,41 +460,47 @@ class _StreakChip extends ConsumerWidget {
         onTap: open,
         excludeSemantics: true,
         child: Material(
-          color: AuraColors.ice,
-          shape: const StadiumBorder(),
-          clipBehavior: Clip.antiAlias,
+          type: MaterialType.transparency,
           child: InkWell(
+            customBorder: const StadiumBorder(),
             onTap: open,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 11, 14, 11),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedSwitcher(
-                    duration: motionOff(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 420),
-                    reverseDuration: Duration.zero,
-                    switchInCurve: AuraCurves.spring,
-                    transitionBuilder: (child, t) =>
-                        ScaleTransition(scale: t, child: child),
-                    child: AuraIcon(
-                      lit ? AuraIcons.flameLit : AuraIcons.flame,
-                      key: ValueKey(lit),
-                      size: 22,
-                      color: lit ? AuraColors.volt : AuraColors.hint,
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Ink(
+                decoration: const ShapeDecoration(
+                  color: AuraColors.ice,
+                  shape: StadiumBorder(),
+                ),
+                padding: const EdgeInsets.fromLTRB(10, 11, 14, 11),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedSwitcher(
+                      duration: motionOff(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 420),
+                      reverseDuration: Duration.zero,
+                      switchInCurve: AuraCurves.spring,
+                      transitionBuilder: (child, t) =>
+                          ScaleTransition(scale: t, child: child),
+                      child: AuraIcon(
+                        lit ? AuraIcons.flameLit : AuraIcons.flame,
+                        key: ValueKey(lit),
+                        size: 22,
+                        color: lit ? AuraColors.volt : AuraColors.hint,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    known ? '$days' : '–',
-                    style: AuraType.tall(
-                      22,
-                      color: lit ? AuraColors.volt : AuraColors.soft,
-                      height: 1,
+                    const SizedBox(width: 4),
+                    Text(
+                      known ? '$days' : '–',
+                      style: AuraType.tall(
+                        22,
+                        color: lit ? AuraColors.volt : AuraColors.soft,
+                        height: 1,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -659,7 +686,10 @@ class _Macro extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(name, style: soft),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(name, style: soft),
+            ),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
@@ -758,8 +788,14 @@ extension on DailyGoal {
   };
 }
 
-/// Two tiles side by side, as tall as each other. They grow with the
-/// phone's font size.
+bool _stackTiles(BuildContext context) =>
+    MediaQuery.textScalerOf(context).scale(16) > 16 * 1.3;
+
+// Tiles in a pair are as tall as each other. Stacked, a small gap is enough.
+Widget _tileGap(BuildContext context, {int flex = 1}) =>
+    _stackTiles(context) ? const SizedBox(height: 12) : Spacer(flex: flex);
+
+/// Two tiles side by side, or one above the other with larger text.
 class _Pair extends StatelessWidget {
   const _Pair({required this.height, required this.left, required this.right});
 
@@ -770,15 +806,26 @@ class _Pair extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-    return SizedBox(
-      height: height * math.max(1, 1 + (scale - 1) * 0.75),
-      child: Row(
+    if (_stackTiles(context)) {
+      return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: left),
-          const SizedBox(width: 12),
-          Expanded(child: right),
-        ],
+        children: [left, const SizedBox(height: 12), right],
+      );
+    }
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: height * math.max(1, 1 + (scale - 1) * 0.75),
+      ),
+      // Taller when the words in one of them need another line.
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: left),
+            const SizedBox(width: 12),
+            Expanded(child: right),
+          ],
+        ),
       ),
     );
   }
@@ -803,8 +850,6 @@ class _TileHead extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: AuraType.body(
               14.5,
               weight: FontWeight.w600,
@@ -851,7 +896,7 @@ class WaterTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _TileHead('Water', icon: AuraIcons.drop, color: head),
-          const Spacer(),
+          _tileGap(context),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -884,7 +929,7 @@ class WaterTile extends StatelessWidget {
       onTap: onOpen,
       label: 'Water, ${formatLitres(ml)} of ${formatLitres(goalMl)}',
       child: Stack(
-        fit: StackFit.expand,
+        fit: _stackTiles(context) ? StackFit.passthrough : StackFit.expand,
         children: [
           words(AuraColors.volt, AuraColors.soft, AuraColors.ink),
           ExcludeSemantics(
@@ -1033,7 +1078,7 @@ class _StepsTile extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const _TileHead('Steps', icon: AuraIcons.shoe),
-        const Spacer(flex: 3),
+        _tileGap(context, flex: 3),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
@@ -1053,7 +1098,7 @@ class _StepsTile extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Track(value: goal > 0 ? steps / goal : 0, height: 10),
-        const Spacer(flex: 2),
+        _tileGap(context, flex: 2),
         Text(
           !counting
               ? 'Tap to add yours'
@@ -1062,8 +1107,6 @@ class _StepsTile extends StatelessWidget {
                   StepsBy.removed => 'Removed by you',
                   _ => 'From your phone',
                 },
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           style: AuraType.body(12.5, height: 1.3, color: AuraColors.soft),
         ),
       ],
@@ -1112,7 +1155,7 @@ class _ProteinTileState extends State<_ProteinTile> {
               iconLast: true,
               color: AuraColors.white,
             ),
-            const Spacer(),
+            _tileGap(context),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
@@ -1139,7 +1182,7 @@ class _ProteinTileState extends State<_ProteinTile> {
                 ],
               ),
             ),
-            const Spacer(),
+            _tileGap(context),
             Track(
               value: target > 0 ? widget.eatenG / target : 0,
               height: 10,
@@ -1148,8 +1191,6 @@ class _ProteinTileState extends State<_ProteinTile> {
             const SizedBox(height: 8),
             Text(
               '${formatWhole(eaten)} of $target g eaten',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: AuraType.body(14, height: 1.3, color: AuraColors.onVolt),
             ),
           ],
@@ -1196,17 +1237,15 @@ class _WeightTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const _TileHead('Weight', icon: AuraIcons.scale, iconLast: true),
-          const Spacer(),
+          _tileGap(context),
           BigNumber(
             unknown ? '–' : (last?.weightKg ?? startKg).toStringAsFixed(1),
             unit: 'kg',
             color: AuraColors.ink,
           ),
-          const Spacer(),
+          _tileGap(context),
           Text(
             line,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
             style: AuraType.body(14, height: 1.3, color: AuraColors.soft),
           ),
         ],
@@ -1238,6 +1277,7 @@ class _SevenDayRow extends StatelessWidget {
     return AuraRow(
       minHeight: 48,
       leading: const IconSquare(AuraIcons.bars),
+      maxTitleLines: null,
       title: days == 0
           ? 'Your 7-day average'
           : '${formatWhole(average.avgKcal.round())} kcal · '

@@ -242,6 +242,7 @@ class BuddyHost extends StatefulWidget {
     this.at = 0.5,
     this.says,
     this.bubbleColor = AuraColors.ice,
+    this.keepSpeechInside = false,
     this.main = true,
     this.shy = false,
     this.wait = const Duration(milliseconds: 150),
@@ -258,6 +259,9 @@ class BuddyHost extends StatefulWidget {
   /// What he says, once he's arrived. Null: nothing.
   final String? says;
   final Color bubbleColor;
+
+  /// On Food the day switch sits directly above his ledge.
+  final bool keepSpeechInside;
 
   /// The screen's own, not a sheet's.
   final bool main;
@@ -418,13 +422,15 @@ class _BuddyHostState extends State<BuddyHost> implements StageGuest {
           ),
           _ => (size.height * 0.42, size.height * 0.5, 138.0),
         };
+        final narrow = stage is StandStage && size.width < 280;
+        final tapRadius = says == null || reach >= 60 ? 60.0 : reach;
         return Stack(
           clipBehavior: Clip.none,
           children: [
             Positioned.fill(child: StageView(stage: stage)),
             Positioned(
-              left: x - 60,
-              width: 120,
+              left: x - tapRadius,
+              width: 2 * tapRadius,
               top: 0,
               bottom: 0,
               child: GestureDetector(
@@ -439,9 +445,13 @@ class _BuddyHostState extends State<BuddyHost> implements StageGuest {
                 text: says,
                 x: x,
                 reach: reach,
-                bottom: bottom,
+                bottom: narrow ? bottom + 12 : bottom,
                 width: size.width,
                 maxWidth: widest,
+                // The calorie track has 22 points of padding on both sides.
+                spare: widget.keepSpeechInside ? 0 : (narrow ? 20 : 12),
+                onLeft: narrow ? x >= size.width / 2 : null,
+                highest: widget.keepSpeechInside ? size.height - 4 : null,
                 color: widget.bubbleColor,
               ),
           ],

@@ -626,7 +626,7 @@ class _RoadCardState extends State<RoadCard>
           final numberSize = AuraType.fit(
             number,
             AuraType.tall,
-            width: 158 * k,
+            width: math.min(158 * k, 184 * k - 26),
             max: 178,
           );
           final stage = Stack(
@@ -665,7 +665,18 @@ class _RoadCardState extends State<RoadCard>
                       ExcludeSemantics(
                         child: Text(
                           'day\nstreak',
-                          style: AuraType.wide(15.5, height: 1.25),
+                          textScaler: TextScaler.noScaling,
+                          style: AuraType.wide(
+                            AuraType.fit(
+                              'streak',
+                              AuraType.wide,
+                              width: 118 * k - 1,
+                              max: MediaQuery.textScalerOf(context)
+                                  .clamp(maxScaleFactor: 1.15)
+                                  .scale(15.5),
+                            ),
+                            height: 1.25,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 9),

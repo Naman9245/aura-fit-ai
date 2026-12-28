@@ -299,6 +299,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 decoration: InputDecoration(
                   labelText: 'Password',
                   helperText: _creating ? 'At least 8 characters' : null,
+                  helperMaxLines: 3,
                   suffixIcon: IconButton(
                     onPressed: () =>
                         setState(() => _showPassword = !_showPassword),

@@ -15,6 +15,7 @@ import 'package:aurafit/features/today/today_screen.dart';
 import 'package:aurafit/models/options.dart';
 import 'package:aurafit/services/meal_text_parser.dart';
 import 'package:aurafit/services/speech.dart';
+import 'package:aurafit/widgets/keys.dart';
 import 'package:clock/clock.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
@@ -251,6 +252,46 @@ Future<void> _watchCount(WidgetTester tester, {required String to}) async {
 }
 
 void main() {
+  for (final width in [360.0, 411.0]) {
+    testWidgets('the portion pill hugs the roti amount at $width', (
+      tester,
+    ) async {
+      await withClock(Clock.fixed(testNow), () async {
+        final remote = _StubParseRemote(
+          items: const [
+            RawAiMealItem(
+              name: 'Plain Roti',
+              searchQuery: 'phulka',
+              quantity: 2,
+              unit: 'roti',
+              oilLevel: OilLevel.low,
+              estimatedGrams: 80,
+              kcal: 194,
+              proteinG: 6.9,
+              carbsG: 40.5,
+              fatG: 1.0,
+              confidence: ParseConfidence.high,
+            ),
+          ],
+        );
+        await _pumpToday(tester, width: width, parseRemote: remote);
+        await _openTab(tester, 'Food');
+        await tester.enterText(_typeItBox(), '2 roti');
+        await _tap(tester, 'Read it');
+        final words = find.text('2 medium rotis');
+        await _scrollTo(tester, words);
+        final pill = find.ancestor(of: words, matching: find.byType(StepKeys));
+        final text = tester.renderObject<RenderParagraph>(words);
+        expect(
+          tester.getSize(pill).width,
+          lessThanOrEqualTo(
+            text.getMaxIntrinsicWidth(double.infinity) + 2 * 48 + 1,
+          ),
+        );
+      });
+    });
+  }
+
   testWidgets('a quick second tap, or back, while a sheet saves closes only '
       'that sheet', (tester) async {
     await withClock(Clock.fixed(testNow), () async {

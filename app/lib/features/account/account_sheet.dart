@@ -298,6 +298,7 @@ class _Line extends StatelessWidget {
     child: AuraRow(
       leading: IconSquare(icon, size: 44, round: true),
       title: title,
+      maxTitleLines: null,
       subtitle: line,
       minHeight: 59,
       onTap: onTap,
@@ -358,7 +359,12 @@ Future<void> signOut(BuildContext context, WidgetRef ref) async {
   final sure = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Sign out?'),
+      scrollable: true,
+      title: Text(
+        'Sign out?',
+        textScaler: MediaQuery.textScalerOf(context)
+            .clamp(maxScaleFactor: 1.15),
+      ),
       content: Text(
         [
           if (deleting)
@@ -474,7 +480,11 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
     builder: (context) => AlertDialog(
       // On a small phone with large text, the end of it would be cut off.
       scrollable: true,
-      title: const Text('Delete your account?'),
+      title: Text(
+        'Delete your account?',
+        textScaler: MediaQuery.textScalerOf(context)
+            .clamp(maxScaleFactor: 1.15),
+      ),
       content: const Text(deletionText),
       actions: [
         TextButton(
@@ -510,6 +520,7 @@ Future<void> deleteAccount(BuildContext context, WidgetRef ref) async {
       builder: (_) => const PopScope(
         canPop: false,
         child: AlertDialog(
+          scrollable: true,
           content: Row(
             children: [
               CircularProgressIndicator(),
@@ -615,7 +626,12 @@ Future<void> restoreMyData(BuildContext context, WidgetRef ref) async {
   final go = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Restore from a backup?'),
+      scrollable: true,
+      title: Text(
+        'Restore from a backup?',
+        textScaler: MediaQuery.textScalerOf(context)
+            .clamp(maxScaleFactor: 1.15),
+      ),
       content: const Text(
         'Pick the .json file from "Export my data". Its meals, weigh-ins, '
         'workouts and saved meals are added to this phone. Nothing already '

@@ -3,6 +3,7 @@
 //
 //   flutter test tool/clips
 import 'package:aurafit/core/router.dart';
+import 'package:aurafit/features/progress/needs.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../film.dart';
@@ -18,7 +19,9 @@ void main() {
     );
     await film.to(2);
     await film.roll(1);
-    await film.press(find.bySemanticsLabel('Weight, not logged'));
+    await film.press(
+      find.descendant(of: find.byType(NeedsRow), matching: find.text('Weight')),
+    );
     await film.roll(1.9);
     await film.press(find.text('Save weight').hitTestable());
     await film.roll(3.6);

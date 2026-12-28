@@ -28,6 +28,7 @@ Future<void> startWorkout(
     final choice = await showDialog<_Open>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('You have a workout open'),
         content: Text(
           '${titleCase(open.workout.title)}, ${_soFar(open)}. What about it?',

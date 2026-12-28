@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/accessibility.dart' show tapVisible;
 import '../helpers/app_harness.dart';
 
 /// Storage that fails when it's told to.
@@ -293,6 +294,52 @@ void main() {
       addTearDown(() => debugSetErrorSink(null));
     });
 
+    testWidgets('a failed save leaves Finish early clear at 360 by 740', (
+      tester,
+    ) async {
+      await start(tester, () async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = const Size(360, 740);
+        await tester.pumpAndSettle();
+        await begin(tester);
+        await tick(tester, 1);
+        final finish = find.text('Finish early');
+        storage.full = true;
+        await tapVisible(tester, finish);
+        final error = find.textContaining('couldn’t be saved');
+        expect(error, findsOne);
+        expect(finish.hitTestable(), findsOne);
+        expect(
+          tester.getRect(finish).bottom,
+          lessThan(tester.getRect(error).top),
+        );
+        storage.full = false;
+        await tester.tap(finish);
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('Workout done'), findsOne);
+        expect(await saved(tester), hasLength(1));
+      });
+    });
+
+    testWidgets('changing a set clears the failed save message', (
+      tester,
+    ) async {
+      await start(tester, () async {
+        await begin(tester);
+        await tick(tester, 1);
+        storage.full = true;
+        await tap(tester, find.text('Finish early'));
+        final error = find.textContaining('couldn’t be saved');
+        expect(error, findsOne);
+        await tap(tester, find.byTooltip('More kilos, set 2'));
+        expect(error, findsNothing);
+        storage.full = false;
+        await tapVisible(tester, find.text('Finish early'));
+        expect(find.bySemanticsLabel('Workout done'), findsOne);
+      });
+    });
+
     testWidgets('the sets stay, and it can be tried again', (tester) async {
       await start(tester, () async {
         await begin(tester);
@@ -305,6 +352,7 @@ void main() {
 
         // Still a workout: it goes on, and leaving still asks.
         await tick(tester, 2);
+        expect(find.textContaining('couldn’t be saved'), findsNothing);
         expect(find.text('2 / $total'), findsOne);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();

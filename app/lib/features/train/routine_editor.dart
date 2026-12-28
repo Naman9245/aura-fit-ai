@@ -113,6 +113,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text('Back to $buddy’s plan?'),
         content: Text(
           'Your changes to ${titleCase(plan.joshWorkout(_key).title)} go, '
@@ -142,6 +143,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     final choice = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Save your changes?'),
         actions: [
           TextButton(
@@ -346,13 +348,14 @@ class _ItemCard extends StatelessWidget {
       child: AuraCard(
         padding: const EdgeInsets.fromLTRB(4, 8, 6, 8),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
                 ReorderableDragStartListener(
                   index: index,
                   child: const Padding(
-                    padding: EdgeInsets.all(12),
+                    padding: EdgeInsets.all(13),
                     child: AuraIcon(
                       AuraIcons.grip,
                       size: 22,
@@ -364,17 +367,21 @@ class _ItemCard extends StatelessWidget {
                   child: InkWell(
                     borderRadius: const BorderRadius.all(Radius.circular(16)),
                     onTap: () => showExerciseSheet(context, exercise),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(exercise.name, style: text.titleMedium),
-                        Text(
-                          '$target · ${exercise.muscles}',
-                          style: text.bodyMedium?.copyWith(
-                            color: AuraColors.soft,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(exercise.name, style: text.titleMedium),
+                          Text(
+                            '$target · ${exercise.muscles}',
+                            style: text.bodyMedium?.copyWith(
+                              color: AuraColors.soft,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -390,8 +397,10 @@ class _ItemCard extends StatelessWidget {
               ],
             ),
             Padding(
-              padding: const EdgeInsets.only(left: 46, right: 4),
-              child: Row(
+              padding: const EdgeInsets.only(left: 48, right: 4),
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   StepKeys(
                     value: item.sets == 1 ? '1 set' : '${item.sets} sets',
@@ -400,7 +409,6 @@ class _ItemCard extends StatelessWidget {
                     onLess: item.sets > 1 ? () => onSets(item.sets - 1) : null,
                     onMore: item.sets < 6 ? () => onSets(item.sets + 1) : null,
                   ),
-                  const Spacer(),
                   TextButton.icon(
                     onPressed: onSwap,
                     icon: const AuraIcon(AuraIcons.swap, size: 20),

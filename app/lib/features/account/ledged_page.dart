@@ -110,6 +110,7 @@ class LedgedPage extends ConsumerWidget {
                       LedgeStage(who, ppm: who == Who.josh ? 172 : 160),
                   at: 0.3,
                   says: shy ? 'I’m not looking!' : says,
+                  keepSpeechInside: MediaQuery.sizeOf(context).width < 360,
                   shy: shy,
                 ),
               ),

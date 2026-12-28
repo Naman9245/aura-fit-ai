@@ -50,7 +50,7 @@ class MonthCalendar extends StatelessWidget {
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
 
-  static const _rowHeight = 46.0;
+  static const _rowHeight = 48.0;
   static const _dot = 38.0;
 
   bool _counts(DateTime day) => !day.isAfter(today) && diary.counts(day);
@@ -376,7 +376,7 @@ class _DayCell extends StatelessWidget {
               .clamp(maxScaleFactor: 1.3),
           style: AuraType.body(
             14,
-            weight: FontWeight.w600,
+            weight: onTap == null ? FontWeight.w400 : FontWeight.w600,
             height: 1.2,
             color: switch (kind) {
               _DayKind.counts => AuraColors.white,

@@ -106,6 +106,7 @@ class _SuggestionTile extends StatelessWidget {
         child: AuraRow(
           leading: IconSquare(foodIcon(suggestion.title)),
           title: suggestion.title,
+          maxTitleLines: null,
           subtitle: '${suggestion.line} · $protein g protein',
           trailing: [
             KcalMark(kcal),

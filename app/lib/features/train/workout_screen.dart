@@ -113,6 +113,8 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
 
   /// Being saved. Nothing changes meanwhile.
   bool _saving = false;
+  bool _saveFailed = false;
+  final _finishButton = GlobalKey();
 
   /// Saved or dropped: leaving no longer asks.
   bool _finished = false;
@@ -202,6 +204,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
   void _keepWeight(int index) {
     if (_saving || _finished) return;
     setState(() {
+      _saveFailed = false;
       _goUp.remove(index);
       _fill(index, up: false);
     });
@@ -210,7 +213,10 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
 
   void _change(int exercise, int set, LoggedSet next) {
     if (_saving || _finished) return;
-    setState(() => _sets[exercise][set] = next);
+    setState(() {
+      _saveFailed = false;
+      _sets[exercise][set] = next;
+    });
     _keep();
   }
 
@@ -269,6 +275,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     final current = _sets[exercise][set];
     _moveOn?.cancel();
     setState(() {
+      _saveFailed = false;
       _sets[exercise][set] = current.copyWith(done: !current.done);
       _editing = null;
     });
@@ -341,7 +348,6 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     if (_saving || _finished) return;
     _moveOn?.cancel();
     setState(() => _saving = true);
-    final messenger = ScaffoldMessenger.of(context);
     final now = clock.now();
     try {
       await _keeping;
@@ -358,22 +364,25 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     } on Object catch (error, stack) {
       reportAuraError(error, stack, where: 'workout.finish');
       if (!mounted) return;
-      setState(() => _saving = false);
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Your workout couldn’t be saved. Your sets are still here, so '
-              'please try again.',
+      setState(() {
+        _saving = false;
+        _saveFailed = true;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final button = _finishButton.currentContext;
+        if (button != null) {
+          unawaited(
+            Scrollable.ensureVisible(
+              button,
+              alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
             ),
-          ),
-        );
+          );
+        }
+      });
       return;
     }
     if (!mounted) return;
     _tick?.cancel();
-    messenger.hideCurrentSnackBar();
     HapticFeedback.mediumImpact().ignore();
     setState(() {
       _saving = false;
@@ -396,6 +405,7 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
     final choice = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Leave the workout?'),
         content: Text('You’ve done $_done of $_total sets.'),
         actions: [
@@ -590,22 +600,45 @@ class _WorkoutScreenState extends ConsumerState<WorkoutScreen> {
                     ),
                   ],
                   const SizedBox(height: 6),
-                  if (_done == _total)
-                    AuraKey(
-                      'Finish workout',
-                      onPressed: _saving ? null : _finish,
-                    )
-                  else
-                    AuraKey(
-                      'Finish early',
-                      tone: KeyTone.link,
-                      onPressed: _done == 0 || _saving ? null : _finish,
-                    ),
+                  KeyedSubtree(
+                    key: _finishButton,
+                    child: _done == _total
+                        ? AuraKey(
+                            'Finish workout',
+                            onPressed: _saving ? null : _finish,
+                          )
+                        : AuraKey(
+                            'Finish early',
+                            tone: KeyTone.link,
+                            onPressed: _done == 0 || _saving ? null : _finish,
+                          ),
+                  ),
                 ],
               ),
             ),
           ),
         ),
+        // Reserve the message's actual height so the retry stays tappable.
+        if (_saveFailed)
+          SafeArea(
+            top: false,
+            minimum: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+            child: Semantics(
+              liveRegion: true,
+              child: Material(
+                color: AuraColors.ink,
+                borderRadius: BorderRadius.circular(24),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    'Your workout couldn’t be saved. Your sets are still here, so '
+                    'please try again.',
+                    style: Theme.of(context).snackBarTheme.contentTextStyle,
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -692,7 +725,6 @@ class _Exercise extends StatelessWidget {
             ),
             IconButton(
               tooltip: 'Previous exercise',
-              visualDensity: VisualDensity.compact,
               onPressed: onPrevious,
               icon: AuraIcon(
                 AuraIcons.left,
@@ -702,7 +734,6 @@ class _Exercise extends StatelessWidget {
             ),
             IconButton(
               tooltip: 'Next exercise',
-              visualDensity: VisualDensity.compact,
               onPressed: onNext,
               icon: AuraIcon(
                 AuraIcons.right,
@@ -897,7 +928,7 @@ class _SetRow extends StatelessWidget {
               Expanded(child: Center(child: amount)),
               const SizedBox(width: 4),
               Expanded(child: Center(child: weight)),
-              const SizedBox(width: 4),
+              const SizedBox(width: 2),
               Semantics(
                 button: true,
                 checked: set.done,
@@ -910,8 +941,8 @@ class _SetRow extends StatelessWidget {
                     onTap: onToggle,
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
-                      width: 46,
-                      height: 46,
+                      width: 48,
+                      height: 48,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
